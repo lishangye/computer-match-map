@@ -26,7 +26,7 @@ Seeded by `src/lib/auth/bootstrap-admin.server.ts` (idempotent, not “first reg
 | Route | Purpose |
 |-------|---------|
 | `/admin-console` | Overview counts (users, sessions, notices, favorites, audits, …) |
-| `/admin-console/users` | List users; promote/demote role; revoke sessions. Cannot demote the bootstrap admin; cannot remove the last admin. |
+| `/admin-console/users` | List users; edit name, email, and password; promote/demote role; revoke sessions. Password changes sign that user out. Cannot demote the bootstrap admin; cannot remove the last admin. The seed does not overwrite a password that was already set. |
 | `/admin-console/sessions` | Active Better Auth sessions (IP / UA); delete one |
 | `/admin-console/notices` | Create / delete bilingual site notices |
 | `/admin-console/contests` | Full contests CRUD (create, edit, hide, notes, delete) |

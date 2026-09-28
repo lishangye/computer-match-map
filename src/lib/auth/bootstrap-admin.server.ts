@@ -39,36 +39,38 @@ async function seedOnce(): Promise<void> {
   const now = new Date().toISOString();
   const accId = accountId();
 
-  // Heal any legacy identifiers onto the canonical bootstrap email.
-  await sql`
-    update "user"
-    set email = ${BOOTSTRAP_ADMIN_EMAIL}, name = ${BOOTSTRAP_ADMIN_NAME}, "emailVerified" = true, "updatedAt" = now()
-    where id = ${BOOTSTRAP_ADMIN_USER_ID}
-       or email = ${"admin"}
-       or email = ${"admin@localhost"}
+  const canonical = await sql<{ id: string }>`
+    select id from "user" where id = ${BOOTSTRAP_ADMIN_USER_ID} limit 1
   `;
 
-  // Ensure the bootstrap user row exists (id is stable).
-  await sql`
-    insert into "user" (id, name, email, "emailVerified", image, "createdAt", "updatedAt")
-    values (
-      ${BOOTSTRAP_ADMIN_USER_ID},
-      ${BOOTSTRAP_ADMIN_NAME},
-      ${BOOTSTRAP_ADMIN_EMAIL},
-      ${true},
-      ${null},
-      ${now}::timestamptz,
-      ${now}::timestamptz
-    )
-    on conflict (id) do update set
-      email = excluded.email,
-      name = excluded.name,
-      "emailVerified" = true,
-      "updatedAt" = excluded."updatedAt"
-  `;
+  // First boot only: heal legacy identifiers and create the seed user.
+  // Later edits from the admin console (name, email, password) must stick.
+  if (!canonical[0]) {
+    await sql`
+      update "user"
+      set email = ${BOOTSTRAP_ADMIN_EMAIL}, name = ${BOOTSTRAP_ADMIN_NAME}, "emailVerified" = true, "updatedAt" = now()
+      where email = ${"admin"}
+         or email = ${"admin@localhost"}
+    `;
+    await sql`
+      insert into "user" (id, name, email, "emailVerified", image, "createdAt", "updatedAt")
+      values (
+        ${BOOTSTRAP_ADMIN_USER_ID},
+        ${BOOTSTRAP_ADMIN_NAME},
+        ${BOOTSTRAP_ADMIN_EMAIL},
+        ${true},
+        ${null},
+        ${now}::timestamptz,
+        ${now}::timestamptz
+      )
+      on conflict (id) do nothing
+    `;
+  }
 
   const byEmail = await sql<{ id: string }>`
-    select id from "user" where email = ${BOOTSTRAP_ADMIN_EMAIL} limit 1
+    select id from "user"
+    where id = ${BOOTSTRAP_ADMIN_USER_ID} or email = ${BOOTSTRAP_ADMIN_EMAIL}
+    limit 1
   `;
   const userId = byEmail[0]?.id ?? BOOTSTRAP_ADMIN_USER_ID;
 
@@ -92,17 +94,18 @@ async function seedOnce(): Promise<void> {
       ${now}::timestamptz
     )
     on conflict (id) do update set
-      password = excluded.password,
       "userId" = excluded."userId",
       "accountId" = excluded."accountId",
+      password = coalesce("account".password, excluded.password),
       "updatedAt" = excluded."updatedAt"
   `;
 
-  // If credential row exists under a different account id for this user, refresh password there too.
   await sql`
     update "account"
     set password = ${passwordHash}, "updatedAt" = ${now}::timestamptz
-    where "userId" = ${userId} and "providerId" = ${"credential"}
+    where "userId" = ${userId}
+      and "providerId" = ${"credential"}
+      and (password is null or password = '')
   `;
 
   await sql`

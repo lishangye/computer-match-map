@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { randomBytes } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
 import type { Contest } from "@/data/types";
 import {
   createApiToken,
@@ -222,6 +224,88 @@ export const consoleSetRole = createServerFn({ method: "POST" })
       detail: { role: data.role },
     });
     return { ok: true as const };
+  });
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const consoleUpdateUser = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as { userId?: unknown; name?: unknown; email?: unknown; password?: unknown };
+    const userId = typeof raw.userId === "string" ? raw.userId.trim() : "";
+    const name = typeof raw.name === "string" ? raw.name.trim() : "";
+    const email = typeof raw.email === "string" ? raw.email.trim().toLowerCase() : "";
+    const password = typeof raw.password === "string" ? raw.password : "";
+    if (userId.length < 1 || userId.length > 128) throw new Error("Bad input");
+    if (name.length < 1 || name.length > 80) throw new Error("Bad name");
+    if (email.length > 254 || !EMAIL_RE.test(email)) throw new Error("Bad email");
+    if (password && (password.length < 5 || password.length > 128)) throw new Error("Bad password");
+    return { userId, name, email, password };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const target = await sql<{ id: string }>`select id from "user" where id = ${data.userId}`;
+    if (!target[0]) throw new Error("Unknown user");
+    const taken = await sql<{ id: string }>`
+      select id from "user" where lower(email) = ${data.email} and id <> ${data.userId} limit 1
+    `;
+    if (taken[0]) throw new Error("Email taken");
+    await sql`
+      update "user"
+      set name = ${data.name}, email = ${data.email}, "updatedAt" = now()
+      where id = ${data.userId}
+    `;
+    let passwordChanged = false;
+    if (data.password) {
+      const passwordHash = await hashPassword(data.password);
+      const existing = await sql<{ id: string }>`
+        select id from "account"
+        where "userId" = ${data.userId} and "providerId" = ${"credential"}
+        limit 1
+      `;
+      if (existing[0]) {
+        await sql`
+          update "account"
+          set password = ${passwordHash}, "updatedAt" = now()
+          where "userId" = ${data.userId} and "providerId" = ${"credential"}
+        `;
+      } else {
+        const accountId = randomBytes(16).toString("hex");
+        const now = new Date().toISOString();
+        await sql`
+          insert into "account" (
+            id, "accountId", "providerId", "userId",
+            "accessToken", "refreshToken", "idToken",
+            "accessTokenExpiresAt", "refreshTokenExpiresAt",
+            scope, password, "createdAt", "updatedAt"
+          )
+          values (
+            ${accountId},
+            ${data.userId},
+            ${"credential"},
+            ${data.userId},
+            ${null}, ${null}, ${null},
+            ${null}, ${null},
+            ${null},
+            ${passwordHash},
+            ${now}::timestamptz,
+            ${now}::timestamptz
+          )
+        `;
+      }
+      await sql`delete from "session" where "userId" = ${data.userId}`;
+      passwordChanged = true;
+    }
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.user_update",
+      targetType: "user",
+      targetId: data.userId,
+      detail: { name: data.name, email: data.email, passwordChanged },
+    });
+    return { ok: true as const, passwordChanged };
   });
 
 export const consoleRevokeSessions = createServerFn({ method: "POST" })
