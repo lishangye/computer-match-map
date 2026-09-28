@@ -47,8 +47,16 @@ import {
   PREVIEW_CLIENT_SECRET,
 } from "./preview";
 
-// Kick (and share) PGLite bootstrap as soon as the auth server module loads.
-void ensureDbReady();
+// Kick (and share) PGLite bootstrap as soon as the auth server module loads,
+// then seed the dedicated bootstrap admin (admin/admin — temporary).
+void ensureDbReady().then(async () => {
+  try {
+    const { ensureBootstrapAdmin } = await import("./bootstrap-admin.server");
+    await ensureBootstrapAdmin();
+  } catch (err) {
+    console.error("[auth] bootstrap admin after DB ready failed:", err);
+  }
+});
 
 /**
  * Preview secret must outlive module reloads: PGLite (and its session rows) is
@@ -70,20 +78,49 @@ const env = (key: string): string | undefined => {
   return value ? value : undefined;
 };
 
+/**
+ * Production / deployed = NODE_ENV=production OR GROK_PROJECT_ID injected by
+ * the deployer. In that mode we NEVER fall back to the preview client secret
+ * or a process-local random BETTER_AUTH_SECRET — missing creds disable auth
+ * (fail closed) rather than quietly using insecure defaults.
+ */
+const isProductionAuth =
+  process.env.NODE_ENV === "production" || Boolean(env("GROK_PROJECT_ID"));
+
 // Explicit off-switch. The deployer sets `VITE_AUTH_ENABLED=true` when it
 // provisions auth; set it to "false" to force auth off everywhere (dev user).
 const authDisabled = env("VITE_AUTH_ENABLED") === "false";
 
 // Broker federation creds: the deployer injects a per-app client when deployed;
-// otherwise fall back to the shared live-preview client, which the broker accepts
-// for any `*.grok-sandbox.com` callback (see `./preview`).
+// preview/dev may use the shared live-preview client (see `./preview`).
 const grokIssuer = env("GROK_AUTH_ISSUER") ?? GROK_ISSUER_DEFAULT;
-const grokClientId = env("GROK_AUTH_CLIENT_ID") ?? PREVIEW_CLIENT_ID;
-const grokClientSecret = env("GROK_AUTH_CLIENT_SECRET") ?? PREVIEW_CLIENT_SECRET;
+const injectedClientId = env("GROK_AUTH_CLIENT_ID");
+const injectedClientSecret = env("GROK_AUTH_CLIENT_SECRET");
+const injectedSecret = env("BETTER_AUTH_SECRET");
+
+const productionCredsMissing =
+  isProductionAuth &&
+  (!injectedSecret || !injectedClientId || !injectedClientSecret);
+
+if (productionCredsMissing) {
+  console.error(
+    "[auth] PRODUCTION FAIL-CLOSED: missing BETTER_AUTH_SECRET and/or GROK_AUTH_CLIENT_ID/SECRET. " +
+      "Federated auth disabled — refusing preview secret fallback.",
+  );
+}
+
+const grokClientId = productionCredsMissing
+  ? undefined
+  : (injectedClientId ?? (isProductionAuth ? undefined : PREVIEW_CLIENT_ID));
+const grokClientSecret = productionCredsMissing
+  ? undefined
+  : (injectedClientSecret ?? (isProductionAuth ? undefined : PREVIEW_CLIENT_SECRET));
 
 /** True when federated sign-in is active (real auth is enforced). */
 export const authConfigured =
-  !authDisabled && Boolean(grokClientId && grokClientSecret);
+  !authDisabled &&
+  !productionCredsMissing &&
+  Boolean(grokClientId && grokClientSecret);
 
 // This app's own Better Auth origin. When deployed the deployer injects the
 // public URL. In the sandbox live preview there's no fixed URL (each preview gets
@@ -126,6 +163,13 @@ const trustedOrigins: string[] = explicitBaseURL
     ];
 
 const databaseUrl = env("DATABASE_URL");
+
+if (isProductionAuth && env("GROK_PROJECT_ID") && !databaseUrl) {
+  console.error(
+    "[auth] PRODUCTION FAIL-CLOSED: GROK_PROJECT_ID set but DATABASE_URL missing — " +
+      "persisted auth/sessions cannot run safely.",
+  );
+}
 
 // Static broker OAuth endpoints (skip OIDC discovery on every sign-in / callback).
 // Discovery would cost an extra network hop to the broker before the popup can
@@ -174,9 +218,10 @@ const grokOAuthPlugin = authConfigured
 
 export const auth = betterAuth({
   baseURL,
-  // Deployed apps inject BETTER_AUTH_SECRET. Preview: process-stable secret on
-  // globalThis so HMR doesn't invalidate PGLite-backed sessions (see above).
-  secret: env("BETTER_AUTH_SECRET") ?? previewAuthSecret(),
+  // Deployed / production: BETTER_AUTH_SECRET required (no preview fallback).
+  // Preview/dev: process-stable secret on globalThis so HMR doesn't invalidate
+  // PGLite-backed sessions (see above).
+  secret: injectedSecret ?? (isProductionAuth ? "production-missing-secret" : previewAuthSecret()),
   database,
 
   // CSRF / origin check for credentialed auth POSTs (email sign-up/sign-in, …).
@@ -211,7 +256,64 @@ export const auth = betterAuth({
   session: { cookieCache: { enabled: true, maxAge: 300 } },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  // minPasswordLength 5 is TEMPORARY so the bootstrap admin password `admin` works;
+  // raise back to 8+ once that credential is rotated.
+  ...(emailAndPasswordEnabled && !productionCredsMissing
+    ? { emailAndPassword: { enabled: true, minPasswordLength: 5 } }
+    : {}),
+
+  // Always-on rate limits (stricter on sign-up). Preview + production.
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 120,
+    customRules: {
+      "/sign-up/email": { window: 60 * 15, max: 5 },
+      "/sign-in/email": { window: 60, max: 30 },
+    },
+  },
+
+  databaseHooks: {
+    session: {
+      create: {
+        after: async (session) => {
+          try {
+            const { writeAudit } = await import("../audit.server");
+            await writeAudit({
+              actorId: session.userId,
+              action: "auth.session_create",
+              targetType: "session",
+              targetId: session.id,
+              ipAddress: session.ipAddress ?? null,
+              userAgent: session.userAgent ?? null,
+            });
+          } catch {
+            /* audit must never break sign-in */
+          }
+        },
+      },
+    },
+    user: {
+      create: {
+        after: async (user) => {
+          try {
+            const { writeAudit } = await import("../audit.server");
+            const { ensureBootstrapAdmin } = await import("./bootstrap-admin.server");
+            await ensureBootstrapAdmin();
+            await writeAudit({
+              actorId: user.id,
+              action: "auth.user_create",
+              targetType: "user",
+              targetId: user.id,
+              detail: { email: user.email },
+            });
+          } catch {
+            /* audit / seed must never break sign-up */
+          }
+        },
+      },
+    },
+  },
 
   // `__Host-` prefixed cookies: the browser REFUSES any same-named cookie that
   // carries a `Domain` attribute, so a sibling `*.grok.me` app cannot "toss" a

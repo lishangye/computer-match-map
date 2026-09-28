@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getMyAtlas, toggleFavorite } from "@/lib/atlas.functions";
+import { listHiddenContestSlugs } from "@/lib/admin/console.functions";
 
 type Role = "admin" | "user" | null;
 
@@ -10,6 +11,7 @@ type AtlasValue = {
   ready: boolean;
   role: Role;
   slugs: string[];
+  hiddenSlugs: string[];
   toggle: (slug: string) => void;
 };
 
@@ -19,7 +21,22 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
   const { user, isPending } = useCurrentUserState();
   const [role, setRole] = useState<Role>(null);
   const [slugs, setSlugs] = useState<string[]>([]);
+  const [hiddenSlugs, setHiddenSlugs] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancel = false;
+    listHiddenContestSlugs()
+      .then((list) => {
+        if (!cancel) setHiddenSlugs(list);
+      })
+      .catch(() => {
+        if (!cancel) setHiddenSlugs([]);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, []);
 
   const userId = user?.id ?? null;
 
@@ -78,9 +95,10 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
       ready: isPending ? false : ready,
       role,
       slugs,
+      hiddenSlugs,
       toggle,
     }),
-    [isPending, ready, role, slugs, toggle, user],
+    [hiddenSlugs, isPending, ready, role, slugs, toggle, user],
   );
 
   return <AtlasContext.Provider value={value}>{children}</AtlasContext.Provider>;

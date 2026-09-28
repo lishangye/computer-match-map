@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { contests } from "@/data/contests";
-import type { ContestQuery, Lang, SortKey } from "@/data/types";
+import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
 import { filterContests } from "@/lib/contest";
 import { useAtlas } from "@/lib/atlas-state";
@@ -36,7 +36,7 @@ function ContestListPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { t, lang } = useI18n();
-  const { signedIn, ready, slugs } = useAtlas();
+  const { signedIn, ready, slugs, hiddenSlugs } = useAtlas();
   const [draft, setDraft] = useState(search.q ?? "");
   const [pending, setPending] = useState(false);
 
@@ -61,7 +61,8 @@ function ContestListPage() {
     return () => window.clearTimeout(timer);
   }, [draft, navigate, search]);
 
-  const filtered = filterContests(contests, search);
+  const catalog = contests.filter((contest) => !hiddenSlugs.includes(contest.slug));
+  const filtered = filterContests(catalog, search);
   const results = search.saved ? filtered.filter((contest) => slugs.includes(contest.slug)) : filtered;
   const year = search.year ?? new Date().getFullYear();
 

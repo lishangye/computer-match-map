@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { contests } from "@/data/contests";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { ensureBootstrapAdmin } from "@/lib/auth/bootstrap-admin.server";
+import { writeAudit } from "@/lib/audit.server";
 
 const slugs = new Set(contests.map((contest) => contest.slug));
 
@@ -42,19 +44,19 @@ export type AdminOverview = {
   ranks: { slug: string; count: number }[];
 };
 
+/**
+ * Resolve role. Never auto-promotes the first registrant — the bootstrap
+ * admin seed owns the initial admin seat (see bootstrap-admin.server.ts).
+ * Uses insert-on-conflict so concurrent first logins cannot race into admin.
+ */
 async function roleOf(userId: string): Promise<"admin" | "user"> {
+  await ensureBootstrapAdmin();
   const sql = await getSql();
-  const inserted = await sql<{ role: string }>`
+  await sql`
     insert into profiles (user_id, role)
-    values (
-      ${userId},
-      case when exists (select 1 from profiles where role = 'admin') then 'user' else 'admin' end
-    )
+    values (${userId}, 'user')
     on conflict (user_id) do nothing
-    returning role
   `;
-  const created = inserted[0]?.role;
-  if (created === "admin" || created === "user") return created;
   const rows = await sql<{ role: string }>`select role from profiles where user_id = ${userId}`;
   return rows[0]?.role === "admin" ? "admin" : "user";
 }
@@ -236,6 +238,13 @@ export const setUserRole = createServerFn({ method: "POST" })
       values (${data.userId}, ${data.role})
       on conflict (user_id) do update set role = excluded.role
     `;
+    await writeAudit({
+      actorId: context.userId,
+      action: "user.role_set",
+      targetType: "user",
+      targetId: data.userId,
+      detail: { role: data.role },
+    });
     return { ok: true as const };
   });
 
@@ -262,6 +271,12 @@ export const createNotice = createServerFn({ method: "POST" })
       insert into notices (title_zh, title_en, body_zh, body_en, author_id)
       values (${data.titleZh}, ${data.titleEn}, ${data.bodyZh}, ${data.bodyEn}, ${context.userId})
     `;
+    await writeAudit({
+      actorId: context.userId,
+      action: "notice.create",
+      targetType: "notice",
+      detail: { titleZh: data.titleZh, titleEn: data.titleEn },
+    });
     return { ok: true as const };
   });
 
@@ -276,5 +291,11 @@ export const deleteNotice = createServerFn({ method: "POST" })
     await assertAdmin(context.userId);
     const sql = await getSql();
     await sql`delete from notices where id = ${id}`;
+    await writeAudit({
+      actorId: context.userId,
+      action: "notice.delete",
+      targetType: "notice",
+      targetId: String(id),
+    });
     return { ok: true as const };
   });

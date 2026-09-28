@@ -26,7 +26,7 @@ function LoginPage() {
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setError("");
-    if (password.length < 8) {
+    if (password.length < 5) {
       setError(t.passwordHint);
       return;
     }
@@ -98,7 +98,7 @@ function LoginPage() {
         {mode === "up" ? (
           <Field label={t.displayName} value={name} onChange={setName} autoComplete="name" />
         ) : null}
-        <Field label={t.email} value={email} onChange={setEmail} type="email" autoComplete="email" />
+        <Field label={t.email} value={email} onChange={setEmail} type="text" autoComplete="username" />
         <Field
           label={t.password}
           value={password}

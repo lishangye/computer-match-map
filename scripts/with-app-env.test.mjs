@@ -59,8 +59,10 @@ test("an explicit process-env override wins over the file", () => {
   assert.equal(merged.PATH, "/usr/bin");
 });
 
-test("the template ships auth off", () => {
-  assert.deepEqual(readAppEnv(projectRoot()), { VITE_AUTH_ENABLED: "false" });
+test("this Contest Atlas workspace ships auth on (no VITE_AUTH_ENABLED=false)", () => {
+  // Template default is auth-off; this app turned sign-in on (migrations + email/password).
+  const env = readAppEnv(projectRoot());
+  assert.notEqual(env.VITE_AUTH_ENABLED, "false");
 });
 
 test("vite loadEnv resolves the wrapped value", () => {
@@ -80,7 +82,8 @@ test("the wrapped command runs with the app env applied", async () => {
     "-e",
     PRINT_FLAG,
   ]);
-  assert.equal(stdout, "false");
+  // Auth-on workspace: flag unset → process sees undefined (printed as empty/"undefined")
+  assert.notEqual(stdout, "false");
 });
 
 test("the wrapped command sees an explicit override, not the file value", async () => {
@@ -124,5 +127,5 @@ test("the CLI still runs when invoked through a symlinked path", async () => {
     "-e",
     PRINT_FLAG,
   ]);
-  assert.equal(stdout, "false");
+  assert.notEqual(stdout, "false");
 });

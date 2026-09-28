@@ -39,6 +39,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const atlas = useAtlas();
   const user = useCurrentUser();
 
+  // Admin console has its own layout — keep public shell chrome out of it.
+  if (pathname.startsWith("/admin-console")) {
+    return <>{children}</>;
+  }
+
   const onSearch = (event: FormEvent) => {
     event.preventDefault();
     setOpen(false);
@@ -228,7 +233,7 @@ function AuthLinks({
   const items = [
     { to: "/saved" as const, label: t.navSaved },
     { to: "/account" as const, label: t.navAccount },
-    ...(atlas.role === "admin" ? [{ to: "/admin" as const, label: t.navAdmin }] : []),
+    ...(atlas.role === "admin" ? [{ to: "/admin-console" as const, label: t.navAdmin }] : []),
   ];
 
   return (

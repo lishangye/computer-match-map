@@ -9,8 +9,20 @@ import type {
 
 const LIVE = new Set<PhaseKey>(["prelim", "regional", "final", "contest", "workshop"]);
 
-export function todayISO(date = new Date()): string {
-  return date.toISOString().slice(0, 10);
+/** Default calendar day for contest status — Asia/Shanghai (UTC+8). */
+export const DEFAULT_CONTEST_TZ = "Asia/Shanghai";
+
+/**
+ * Calendar YYYY-MM-DD in `timeZone` (default Asia/Shanghai). Avoids UTC
+ * `toISOString()` flipping the local date near midnight in China.
+ */
+export function todayISO(date = new Date(), timeZone = DEFAULT_CONTEST_TZ): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
 }
 
 export function statusOf(contest: Contest, today = todayISO()): ContestStatus {

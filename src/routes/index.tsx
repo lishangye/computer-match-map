@@ -5,6 +5,7 @@ import type { ContestStatus, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
 import { contestsInMonth, statusOf, todayISO } from "@/lib/contest";
+import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
@@ -26,6 +27,7 @@ const buckets: ContestStatus[] = ["open", "upcoming", "ongoing"];
 
 function Home() {
   const { lang, t } = useI18n();
+  const { hiddenSlugs } = useAtlas();
   const { notices } = Route.useLoaderData();
   const today = todayISO();
   const year = Number(today.slice(0, 4));
@@ -33,13 +35,14 @@ function Home() {
   const [month, setMonth] = useState<number | null>(currentMonth);
   const [showAll, setShowAll] = useState(false);
 
-  const monthContests = contestsInMonth(contests, year, currentMonth);
-  const periodic = contests.filter((contest) => contest.periodic);
+  const catalog = contests.filter((contest) => !hiddenSlugs.includes(contest.slug));
+  const monthContests = contestsInMonth(catalog, year, currentMonth);
+  const periodic = catalog.filter((contest) => contest.periodic);
   const visible = showAll
-    ? contests.filter((contest) => contest.featured)
+    ? catalog.filter((contest) => contest.featured)
     : month === null
-      ? contests.filter((contest) => contest.featured)
-      : contestsInMonth(contests, year, month);
+      ? catalog.filter((contest) => contest.featured)
+      : contestsInMonth(catalog, year, month);
 
   return (
     <div className="space-y-8">
@@ -77,7 +80,7 @@ function Home() {
 
       <section className="grid gap-3 md:grid-cols-3">
         {buckets.map((status) => {
-          const items = contests.filter((contest) => statusOf(contest, today) === status);
+          const items = catalog.filter((contest) => statusOf(contest, today) === status);
           const label = status === "open" ? t.statusOpen : status === "upcoming" ? t.statusUpcoming : t.statusOngoing;
           return (
             <div key={status} className="rounded-card border border-fg/10 bg-surface p-4">
