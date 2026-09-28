@@ -1,0 +1,60 @@
+import { createFileRoute } from "@tanstack/react-router";
+import type { Lang } from "@/data/types";
+import { useI18n } from "@/lib/i18n";
+
+export const Route = createFileRoute("/about")({
+  validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
+    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+  }),
+  component: AboutPage,
+});
+
+const sources = [
+  ["NOI / CSP / NOIP", "https://www.noi.cn/"],
+  ["ICPC", "https://icpc.global/"],
+  ["ICPC 北京总部", "https://icpc.pku.edu.cn/"],
+  ["CCPC", "https://ccpc.io/"],
+  ["蓝桥杯", "https://dasai.lanqiao.cn/"],
+  ["计算机设计大赛", "http://jsjds.blcu.edu.cn/"],
+  ["C4", "http://www.c4best.cn/"],
+  ["系统能力大赛", "https://cscc.educg.net/"],
+  ["信息安全竞赛", "http://www.ciscn.cn/"],
+  ["中国软件杯", "https://www.cnsoftbei.com/"],
+  ["百度之星", "https://astar.baidu.com/"],
+  ["Codeforces", "https://codeforces.com/contests"],
+  ["AtCoder", "https://atcoder.jp/contests/"],
+  ["洛谷", "https://www.luogu.com.cn/"],
+  ["牛客", "https://ac.nowcoder.com/acm/contest/vip-index"],
+  ["CTFtime", "https://ctftime.org/"],
+  ["SuperMatch", "https://www.supermatch.fun/"],
+];
+
+function AboutPage() {
+  const { t } = useI18n();
+  return (
+    <div className="max-w-3xl space-y-8">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">{t.aboutTitle}</h1>
+        <p className="mt-3 text-base leading-relaxed text-muted">{t.aboutLead}</p>
+      </div>
+      <section>
+        <h2 className="text-xl font-semibold">{t.statusTitle}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-fg">{t.statusBody}</p>
+      </section>
+      <section>
+        <h2 className="text-xl font-semibold">{t.sourcesTitle}</h2>
+        <ul className="mt-3 divide-y divide-fg/10 rounded-card border border-fg/10 bg-surface">
+          {sources.map(([name, href]) => (
+            <li key={href} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <span>{name}</span>
+              <a href={href} target="_blank" rel="noreferrer noopener" className="shrink-0 text-accent">
+                {t.official}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p className="text-sm leading-relaxed text-muted">{t.disclaimer}</p>
+    </div>
+  );
+}

@@ -1,0 +1,190 @@
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { contests, getContest } from "@/data/contests";
+import type { Lang } from "@/data/types";
+import { ContestCard } from "@/components/contest-card";
+import { ContestNote } from "@/components/contest-note";
+import { FavoriteButton } from "@/components/favorite-button";
+import { StatusChip } from "@/components/status-chip";
+import { downloadIcs, formatRange, relatedContests, statusOf } from "@/lib/contest";
+import { useI18n } from "@/lib/i18n";
+
+export const Route = createFileRoute("/contest/$slug")({
+  validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
+    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+  }),
+  component: ContestDetail,
+});
+
+function ContestDetail() {
+  const { slug } = Route.useParams();
+  const { lang, t } = useI18n();
+  const contest = getContest(slug);
+
+  if (!contest) {
+    return (
+      <div className="rounded-card border border-fg/10 bg-surface px-6 py-12">
+        <h1 className="text-2xl font-semibold">{t.notFound}</h1>
+        <p className="mt-2 text-sm text-muted">{t.notFoundBody}</p>
+        <Link to="/contest" search={{ lang }} className="mt-6 inline-flex h-11 items-center text-sm font-medium text-accent">
+          {t.back}
+        </Link>
+      </div>
+    );
+  }
+
+  const name = lang === "zh" ? contest.name_zh : contest.name_en;
+  const other = lang === "zh" ? contest.name_en : contest.name_zh;
+  const pick = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const sites = lang === "zh" ? contest.sites_zh : contest.sites_en;
+  const team =
+    contest.format.team === "both" ? `${t.teamIndividual} / ${t.teamTeam}` : contest.format.team === "team" ? t.teamTeam : t.teamIndividual;
+  const venue =
+    contest.format.venue === "hybrid"
+      ? `${t.venueOnline} / ${t.venueOnsite}`
+      : contest.format.venue === "online"
+        ? t.venueOnline
+        : t.venueOnsite;
+  const audience =
+    contest.audience === "middle" ? t.audMiddle : contest.audience === "college" ? t.audCollege : t.audOpen;
+  const related = relatedContests(contests, contest);
+  const phases = [...contest.season].sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase));
+
+  const exportAll = () => {
+    downloadIcs(
+      `${contest.slug}.ics`,
+      phases.map((phase) => ({
+        uid: `${contest.slug}-${phase.start}-${phase.phase}@contest-atlas`,
+        start: phase.start,
+        end: phase.end,
+        title: `${pick(contest.short_zh, contest.short_en)} · ${t.phase[phase.phase]}`,
+        description: pick(phase.note_zh, phase.note_en),
+        url: contest.official_url,
+      })),
+    );
+  };
+
+  return (
+    <article className="space-y-8">
+      <div>
+        <Link to="/contest" search={{ lang }} className="text-sm text-accent">
+          {t.back}
+        </Link>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-accent">{pick(contest.short_zh, contest.short_en)}</p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight">{name}</h1>
+            <p className="mt-1 text-sm text-muted">{other}</p>
+          </div>
+          <StatusChip status={statusOf(contest)} />
+        </div>
+        <p className="mt-4 max-w-3xl text-base leading-relaxed text-fg">{pick(contest.summary_zh, contest.summary_en)}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <a
+            href={contest.official_url}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
+          >
+            {t.official}
+          </a>
+          <FavoriteButton slug={contest.slug} />
+          {contest.extra_links.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm"
+            >
+              {pick(link.label_zh, link.label_en)}
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <Fact title={t.organizer} body={pick(contest.organizer_zh, contest.organizer_en)} />
+        <Fact title={t.who} body={audience} />
+        <Fact title={t.how} body={`${team} · ${venue}\n${pick(contest.rules_zh, contest.rules_en)}`} />
+        <Fact title={t.focus} body={pick(contest.focus_zh, contest.focus_en)} />
+        <Fact title={t.awards} body={pick(contest.awards_zh, contest.awards_en)} />
+        <Fact title={t.weight} body={pick(contest.weight_zh, contest.weight_en)} />
+      </dl>
+
+      <ContestNote slug={contest.slug} />
+
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">{t.timeline}</h2>
+          {phases.length > 0 ? (
+            <button type="button" onClick={exportAll} className="h-11 rounded-lg border border-fg/15 px-3 text-sm">
+              {t.addAll}
+            </button>
+          ) : null}
+        </div>
+        {contest.periodic ? <p className="mt-3 text-sm text-muted">{t.noIcs}</p> : null}
+        <ol className="mt-4 space-y-3">
+          {phases.map((phase) => (
+            <li key={`${phase.start}-${phase.phase}-${phase.note_en}`} className="rounded-card border border-fg/10 bg-surface p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-medium">{t.phase[phase.phase]}</p>
+                <p className="text-sm text-muted">{formatRange(phase.start, phase.end, lang)}</p>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-fg">{pick(phase.note_zh, phase.note_en)}</p>
+              <button
+                type="button"
+                className="mt-3 h-11 text-sm font-medium text-accent"
+                onClick={() =>
+                  downloadIcs(`${contest.slug}-${phase.start}.ics`, [
+                    {
+                      uid: `${contest.slug}-${phase.start}-${phase.phase}@contest-atlas`,
+                      start: phase.start,
+                      end: phase.end,
+                      title: `${pick(contest.short_zh, contest.short_en)} · ${t.phase[phase.phase]}`,
+                      description: pick(phase.note_zh, phase.note_en),
+                      url: contest.official_url,
+                    },
+                  ])
+                }
+              >
+                {t.addCalendar}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-xs text-muted">{t.confirm}</p>
+      </section>
+
+      <section>
+        <h2 className="text-xl font-semibold">{t.sites}</h2>
+        <ul className="mt-3 space-y-2 text-sm leading-relaxed">
+          {sites.map((site) => (
+            <li key={site} className="rounded-lg border border-fg/10 bg-surface px-3 py-3">
+              {site}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {related.length > 0 ? (
+        <section>
+          <h2 className="text-xl font-semibold">{t.related}</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {related.map((item) => (
+              <ContestCard key={item.id} contest={item} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </article>
+  );
+}
+
+function Fact({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="rounded-card border border-fg/10 bg-surface p-4">
+      <dt className="text-xs font-medium tracking-wide text-accent">{title}</dt>
+      <dd className="mt-2 text-sm leading-relaxed whitespace-pre-line text-fg">{body}</dd>
+    </div>
+  );
+}

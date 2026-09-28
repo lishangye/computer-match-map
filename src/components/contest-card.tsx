@@ -1,0 +1,75 @@
+import { Link } from "@tanstack/react-router";
+import type { Category, Contest } from "@/data/types";
+import { formatRange, nearestPhase, statusOf, todayISO } from "@/lib/contest";
+import { useI18n } from "@/lib/i18n";
+import { StatusChip } from "@/components/status-chip";
+import { FavoriteButton } from "@/components/favorite-button";
+
+const categoryKey = {
+  oi: "catOi",
+  algorithm: "catAlgorithm",
+  ctf: "catCtf",
+  systems: "catSystems",
+  dev: "catDev",
+  online: "catOnline",
+} as const satisfies Record<Category, "catOi" | "catAlgorithm" | "catCtf" | "catSystems" | "catDev" | "catOnline">;
+
+export function ContestCard({ contest }: { contest: Contest }) {
+  const { lang, t } = useI18n();
+  const today = todayISO();
+  const status = statusOf(contest, today);
+  const name = lang === "zh" ? contest.name_zh : contest.name_en;
+  const short = lang === "zh" ? contest.short_zh : contest.short_en;
+  const summary = lang === "zh" ? contest.summary_zh : contest.summary_en;
+  const phase = nearestPhase(contest, today);
+  const when = contest.periodic
+    ? t.statusPeriodic
+    : phase
+      ? `${t.phase[phase.phase]} · ${formatRange(phase.start, phase.end, lang)}`
+      : t.confirm;
+
+  return (
+    <article className="flex h-full flex-col gap-3 rounded-card border border-fg/10 bg-surface p-4 transition-colors duration-200 hover:border-accent/40">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium tracking-wide text-accent">{short}</p>
+          <h3 className="mt-1 text-lg font-semibold leading-snug text-fg">{name}</h3>
+        </div>
+        <StatusChip status={status} />
+      </div>
+      <p className="text-sm text-fg">{when}</p>
+      <p className="w-fit rounded-md border border-fg/15 px-2 py-1 text-xs text-muted">{t[categoryKey[contest.category]]}</p>
+      <p className="line-clamp-3 text-sm leading-relaxed text-muted">{summary}</p>
+      <div className="mt-auto flex flex-wrap gap-2 pt-1">
+        <Link
+          to="/contest/$slug"
+          params={{ slug: contest.slug }}
+          search={{ lang }}
+          className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
+        >
+          {t.details}
+        </Link>
+        <a
+          href={contest.official_url}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm font-medium text-fg"
+        >
+          {t.official}
+        </a>
+        <FavoriteButton slug={contest.slug} />
+      </div>
+    </article>
+  );
+}
+
+export function ContestSkeleton() {
+  return (
+    <div className="h-56 animate-pulse rounded-card border border-fg/10 bg-surface" aria-hidden="true">
+      <div className="m-4 h-3 w-16 rounded bg-fg/10" />
+      <div className="mx-4 h-5 w-2/3 rounded bg-fg/10" />
+      <div className="mx-4 mt-4 h-3 w-1/2 rounded bg-fg/10" />
+      <div className="mx-4 mt-3 h-12 rounded bg-fg/5" />
+    </div>
+  );
+}

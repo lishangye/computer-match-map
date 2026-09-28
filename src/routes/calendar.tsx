@@ -1,0 +1,120 @@
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { contests } from "@/data/contests";
+import type { Lang } from "@/data/types";
+import { contestsInMonth, formatRange, overlapsMonth, todayISO } from "@/lib/contest";
+import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
+
+export const Route = createFileRoute("/calendar")({
+  validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
+    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+  }),
+  component: CalendarPage,
+});
+
+function CalendarPage() {
+  const { lang, t } = useI18n();
+  const today = todayISO();
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [month, setMonth] = useState(Number(today.slice(5, 7)));
+  const periodic = contests.filter((contest) => contest.periodic);
+  const nodes = contests
+    .flatMap((contest) =>
+      contest.season
+        .filter((phase) => overlapsMonth(phase, year, month))
+        .map((phase) => ({ contest, phase })),
+    )
+    .sort((a, b) => a.phase.start.localeCompare(b.phase.start));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">{t.navCalendar}</h1>
+          <p className="mt-2 text-sm text-muted">{t.disclaimer}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" className="size-11 rounded-lg border border-fg/15" onClick={() => setYear((value) => value - 1)} aria-label="-">
+            −
+          </button>
+          <p className="min-w-16 text-center text-lg font-semibold tabular-nums">{year}</p>
+          <button type="button" className="size-11 rounded-lg border border-fg/15" onClick={() => setYear((value) => value + 1)} aria-label="+">
+            +
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
+        {t.months.map((label, index) => {
+          const value = index + 1;
+          const count = contestsInMonth(contests, year, value).length;
+          const active = month === value;
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setMonth(value)}
+              className={cn(
+                "flex h-16 flex-col items-center justify-center rounded-lg border text-sm",
+                active ? "border-accent bg-accent text-bg" : "border-fg/10 bg-surface",
+              )}
+            >
+              <span>{label}</span>
+              <span className={cn("text-xs tabular-nums", active ? "text-bg/80" : "text-muted")}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <section>
+        <h2 className="text-xl font-semibold">
+          {t.months[month - 1]} · {t.monthNodes}
+        </h2>
+        {nodes.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">{t.noPhases}</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {nodes.map(({ contest, phase }) => (
+              <li key={`${contest.id}-${phase.start}-${phase.phase}`}>
+                <Link
+                  to="/contest/$slug"
+                  params={{ slug: contest.slug }}
+                  search={{ lang }}
+                  className="flex flex-wrap items-baseline justify-between gap-2 rounded-card border border-fg/10 bg-surface px-4 py-3"
+                >
+                  <span>
+                    <span className="font-medium">{lang === "zh" ? contest.short_zh : contest.short_en}</span>
+                    <span className="ml-2 text-sm text-muted">{t.phase[phase.phase]}</span>
+                    <span className="mt-1 block text-sm text-fg">{lang === "zh" ? phase.note_zh : phase.note_en}</span>
+                  </span>
+                  <span className="text-sm text-muted">{formatRange(phase.start, phase.end, lang)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-xl font-semibold">{t.standing}</h2>
+        <p className="mt-2 text-sm text-muted">{t.standingBody}</p>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          {periodic.map((contest) => (
+            <li key={contest.id}>
+              <Link
+                to="/contest/$slug"
+                params={{ slug: contest.slug }}
+                search={{ lang }}
+                className="block rounded-card border border-fg/10 bg-surface px-4 py-3"
+              >
+                <span className="font-medium">{lang === "zh" ? contest.short_zh : contest.short_en}</span>
+                <span className="mt-1 block text-sm text-muted">{lang === "zh" ? contest.name_zh : contest.name_en}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

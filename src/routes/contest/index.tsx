@@ -1,0 +1,251 @@
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { contests } from "@/data/contests";
+import type { ContestQuery, Lang, SortKey } from "@/data/types";
+import { ContestCard, ContestSkeleton } from "@/components/contest-card";
+import { filterContests } from "@/lib/contest";
+import { useAtlas } from "@/lib/atlas-state";
+import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
+
+function readQuery(search: Record<string, unknown>): ContestQuery {
+  const month = Number(search.month);
+  const year = Number(search.year);
+  const sort = search.sort;
+  return {
+    q: typeof search.q === "string" && search.q ? search.q : undefined,
+    category: typeof search.category === "string" ? search.category : undefined,
+    audience: typeof search.audience === "string" ? search.audience : undefined,
+    team: typeof search.team === "string" ? search.team : undefined,
+    venue: typeof search.venue === "string" ? search.venue : undefined,
+    status: typeof search.status === "string" ? search.status : undefined,
+    month: month >= 1 && month <= 12 ? month : undefined,
+    year: year >= 2020 && year <= 2035 ? year : undefined,
+    sort: sort === "deadline" || sort === "hot" || sort === "start" ? sort : undefined,
+    saved: search.saved === true || search.saved === "1" || search.saved === "true" ? true : undefined,
+    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+  };
+}
+
+export const Route = createFileRoute("/contest/")({
+  validateSearch: (search: Record<string, unknown>) => readQuery(search),
+  component: ContestListPage,
+});
+
+function ContestListPage() {
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+  const { t, lang } = useI18n();
+  const { signedIn, ready, slugs } = useAtlas();
+  const [draft, setDraft] = useState(search.q ?? "");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    setDraft(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    if (draft === (search.q ?? "")) {
+      setPending(false);
+      return;
+    }
+    setPending(true);
+    const timer = window.setTimeout(() => {
+      setPending(false);
+      void navigate({
+        to: "/contest",
+        search: { ...search, q: draft.trim() || undefined },
+        replace: true,
+      });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [draft, navigate, search]);
+
+  const filtered = filterContests(contests, search);
+  const results = search.saved ? filtered.filter((contest) => slugs.includes(contest.slug)) : filtered;
+  const year = search.year ?? new Date().getFullYear();
+
+  const patch = (partial: Partial<ContestQuery>) => {
+    void navigate({
+      to: "/contest",
+      search: { ...search, ...partial },
+      replace: true,
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">{t.navContests}</h1>
+        <p className="mt-2 text-sm text-muted">
+          {results.length} {t.results}
+        </p>
+      </div>
+
+      <div className="grid gap-3 rounded-card border border-fg/10 bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="block text-xs text-muted">
+          {t.search}
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={t.searchPlaceholder}
+            className="mt-1 h-11 w-full rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg"
+          />
+        </label>
+        <Select
+          label={t.category}
+          value={search.category ?? "all"}
+          onChange={(category) => patch({ category: category === "all" ? undefined : category })}
+          options={[
+            ["all", t.all],
+            ["oi", t.catOi],
+            ["algorithm", t.catAlgorithm],
+            ["ctf", t.catCtf],
+            ["systems", t.catSystems],
+            ["dev", t.catDev],
+            ["online", t.catOnline],
+          ]}
+        />
+        <Select
+          label={t.audience}
+          value={search.audience ?? "all"}
+          onChange={(audience) => patch({ audience: audience === "all" ? undefined : audience })}
+          options={[
+            ["all", t.all],
+            ["middle", t.audMiddle],
+            ["college", t.audCollege],
+            ["open", t.audOpen],
+          ]}
+        />
+        <Select
+          label={t.team}
+          value={search.team ?? "all"}
+          onChange={(team) => patch({ team: team === "all" ? undefined : team })}
+          options={[
+            ["all", t.all],
+            ["individual", t.teamIndividual],
+            ["team", t.teamTeam],
+          ]}
+        />
+        <Select
+          label={t.venue}
+          value={search.venue ?? "all"}
+          onChange={(venue) => patch({ venue: venue === "all" ? undefined : venue })}
+          options={[
+            ["all", t.all],
+            ["online", t.venueOnline],
+            ["onsite", t.venueOnsite],
+          ]}
+        />
+        <Select
+          label={t.status}
+          value={search.status ?? "all"}
+          onChange={(status) => patch({ status: status === "all" ? undefined : status })}
+          options={[
+            ["all", t.all],
+            ["open", t.statusOpen],
+            ["upcoming", t.statusUpcoming],
+            ["ongoing", t.statusOngoing],
+            ["ended", t.statusEnded],
+            ["periodic", t.statusPeriodic],
+          ]}
+        />
+        <Select
+          label={t.month}
+          value={search.month ? String(search.month) : "all"}
+          onChange={(month) => patch({ month: month === "all" ? undefined : Number(month), year })}
+          options={[["all", t.all], ...t.months.map((label, index) => [String(index + 1), label] as [string, string])]}
+        />
+        <Select
+          label={t.sort}
+          value={search.sort ?? "start"}
+          onChange={(sort) => patch({ sort: sort as SortKey })}
+          options={[
+            ["start", t.sortStart],
+            ["deadline", t.sortDeadline],
+            ["hot", t.sortHot],
+          ]}
+        />
+      </div>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          className={cn(
+            "h-11 rounded-lg border px-3 text-sm",
+            search.saved ? "border-accent bg-accent text-bg" : "border-fg/15",
+          )}
+          onClick={() => patch({ saved: search.saved ? undefined : true })}
+        >
+          {t.onlySaved}
+        </button>
+        <button
+          type="button"
+          className="h-11 rounded-lg border border-fg/15 px-3 text-sm"
+          onClick={() => {
+            setDraft("");
+            void navigate({ to: "/contest", search: { lang: search.lang }, replace: true });
+          }}
+        >
+          {t.reset}
+        </button>
+      </div>
+
+      {search.saved && !signedIn && ready ? (
+        <div className="rounded-card border border-dashed border-fg/15 px-4 py-12 text-center">
+          <h2 className="text-lg font-semibold">{t.savedTitle}</h2>
+          <p className="mt-2 text-sm text-muted">{t.savedEmptyBody}</p>
+          <Link to="/login" search={{ lang }} className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent">
+            {t.signIn}
+          </Link>
+        </div>
+      ) : pending || (search.saved && signedIn && !ready) ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          <ContestSkeleton />
+          <ContestSkeleton />
+          <ContestSkeleton />
+        </div>
+      ) : results.length === 0 ? (
+        <div className="rounded-card border border-dashed border-fg/15 px-4 py-12 text-center">
+          <h2 className="text-lg font-semibold">{t.emptyTitle}</h2>
+          <p className="mt-2 text-sm text-muted">{t.emptyBody}</p>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {results.map((contest) => (
+            <ContestCard key={contest.id} contest={contest} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Select({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: [string, string][];
+}) {
+  return (
+    <label className="block text-xs text-muted">
+      {label}
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-1 h-11 w-full rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg"
+      >
+        {options.map(([optionValue, optionLabel]) => (
+          <option key={optionValue} value={optionValue}>
+            {optionLabel}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

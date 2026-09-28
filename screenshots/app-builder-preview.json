@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "赛图 Contest Atlas",
+      "hasCanvas": false,
+      "bodyTextLen": 941,
+      "bodyTextHash": "fa44e66158ac3e6e3cb969889fd92773093609261ae4153e39b792b7e5aafaaf",
+      "bodyTextPrefix": "赛图 首页 赛事 年历 关于 搜索 登录 English 信奥 算法 安全攻防 系统 设计开发 在线常设 CONTEST ATL",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "赛图 Contest Atlas",
+      "hasCanvas": false,
+      "bodyTextLen": 926,
+      "bodyTextHash": "3ba602f77332f3fcf271c69eaacfcc0f125d75b1af325e76cd4789394d79b981",
+      "bodyTextPrefix": "赛图 English 登录 信奥 算法 安全攻防 系统 设计开发 在线常设 CONTEST ATLAS 赛图 把计算机竞赛的介绍",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
