@@ -3,3 +3,8 @@ node_modules/
 .github_repo
 .env
 .env.*
+
+dev*.log
+*.err.log
+*.out.log
+

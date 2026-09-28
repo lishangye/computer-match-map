@@ -1,15 +1,19 @@
 import { createServerFn } from "@tanstack/react-start";
-import { contests } from "@/data/contests";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { ensureBootstrapAdmin } from "@/lib/auth/bootstrap-admin.server";
 import { writeAudit } from "@/lib/audit.server";
-
-const slugs = new Set(contests.map((contest) => contest.slug));
+import { ensureSeeded, getBySlug, SLUG_RE } from "@/lib/contests-store.server";
 
 function asSlug(value: unknown): string {
-  if (typeof value !== "string" || !slugs.has(value)) throw new Error("Unknown contest");
+  if (typeof value !== "string" || !SLUG_RE.test(value)) throw new Error("Unknown contest");
   return value;
+}
+
+async function assertKnownSlug(slug: string): Promise<void> {
+  await ensureSeeded();
+  const row = await getBySlug(slug, { includeHidden: true });
+  if (!row) throw new Error("Unknown contest");
 }
 
 function clip(value: unknown, max: number): string {
@@ -118,6 +122,7 @@ export const toggleFavorite = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data: slug }) => {
     await roleOf(context.userId);
+    await assertKnownSlug(slug);
     const sql = await getSql();
     const existing = await sql<{ contest_slug: string }>`
       select contest_slug from favorites where user_id = ${context.userId} and contest_slug = ${slug}
@@ -149,6 +154,7 @@ export const saveMyNote = createServerFn({ method: "POST" })
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
+    await assertKnownSlug(data.slug);
     const sql = await getSql();
     if (!data.body) {
       await sql`delete from contest_notes where user_id = ${context.userId} and contest_slug = ${data.slug}`;

@@ -1,11 +1,29 @@
 import { createServerFn } from "@tanstack/react-start";
-import { contests } from "@/data/contests";
+import type { Contest } from "@/data/types";
+import {
+  createApiToken,
+  listApiTokens,
+  revokeApiToken,
+  type ApiTokenRow,
+} from "@/lib/agent/auth.server";
 import { writeAudit } from "@/lib/audit.server";
 import {
   BOOTSTRAP_ADMIN_USER_ID,
   ensureBootstrapAdmin,
 } from "@/lib/auth/bootstrap-admin.server";
 import { authMiddleware } from "@/lib/auth/middleware";
+import {
+  create as createContest,
+  ensureSeeded,
+  getBySlug,
+  listAll,
+  listHiddenSlugs,
+  remove as removeContest,
+  toPublicContest,
+  update as updateContest,
+  validateContestInput,
+  type StoredContest,
+} from "@/lib/contests-store.server";
 import { getSql } from "@/lib/db";
 
 function clip(value: unknown, max: number): string {
@@ -83,15 +101,30 @@ export type ConsoleNotice = {
 };
 
 export type ConsoleContest = {
+  id: string;
   slug: string;
+  nameZh: string;
+  nameEn: string;
   shortZh: string;
   shortEn: string;
   category: string;
+  audience: string;
+  featured: boolean;
+  popularity: number;
+  periodic: boolean;
   hidden: boolean;
   noteZh: string;
   noteEn: string;
   favoriteCount: number;
+  updatedAt: string | null;
 };
+
+export type ConsoleContestDetail = StoredContest & {
+  favoriteCount: number;
+};
+
+export type ConsoleApiToken = ApiTokenRow;
+
 
 export const consoleStats = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -104,7 +137,8 @@ export const consoleStats = createServerFn({ method: "GET" })
     const [favorites] = await sql<{ n: number }>`select count(*)::int as n from favorites`;
     const [sessions] = await sql<{ n: number }>`select count(*)::int as n from "session" where "expiresAt" > now()`;
     const [audits] = await sql<{ n: number }>`select count(*)::int as n from audit_logs`;
-    const [hidden] = await sql<{ n: number }>`select count(*)::int as n from contest_overrides where hidden = true`;
+    await ensureSeeded();
+    const [hidden] = await sql<{ n: number }>`select count(*)::int as n from contests where hidden = true`;
     return {
       userCount: Number(users?.n ?? 0),
       adminCount: Number(admins?.n ?? 0),
@@ -423,41 +457,166 @@ export const consoleListContests = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<ConsoleContest[]> => {
     await assertAdmin(context.userId);
+    await ensureSeeded();
     const sql = await getSql();
-    const overrides = await sql<{
-      slug: string;
-      hidden: boolean;
-      note_zh: string;
-      note_en: string;
-    }>`select slug, hidden, note_zh, note_en from contest_overrides`;
-    const bySlug = new Map(overrides.map((row) => [row.slug, row]));
+    const rows = await listAll({ includeHidden: true });
     const ranks = await sql<{ slug: string; count: number }>`
       select contest_slug as slug, count(*)::int as count
       from favorites
       group by contest_slug
     `;
     const fav = new Map(ranks.map((row) => [row.slug, Number(row.count)]));
-    return contests.map((contest) => {
-      const ov = bySlug.get(contest.slug);
-      return {
-        slug: contest.slug,
-        shortZh: contest.short_zh,
-        shortEn: contest.short_en,
-        category: contest.category,
-        hidden: Boolean(ov?.hidden),
-        noteZh: ov?.note_zh ?? "",
-        noteEn: ov?.note_en ?? "",
-        favoriteCount: fav.get(contest.slug) ?? 0,
-      };
-    });
+    return rows.map((contest) => ({
+      id: contest.id,
+      slug: contest.slug,
+      nameZh: contest.name_zh,
+      nameEn: contest.name_en,
+      shortZh: contest.short_zh,
+      shortEn: contest.short_en,
+      category: contest.category,
+      audience: contest.audience,
+      featured: contest.featured,
+      popularity: contest.popularity,
+      periodic: contest.periodic,
+      hidden: contest.hidden,
+      noteZh: contest.note_zh,
+      noteEn: contest.note_en,
+      favoriteCount: fav.get(contest.slug) ?? 0,
+      updatedAt: contest.updated_at ?? null,
+    }));
   });
 
+export const consoleListContestsFull = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as {
+      q?: unknown;
+      category?: unknown;
+    };
+    return {
+      q: typeof raw.q === "string" ? raw.q.trim().slice(0, 80) : "",
+      category: typeof raw.category === "string" ? raw.category.trim().slice(0, 40) : "",
+    };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ConsoleContest[]> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const rows = await listAll({
+      includeHidden: true,
+      q: data.q || undefined,
+      category: data.category || undefined,
+    });
+    const ranks = await sql<{ slug: string; count: number }>`
+      select contest_slug as slug, count(*)::int as count
+      from favorites
+      group by contest_slug
+    `;
+    const fav = new Map(ranks.map((row) => [row.slug, Number(row.count)]));
+    return rows.map((contest) => ({
+      id: contest.id,
+      slug: contest.slug,
+      nameZh: contest.name_zh,
+      nameEn: contest.name_en,
+      shortZh: contest.short_zh,
+      shortEn: contest.short_en,
+      category: contest.category,
+      audience: contest.audience,
+      featured: contest.featured,
+      popularity: contest.popularity,
+      periodic: contest.periodic,
+      hidden: contest.hidden,
+      noteZh: contest.note_zh,
+      noteEn: contest.note_en,
+      favoriteCount: fav.get(contest.slug) ?? 0,
+      updatedAt: contest.updated_at ?? null,
+    }));
+  });
+
+export const consoleGetContest = createServerFn({ method: "GET" })
+  .validator((slug: unknown) => {
+    if (typeof slug !== "string" || !slug.trim()) throw new Error("Bad input");
+    return slug.trim();
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data: slug }): Promise<ConsoleContestDetail> => {
+    await assertAdmin(context.userId);
+    const contest = await getBySlug(slug, { includeHidden: true });
+    if (!contest) throw new Error("Not found");
+    const sql = await getSql();
+    const ranks = await sql<{ count: number }>`
+      select count(*)::int as count from favorites where contest_slug = ${slug}
+    `;
+    return { ...contest, favoriteCount: Number(ranks[0]?.count ?? 0) };
+  });
+
+export const consoleCreateContest = createServerFn({ method: "POST" })
+  .validator((input: unknown) => validateContestInput(input))
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const created = await createContest(data, context.userId);
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.contest_create",
+      targetType: "contest",
+      targetId: created.slug,
+    });
+    return { ok: true as const, contest: created };
+  });
+
+export const consoleUpdateContest = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as { slug?: unknown; patch?: unknown };
+    const slug = typeof raw.slug === "string" ? raw.slug.trim() : "";
+    if (!slug) throw new Error("Bad input");
+    const base =
+      raw.patch && typeof raw.patch === "object" ? (raw.patch as Record<string, unknown>) : {};
+    const patch = validateContestInput({
+      ...base,
+      slug: typeof base.slug === "string" ? base.slug : slug,
+    });
+    return { slug, patch };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const updated = await updateContest(data.slug, data.patch, context.userId);
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.contest_update",
+      targetType: "contest",
+      targetId: updated.slug,
+    });
+    return { ok: true as const, contest: updated };
+  });
+
+export const consoleDeleteContest = createServerFn({ method: "POST" })
+  .validator((slug: unknown) => {
+    if (typeof slug !== "string" || !slug.trim()) throw new Error("Bad input");
+    return slug.trim();
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data: slug }) => {
+    await assertAdmin(context.userId);
+    const ok = await removeContest(slug);
+    if (!ok) throw new Error("Not found");
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.contest_delete",
+      targetType: "contest",
+      targetId: slug,
+    });
+    return { ok: true as const };
+  });
+
+/** Hide/notes toggle — writes contests table (legacy override table no longer required). */
 export const consoleUpsertContestOverride = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Bad input");
     const raw = input as { slug?: unknown; hidden?: unknown; noteZh?: unknown; noteEn?: unknown };
     const slug = typeof raw.slug === "string" ? raw.slug.trim() : "";
-    if (!contests.some((c) => c.slug === slug)) throw new Error("Unknown contest");
+    if (!slug) throw new Error("Unknown contest");
     return {
       slug,
       hidden: Boolean(raw.hidden),
@@ -468,17 +627,22 @@ export const consoleUpsertContestOverride = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
-    const sql = await getSql();
-    await sql`
-      insert into contest_overrides (slug, hidden, note_zh, note_en, updated_by)
-      values (${data.slug}, ${data.hidden}, ${data.noteZh}, ${data.noteEn}, ${context.userId})
-      on conflict (slug) do update set
-        hidden = excluded.hidden,
-        note_zh = excluded.note_zh,
-        note_en = excluded.note_en,
-        updated_by = excluded.updated_by,
-        updated_at = now()
-    `;
+    const existing = await getBySlug(data.slug, { includeHidden: true });
+    if (!existing) throw new Error("Unknown contest");
+    await updateContest(
+      data.slug,
+      {
+        slug: data.slug,
+        name_zh: existing.name_zh,
+        name_en: existing.name_en,
+        category: existing.category,
+        audience: existing.audience,
+        hidden: data.hidden,
+        note_zh: data.noteZh,
+        note_en: data.noteEn,
+      },
+      context.userId,
+    );
     await writeAudit({
       actorId: context.userId,
       action: "admin.contest_override",
@@ -491,7 +655,72 @@ export const consoleUpsertContestOverride = createServerFn({ method: "POST" })
 
 /** Public helper: hidden contest slugs (no auth). */
 export const listHiddenContestSlugs = createServerFn({ method: "GET" }).handler(async () => {
-  const sql = await getSql();
-  const rows = await sql<{ slug: string }>`select slug from contest_overrides where hidden = true`;
-  return rows.map((row) => row.slug);
+  return listHiddenSlugs();
 });
+
+/** Public catalog for site pages (excludes hidden). */
+export const listPublicContests = createServerFn({ method: "GET" }).handler(async (): Promise<Contest[]> => {
+  const rows = await listAll({ includeHidden: false });
+  return rows.map(toPublicContest);
+});
+
+export const consoleListApiTokens = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<ConsoleApiToken[]> => {
+    await assertAdmin(context.userId);
+    return listApiTokens();
+  });
+
+export const consoleCreateApiToken = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as { name?: unknown; scopes?: unknown; webhookUrl?: unknown };
+    const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 80) : "";
+    if (!name) throw new Error("Missing name");
+    const scopes =
+      typeof raw.scopes === "string" && raw.scopes.trim()
+        ? raw.scopes.trim().slice(0, 200)
+        : "contests:read,contests:write";
+    const webhookUrl =
+      typeof raw.webhookUrl === "string" && raw.webhookUrl.trim()
+        ? raw.webhookUrl.trim().slice(0, 500)
+        : null;
+    return { name, scopes, webhookUrl };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const { row, token } = await createApiToken({
+      name: data.name,
+      scopes: data.scopes,
+      webhookUrl: data.webhookUrl,
+      createdBy: context.userId,
+    });
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.api_token_create",
+      targetType: "api_token",
+      targetId: row.id,
+      detail: { name: row.name, prefix: row.tokenPrefix },
+    });
+    return { ok: true as const, token, row };
+  });
+
+export const consoleRevokeApiToken = createServerFn({ method: "POST" })
+  .validator((id: unknown) => {
+    if (typeof id !== "string" || id.length < 1 || id.length > 128) throw new Error("Bad input");
+    return id;
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data: id }) => {
+    await assertAdmin(context.userId);
+    const ok = await revokeApiToken(id);
+    if (!ok) throw new Error("Not found");
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.api_token_revoke",
+      targetType: "api_token",
+      targetId: id,
+    });
+    return { ok: true as const };
+  });

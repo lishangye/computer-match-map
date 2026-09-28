@@ -1,6 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { contests } from "@/data/contests";
 import type { ContestStatus, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
@@ -27,7 +26,8 @@ const buckets: ContestStatus[] = ["open", "upcoming", "ongoing"];
 
 function Home() {
   const { lang, t } = useI18n();
-  const { hiddenSlugs } = useAtlas();
+  const { catalog, catalogReady, hiddenSlugs } = useAtlas();
+  const publicCatalog = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
   const { notices } = Route.useLoaderData();
   const today = todayISO();
   const year = Number(today.slice(0, 4));
@@ -35,14 +35,14 @@ function Home() {
   const [month, setMonth] = useState<number | null>(currentMonth);
   const [showAll, setShowAll] = useState(false);
 
-  const catalog = contests.filter((contest) => !hiddenSlugs.includes(contest.slug));
-  const monthContests = contestsInMonth(catalog, year, currentMonth);
-  const periodic = catalog.filter((contest) => contest.periodic);
+  
+  const monthContests = contestsInMonth(publicCatalog, year, currentMonth);
+  const periodic = publicCatalog.filter((contest) => contest.periodic);
   const visible = showAll
-    ? catalog.filter((contest) => contest.featured)
+    ? publicCatalog.filter((contest) => contest.featured)
     : month === null
-      ? catalog.filter((contest) => contest.featured)
-      : contestsInMonth(catalog, year, month);
+      ? publicCatalog.filter((contest) => contest.featured)
+      : contestsInMonth(publicCatalog, year, month);
 
   return (
     <div className="space-y-8">
@@ -80,7 +80,7 @@ function Home() {
 
       <section className="grid gap-3 md:grid-cols-3">
         {buckets.map((status) => {
-          const items = catalog.filter((contest) => statusOf(contest, today) === status);
+          const items = publicCatalog.filter((contest) => statusOf(contest, today) === status);
           const label = status === "open" ? t.statusOpen : status === "upcoming" ? t.statusUpcoming : t.statusOngoing;
           return (
             <div key={status} className="rounded-card border border-fg/10 bg-surface p-4">
@@ -141,7 +141,7 @@ function Home() {
           {t.months.map((label, index) => {
             const value = index + 1;
             const active = !showAll && month === value;
-            const count = contestsInMonth(contests, year, value).length;
+            const count = contestsInMonth(publicCatalog, year, value).length;
             return (
               <button
                 key={label}

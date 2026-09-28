@@ -1,5 +1,4 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { contests } from "@/data/contests";
 import type { Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { useAtlas } from "@/lib/atlas-state";
@@ -14,8 +13,8 @@ export const Route = createFileRoute("/saved")({
 
 function SavedPage() {
   const { lang, t } = useI18n();
-  const { authPending, signedIn, ready, slugs } = useAtlas();
-  const items = contests.filter((contest) => slugs.includes(contest.slug));
+  const { authPending, signedIn, ready, slugs, catalog } = useAtlas();
+  const items = catalog.filter((contest) => slugs.includes(contest.slug));
 
   if (authPending || (signedIn && !ready)) {
     return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;

@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { contests as seedContests } from "@/data/contests";
+import type { Contest } from "@/data/types";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getMyAtlas, toggleFavorite } from "@/lib/atlas.functions";
-import { listHiddenContestSlugs } from "@/lib/admin/console.functions";
+import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
 
 type Role = "admin" | "user" | null;
 
@@ -12,7 +14,11 @@ type AtlasValue = {
   role: Role;
   slugs: string[];
   hiddenSlugs: string[];
+  /** Public contest catalog from DB (hidden excluded). */
+  catalog: Contest[];
+  catalogReady: boolean;
   toggle: (slug: string) => void;
+  refreshCatalog: () => void;
 };
 
 const AtlasContext = createContext<AtlasValue | null>(null);
@@ -22,21 +28,34 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role>(null);
   const [slugs, setSlugs] = useState<string[]>([]);
   const [hiddenSlugs, setHiddenSlugs] = useState<string[]>([]);
+  const [catalog, setCatalog] = useState<Contest[]>(seedContests);
+  const [catalogReady, setCatalogReady] = useState(false);
   const [ready, setReady] = useState(false);
+  const [catalogTick, setCatalogTick] = useState(0);
+
+  const refreshCatalog = useCallback(() => setCatalogTick((n) => n + 1), []);
 
   useEffect(() => {
     let cancel = false;
-    listHiddenContestSlugs()
-      .then((list) => {
-        if (!cancel) setHiddenSlugs(list);
+    setCatalogReady(false);
+    Promise.all([listPublicContests(), listHiddenContestSlugs()])
+      .then(([list, hidden]) => {
+        if (cancel) return;
+        setCatalog(list);
+        setHiddenSlugs(hidden);
+        setCatalogReady(true);
       })
       .catch(() => {
-        if (!cancel) setHiddenSlugs([]);
+        if (cancel) return;
+        // Keep seed fallback if DB catalog is unavailable.
+        setCatalog(seedContests);
+        setHiddenSlugs([]);
+        setCatalogReady(true);
       });
     return () => {
       cancel = true;
     };
-  }, []);
+  }, [catalogTick]);
 
   const userId = user?.id ?? null;
 
@@ -96,9 +115,12 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
       role,
       slugs,
       hiddenSlugs,
+      catalog,
+      catalogReady,
       toggle,
+      refreshCatalog,
     }),
-    [hiddenSlugs, isPending, ready, role, slugs, toggle, user],
+    [catalog, catalogReady, hiddenSlugs, isPending, ready, refreshCatalog, role, slugs, toggle, user],
   );
 
   return <AtlasContext.Provider value={value}>{children}</AtlasContext.Provider>;

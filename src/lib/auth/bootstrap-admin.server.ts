@@ -2,18 +2,19 @@
  * Dedicated bootstrap admin seed (NOT first-user-wins).
  *
  * TEMPORARY credentials (change immediately in any shared/deployed environment):
- *   email / username: admin
- *   password:         admin
+ *   email: admin@example.com
+ *   password: admin
  *
- * Seeded once into the Better Auth `user` + `account` tables and `profiles`
- * with role=admin. Concurrent callers share one promise; the system_meta row
- * `bootstrap_admin_user_id` records the seeded id so we never re-promote.
+ * Seeded into Better Auth `user` + `account` and `profiles` with role=admin.
+ * Concurrent callers share one promise; system_meta `bootstrap_admin_user_id`
+ * records the seeded id.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { getSql } from "../db";
+import { ensureSeeded } from "@/lib/contests-store.server";
 
-export const BOOTSTRAP_ADMIN_EMAIL = "admin";
+export const BOOTSTRAP_ADMIN_EMAIL = "admin@example.com";
 export const BOOTSTRAP_ADMIN_PASSWORD = "admin";
 export const BOOTSTRAP_ADMIN_NAME = "admin";
 /** Stable id so restarts / HMR don't mint duplicates. */
@@ -34,44 +35,20 @@ function accountId(): string {
 
 async function seedOnce(): Promise<void> {
   const sql = await getSql();
-
-  const meta = await sql<{ value: string }>`
-    select value from system_meta where key = ${META_KEY}
-  `;
-  if (meta[0]?.value) {
-    await sql`
-      insert into profiles (user_id, role)
-      values (${meta[0].value}, 'admin')
-      on conflict (user_id) do update set role = 'admin'
-    `;
-    return;
-  }
-
-  const existing = await sql<{ id: string }>`
-    select id from "user"
-    where email = ${BOOTSTRAP_ADMIN_EMAIL} or id = ${BOOTSTRAP_ADMIN_USER_ID}
-    limit 1
-  `;
-  if (existing[0]) {
-    await sql`
-      insert into profiles (user_id, role)
-      values (${existing[0].id}, 'admin')
-      on conflict (user_id) do update set role = 'admin'
-    `;
-    await sql`
-      insert into system_meta (key, value)
-      values (${META_KEY}, ${existing[0].id})
-      on conflict (key) do update set value = excluded.value, updated_at = now()
-    `;
-    return;
-  }
-
   const passwordHash = await hashPassword(BOOTSTRAP_ADMIN_PASSWORD);
   const now = new Date().toISOString();
   const accId = accountId();
 
-  // Idempotent upserts (ON CONFLICT) — safe under concurrent callers without an
-  // explicit multi-connection transaction (Neon pool / PGLite share getSql).
+  // Heal any legacy identifiers onto the canonical bootstrap email.
+  await sql`
+    update "user"
+    set email = ${BOOTSTRAP_ADMIN_EMAIL}, name = ${BOOTSTRAP_ADMIN_NAME}, "emailVerified" = true, "updatedAt" = now()
+    where id = ${BOOTSTRAP_ADMIN_USER_ID}
+       or email = ${"admin"}
+       or email = ${"admin@localhost"}
+  `;
+
+  // Ensure the bootstrap user row exists (id is stable).
   await sql`
     insert into "user" (id, name, email, "emailVerified", image, "createdAt", "updatedAt")
     values (
@@ -83,8 +60,18 @@ async function seedOnce(): Promise<void> {
       ${now}::timestamptz,
       ${now}::timestamptz
     )
-    on conflict (id) do nothing
+    on conflict (id) do update set
+      email = excluded.email,
+      name = excluded.name,
+      "emailVerified" = true,
+      "updatedAt" = excluded."updatedAt"
   `;
+
+  const byEmail = await sql<{ id: string }>`
+    select id from "user" where email = ${BOOTSTRAP_ADMIN_EMAIL} limit 1
+  `;
+  const userId = byEmail[0]?.id ?? BOOTSTRAP_ADMIN_USER_ID;
+
   await sql`
     insert into "account" (
       id, "accountId", "providerId", "userId",
@@ -94,9 +81,9 @@ async function seedOnce(): Promise<void> {
     )
     values (
       ${accId},
-      ${BOOTSTRAP_ADMIN_USER_ID},
+      ${userId},
       ${"credential"},
-      ${BOOTSTRAP_ADMIN_USER_ID},
+      ${userId},
       ${null}, ${null}, ${null},
       ${null}, ${null},
       ${null},
@@ -104,18 +91,33 @@ async function seedOnce(): Promise<void> {
       ${now}::timestamptz,
       ${now}::timestamptz
     )
-    on conflict (id) do nothing
+    on conflict (id) do update set
+      password = excluded.password,
+      "userId" = excluded."userId",
+      "accountId" = excluded."accountId",
+      "updatedAt" = excluded."updatedAt"
   `;
+
+  // If credential row exists under a different account id for this user, refresh password there too.
+  await sql`
+    update "account"
+    set password = ${passwordHash}, "updatedAt" = ${now}::timestamptz
+    where "userId" = ${userId} and "providerId" = ${"credential"}
+  `;
+
   await sql`
     insert into profiles (user_id, role)
-    values (${BOOTSTRAP_ADMIN_USER_ID}, 'admin')
+    values (${userId}, 'admin')
     on conflict (user_id) do update set role = 'admin'
   `;
   await sql`
     insert into system_meta (key, value)
-    values (${META_KEY}, ${BOOTSTRAP_ADMIN_USER_ID})
+    values (${META_KEY}, ${userId})
     on conflict (key) do update set value = excluded.value, updated_at = now()
   `;
+
+  // Seed contests catalog when empty (idempotent).
+  await ensureSeeded();
 }
 
 /**

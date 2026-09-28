@@ -1,11 +1,11 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { contests, getContest } from "@/data/contests";
-import type { Lang } from "@/data/types";
+import type { Contest, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { ContestNote } from "@/components/contest-note";
 import { FavoriteButton } from "@/components/favorite-button";
 import { StatusChip } from "@/components/status-chip";
 import { downloadIcs, formatRange, relatedContests, statusOf } from "@/lib/contest";
+import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/contest/$slug")({
@@ -18,9 +18,15 @@ export const Route = createFileRoute("/contest/$slug")({
 function ContestDetail() {
   const { slug } = Route.useParams();
   const { lang, t } = useI18n();
-  const contest = getContest(slug);
+  const { catalog, catalogReady, hiddenSlugs } = useAtlas();
+  const contest: Contest | undefined = catalogReady
+    ? catalog.find((item) => item.slug === slug)
+    : undefined;
+  if (!catalogReady) {
+    return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;
+  }
 
-  if (!contest) {
+  if (!contest || hiddenSlugs.includes(contest.slug)) {
     return (
       <div className="rounded-card border border-fg/10 bg-surface px-6 py-12">
         <h1 className="text-2xl font-semibold">{t.notFound}</h1>
@@ -46,7 +52,7 @@ function ContestDetail() {
         : t.venueOnsite;
   const audience =
     contest.audience === "middle" ? t.audMiddle : contest.audience === "college" ? t.audCollege : t.audOpen;
-  const related = relatedContests(contests, contest);
+  const related = relatedContests(catalog, contest);
   const phases = [...contest.season].sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase));
 
   const exportAll = () => {

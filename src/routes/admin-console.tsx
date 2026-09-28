@@ -14,6 +14,7 @@ const nav = [
   { to: "/admin-console/sessions", label: "会话 Sessions" },
   { to: "/admin-console/notices", label: "公告 Notices" },
   { to: "/admin-console/contests", label: "赛事 Contests" },
+  { to: "/admin-console/api-tokens", label: "API Tokens" },
   { to: "/admin-console/logs", label: "日志 Logs" },
 ] as const;
 

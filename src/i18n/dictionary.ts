@@ -101,7 +101,7 @@ export type Dict = {
   authError: string;
   alreadyIn: string;
   goAccount: string;
-  passwordHint: string;
+  passwordHint: "密码至少 5 位（引导账号 admin@example.com / admin；临时例外；正式环境请用更长密码）。",
   savedTitle: string;
   savedEmpty: string;
   savedEmptyBody: string;
@@ -242,7 +242,7 @@ export const dictionary: Record<Lang, Dict> = {
     authError: "没成功。检查邮箱和密码，或稍后再试。",
     alreadyIn: "你已经登录了",
     goAccount: "去账号页",
-    passwordHint: "密码至少 5 位（引导账号临时例外；正式环境请用更长密码）。",
+    passwordHint: "Password at least 5 chars (bootstrap: admin@example.com / admin; use longer passwords in production).",
     savedTitle: "我的收藏",
     savedEmpty: "还没有收藏",
     savedEmptyBody: "在比赛卡片上点收藏，之后从这里回来。",
@@ -388,7 +388,7 @@ export const dictionary: Record<Lang, Dict> = {
     authError: "That didn't work. Check the email and password, or try again.",
     alreadyIn: "You're already signed in",
     goAccount: "Go to account",
-    passwordHint: "Password must be at least 5 characters (temporary for bootstrap admin).",
+    passwordHint: "Password at least 5 chars (bootstrap: admin@example.com / admin; use longer passwords in production).",
     savedTitle: "Saved contests",
     savedEmpty: "Nothing saved yet",
     savedEmptyBody: "Save a contest from its card, then come back here.",

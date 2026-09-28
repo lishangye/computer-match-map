@@ -18,6 +18,7 @@ import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as AdminConsoleIndexRouteImport } from './routes/admin-console/index'
+import { Route as AdminConsoleApiTokensRouteImport } from './routes/admin-console/api-tokens'
 import { Route as AdminConsoleContestsRouteImport } from './routes/admin-console/contests'
 import { Route as AdminConsoleLogsRouteImport } from './routes/admin-console/logs'
 import { Route as AdminConsoleNoticesRouteImport } from './routes/admin-console/notices'
@@ -26,6 +27,9 @@ import { Route as AdminConsoleUsersRouteImport } from './routes/admin-console/us
 import { Route as ContestIndexRouteImport } from './routes/contest/index'
 import { Route as ContestSlugRouteImport } from './routes/contest/$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiAgentV1ContestsRouteImport } from './routes/api/agent/v1/contests'
+import { Route as ApiAgentV1HealthRouteImport } from './routes/api/agent/v1/health'
+import { Route as ApiAgentV1ContestsSlugRouteImport } from './routes/api/agent/v1/contests/$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -72,6 +76,11 @@ const AdminConsoleIndexRoute = AdminConsoleIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminConsoleRoute,
 } as any)
+const AdminConsoleApiTokensRoute = AdminConsoleApiTokensRouteImport.update({
+  id: '/api-tokens',
+  path: '/api-tokens',
+  getParentRoute: () => AdminConsoleRoute,
+} as any)
 const AdminConsoleContestsRoute = AdminConsoleContestsRouteImport.update({
   id: '/contests',
   path: '/contests',
@@ -112,6 +121,21 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentV1ContestsRoute = ApiAgentV1ContestsRouteImport.update({
+  id: '/api/agent/v1/contests',
+  path: '/api/agent/v1/contests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentV1HealthRoute = ApiAgentV1HealthRouteImport.update({
+  id: '/api/agent/v1/health',
+  path: '/api/agent/v1/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentV1ContestsSlugRoute = ApiAgentV1ContestsSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => ApiAgentV1ContestsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -122,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof CalendarRoute
   '/login': typeof LoginRoute
   '/saved': typeof SavedRoute
+  '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
@@ -131,6 +156,9 @@ export interface FileRoutesByFullPath {
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
+  '/api/agent/v1/health': typeof ApiAgentV1HealthRoute
+  '/api/agent/v1/contests/$slug': typeof ApiAgentV1ContestsSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -140,6 +168,7 @@ export interface FileRoutesByTo {
   '/calendar': typeof CalendarRoute
   '/login': typeof LoginRoute
   '/saved': typeof SavedRoute
+  '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
@@ -149,6 +178,9 @@ export interface FileRoutesByTo {
   '/admin-console': typeof AdminConsoleIndexRoute
   '/contest': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
+  '/api/agent/v1/health': typeof ApiAgentV1HealthRoute
+  '/api/agent/v1/contests/$slug': typeof ApiAgentV1ContestsSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -160,6 +192,7 @@ export interface FileRoutesById {
   '/calendar': typeof CalendarRoute
   '/login': typeof LoginRoute
   '/saved': typeof SavedRoute
+  '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
@@ -169,6 +202,9 @@ export interface FileRoutesById {
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
+  '/api/agent/v1/health': typeof ApiAgentV1HealthRoute
+  '/api/agent/v1/contests/$slug': typeof ApiAgentV1ContestsSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -181,6 +217,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/login'
     | '/saved'
+    | '/admin-console/api-tokens'
     | '/admin-console/contests'
     | '/admin-console/logs'
     | '/admin-console/notices'
@@ -190,6 +227,9 @@ export interface FileRouteTypes {
     | '/admin-console/'
     | '/contest/'
     | '/api/auth/$'
+    | '/api/agent/v1/contests'
+    | '/api/agent/v1/health'
+    | '/api/agent/v1/contests/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -199,6 +239,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/login'
     | '/saved'
+    | '/admin-console/api-tokens'
     | '/admin-console/contests'
     | '/admin-console/logs'
     | '/admin-console/notices'
@@ -208,6 +249,9 @@ export interface FileRouteTypes {
     | '/admin-console'
     | '/contest'
     | '/api/auth/$'
+    | '/api/agent/v1/contests'
+    | '/api/agent/v1/health'
+    | '/api/agent/v1/contests/$slug'
   id:
     | '__root__'
     | '/'
@@ -218,6 +262,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/login'
     | '/saved'
+    | '/admin-console/api-tokens'
     | '/admin-console/contests'
     | '/admin-console/logs'
     | '/admin-console/notices'
@@ -227,6 +272,9 @@ export interface FileRouteTypes {
     | '/admin-console/'
     | '/contest/'
     | '/api/auth/$'
+    | '/api/agent/v1/contests'
+    | '/api/agent/v1/health'
+    | '/api/agent/v1/contests/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -241,6 +289,8 @@ export interface RootRouteChildren {
   ContestSlugRoute: typeof ContestSlugRoute
   ContestIndexRoute: typeof ContestIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiAgentV1ContestsRoute: typeof ApiAgentV1ContestsRouteWithChildren
+  ApiAgentV1HealthRoute: typeof ApiAgentV1HealthRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -308,6 +358,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConsoleIndexRouteImport
       parentRoute: typeof AdminConsoleRoute
     }
+    '/admin-console/api-tokens': {
+      id: '/admin-console/api-tokens'
+      path: '/api-tokens'
+      fullPath: '/admin-console/api-tokens'
+      preLoaderRoute: typeof AdminConsoleApiTokensRouteImport
+      parentRoute: typeof AdminConsoleRoute
+    }
     '/admin-console/contests': {
       id: '/admin-console/contests'
       path: '/contests'
@@ -364,10 +421,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/v1/contests': {
+      id: '/api/agent/v1/contests'
+      path: '/api/agent/v1/contests'
+      fullPath: '/api/agent/v1/contests'
+      preLoaderRoute: typeof ApiAgentV1ContestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/v1/health': {
+      id: '/api/agent/v1/health'
+      path: '/api/agent/v1/health'
+      fullPath: '/api/agent/v1/health'
+      preLoaderRoute: typeof ApiAgentV1HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/v1/contests/$slug': {
+      id: '/api/agent/v1/contests/$slug'
+      path: '/$slug'
+      fullPath: '/api/agent/v1/contests/$slug'
+      preLoaderRoute: typeof ApiAgentV1ContestsSlugRouteImport
+      parentRoute: typeof ApiAgentV1ContestsRoute
+    }
   }
 }
 
 interface AdminConsoleRouteChildren {
+  AdminConsoleApiTokensRoute: typeof AdminConsoleApiTokensRoute
   AdminConsoleContestsRoute: typeof AdminConsoleContestsRoute
   AdminConsoleLogsRoute: typeof AdminConsoleLogsRoute
   AdminConsoleNoticesRoute: typeof AdminConsoleNoticesRoute
@@ -377,6 +456,7 @@ interface AdminConsoleRouteChildren {
 }
 
 const AdminConsoleRouteChildren: AdminConsoleRouteChildren = {
+  AdminConsoleApiTokensRoute: AdminConsoleApiTokensRoute,
   AdminConsoleContestsRoute: AdminConsoleContestsRoute,
   AdminConsoleLogsRoute: AdminConsoleLogsRoute,
   AdminConsoleNoticesRoute: AdminConsoleNoticesRoute,
@@ -388,6 +468,17 @@ const AdminConsoleRouteChildren: AdminConsoleRouteChildren = {
 const AdminConsoleRouteWithChildren = AdminConsoleRoute._addFileChildren(
   AdminConsoleRouteChildren,
 )
+
+interface ApiAgentV1ContestsRouteChildren {
+  ApiAgentV1ContestsSlugRoute: typeof ApiAgentV1ContestsSlugRoute
+}
+
+const ApiAgentV1ContestsRouteChildren: ApiAgentV1ContestsRouteChildren = {
+  ApiAgentV1ContestsSlugRoute: ApiAgentV1ContestsSlugRoute,
+}
+
+const ApiAgentV1ContestsRouteWithChildren =
+  ApiAgentV1ContestsRoute._addFileChildren(ApiAgentV1ContestsRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -401,6 +492,8 @@ const rootRouteChildren: RootRouteChildren = {
   ContestSlugRoute: ContestSlugRoute,
   ContestIndexRoute: ContestIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiAgentV1ContestsRoute: ApiAgentV1ContestsRouteWithChildren,
+  ApiAgentV1HealthRoute: ApiAgentV1HealthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

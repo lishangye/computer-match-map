@@ -1,6 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { contests } from "@/data/contests";
 import type { Lang } from "@/data/types";
 import { contestsInMonth, formatRange, overlapsMonth, todayISO } from "@/lib/contest";
 import { useAtlas } from "@/lib/atlas-state";
@@ -16,13 +15,13 @@ export const Route = createFileRoute("/calendar")({
 
 function CalendarPage() {
   const { lang, t } = useI18n();
-  const { hiddenSlugs } = useAtlas();
+  const { catalog, hiddenSlugs } = useAtlas();
   const today = todayISO();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [month, setMonth] = useState(Number(today.slice(5, 7)));
-  const catalog = contests.filter((contest) => !hiddenSlugs.includes(contest.slug));
-  const periodic = catalog.filter((contest) => contest.periodic);
-  const nodes = catalog
+  const visible = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
+  const periodic = visible.filter((contest) => contest.periodic);
+  const nodes = visible
     .flatMap((contest) =>
       contest.season
         .filter((phase) => overlapsMonth(phase, year, month))
@@ -51,7 +50,7 @@ function CalendarPage() {
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
         {t.months.map((label, index) => {
           const value = index + 1;
-          const count = contestsInMonth(catalog, year, value).length;
+          const count = contestsInMonth(visible, year, value).length;
           const active = month === value;
           return (
             <button

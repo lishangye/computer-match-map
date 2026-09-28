@@ -38,7 +38,10 @@ function LoginPage() {
     void run
       .then(async (result) => {
         if (result.error) {
-          setError(result.error.message ?? t.authError);
+          const raw = result.error.message ?? t.authError;
+          setError(/invalid email/i.test(raw)
+            ? "请使用完整邮箱，引导账号：admin@example.com / admin"
+            : raw);
           return;
         }
         const token = result.data && "token" in result.data ? result.data.token : undefined;
@@ -98,7 +101,7 @@ function LoginPage() {
         {mode === "up" ? (
           <Field label={t.displayName} value={name} onChange={setName} autoComplete="name" />
         ) : null}
-        <Field label={t.email} value={email} onChange={setEmail} type="text" autoComplete="username" />
+        <Field label={t.email} value={email} onChange={setEmail} type="email" autoComplete="username" placeholder="admin@example.com" />
         <Field
           label={t.password}
           value={password}
@@ -138,12 +141,14 @@ function Field({
   onChange,
   type = "text",
   autoComplete,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   type?: string;
   autoComplete: string;
+  placeholder?: string;
 }) {
   return (
     <label className="block text-xs text-muted">
@@ -153,6 +158,7 @@ function Field({
         type={type}
         value={value}
         autoComplete={autoComplete}
+        placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         className="mt-1 h-11 w-full rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg"
       />
