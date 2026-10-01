@@ -80,6 +80,15 @@ export type Contest = {
    * normal and must render as "unknown", never as "today".
    */
   updatedAt?: string;
+  /**
+   * When a human last checked this record against the official site
+   * (`contests.verified_at`). Deliberately NOT the same field as `updatedAt`:
+   * re-checking and confirming nothing changed leaves `updated_at` untouched, so
+   * a carefully verified record and one nobody ever opened are indistinguishable
+   * if only the write time is known. `undefined` means never verified and must
+   * render as "未核对", never as a date.
+   */
+  verifiedAt?: string;
 };
 
 /**

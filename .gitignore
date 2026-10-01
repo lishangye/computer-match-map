@@ -6,6 +6,7 @@ node_modules/
 .tanstack/
 
 dev*.log
+build.log
 *.err.log
 *.out.log
 

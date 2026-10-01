@@ -11,6 +11,8 @@ import {
 import { countWebhookDeliveries, listWebhookDeliveries, type WebhookDeliveryRow } from "@/lib/agent/webhook.server";
 import { writeAudit } from "@/lib/audit.server";
 import { CSV_BOM, toCsv } from "@/lib/admin/csv";
+import { contestDiff } from "@/lib/admin/contest-diff";
+import { announceContestWrite } from "@/lib/admin/announce.server";
 import { planBulk } from "@/lib/admin/bulk";
 import { clampPage, type Paged } from "@/lib/admin/pagination";
 import { rankByPopularity, type RankedContest } from "@/lib/admin/popularity";
@@ -51,6 +53,16 @@ async function roleOf(userId: string): Promise<"admin" | "user"> {
   return rows[0]?.role === "admin" ? "admin" : "user";
 }
 
+/**
+ * Admin gate.
+ *
+ * Deliberately NOT exported. This module is imported by client components (the
+ * admin console pages), and the build's import-protection plugin only tolerates
+ * `*.server` imports in a file whose every runtime export is a server function.
+ * Exporting a plain helper from here puts `bootstrap-admin.server` into the
+ * browser graph and fails the build. `admin/feedback.functions.ts` needs the same
+ * check, so it calls this through a dynamic import inside its handlers.
+ */
 async function assertAdmin(userId: string): Promise<void> {
   if ((await roleOf(userId)) !== "admin") throw new Error("Forbidden");
 }
@@ -109,6 +121,13 @@ export type ConsoleNotice = {
   createdAt: string;
   /** Last edit, or `createdAt` when never edited. */
   updatedAt: string;
+  /** Stays at the top of the list and in the feed regardless of age. */
+  pinned: boolean;
+  severity: "info" | "warning" | "critical";
+  /** False hides it immediately, without deleting the row. */
+  active: boolean;
+  /** ISO instant, or null for "no deadline". */
+  expiresAt: string | null;
 };
 
 export type ConsoleContest = {
@@ -128,6 +147,8 @@ export type ConsoleContest = {
   noteEn: string;
   favoriteCount: number;
   updatedAt: string | null;
+  /** ISO instant a human last checked this against the official site, or null. */
+  verifiedAt: string | null;
 };
 
 export type ConsoleContestDetail = StoredContest & {
@@ -714,12 +735,17 @@ export const consoleListNotices = createServerFn({ method: "GET" })
         author_id: string;
         created_at: string;
         updated_at: string;
+        pinned: boolean;
+        severity: string;
+        active: boolean;
+        expires_at: string | null;
       }>`
         select id, title_zh, title_en, body_zh, body_en, author_id,
                created_at::text as created_at,
-               coalesce(updated_at, created_at)::text as updated_at
+               coalesce(updated_at, created_at)::text as updated_at,
+               pinned, severity, active, expires_at::text as expires_at
         from notices
-        order by id desc
+        order by pinned desc, id desc
         limit ${data.page.limit} offset ${data.page.offset}
       `,
       sql<{ n: number }>`select count(*)::int as n from notices`,
@@ -734,6 +760,13 @@ export const consoleListNotices = createServerFn({ method: "GET" })
         authorId: row.author_id,
         createdAt: String(row.created_at),
         updatedAt: String(row.updated_at),
+        pinned: Boolean(row.pinned),
+        severity: (row.severity === "warning" || row.severity === "critical" ? row.severity : "info") as
+          | "info"
+          | "warning"
+          | "critical",
+        active: row.active !== false,
+        expiresAt: row.expires_at,
       })),
       total: Number(counted[0]?.n ?? 0),
       limit: data.page.limit,
@@ -748,11 +781,49 @@ function noticeFields(raw: Record<string, unknown>) {
     titleEn: clip(raw.titleEn, 80),
     bodyZh: clip(raw.bodyZh, 600),
     bodyEn: clip(raw.bodyEn, 600),
+    ...noticeLifecycleFields(raw),
   };
   if (!notice.titleZh || !notice.titleEn || !notice.bodyZh || !notice.bodyEn) {
     throw new Error("Missing fields");
   }
   return notice;
+}
+
+/**
+ * Lifecycle inputs for a notice.
+ *
+ * Notices used to render unconditionally until somebody deleted them, so a
+ * one-off warning stayed on the home page indefinitely. `expiresAt` is the
+ * intended deadline; `active` is the manual override, because a deadline set in
+ * advance is exactly the thing that needs adjusting when the situation changes.
+ *
+ * `expiresAt` accepts a `YYYY-MM-DD` day or a full ISO instant and is stored as
+ * a `timestamptz`. A bare day is read as the END of that day in Asia/Shanghai:
+ * an operator writing "2026-10-01" means "stop showing this on the 2nd", and
+ * resolving it as UTC midnight would hide it for most of the 1st.
+ */
+function noticeLifecycleFields(raw: Record<string, unknown>) {
+  const severityRaw = clip(raw.severity, 16);
+  const severity = (["info", "warning", "critical"] as const).find((s) => s === severityRaw) ?? "info";
+  return {
+    pinned: raw.pinned === true,
+    severity: severity as "info" | "warning" | "critical",
+    active: raw.active !== false,
+    expiresAt: parseNoticeExpiry(raw.expiresAt),
+  };
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseNoticeExpiry(value: unknown): string | null {
+  const text = clip(value, 40);
+  if (!text) return null;
+  if (DAY_RE.test(text)) {
+    const parsed = new Date(`${text}T23:59:59+08:00`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 export const consoleCreateNotice = createServerFn({ method: "POST" })
@@ -765,14 +836,71 @@ export const consoleCreateNotice = createServerFn({ method: "POST" })
     await assertAdmin(context.userId);
     const sql = await getSql();
     await sql`
-      insert into notices (title_zh, title_en, body_zh, body_en, author_id)
-      values (${data.titleZh}, ${data.titleEn}, ${data.bodyZh}, ${data.bodyEn}, ${context.userId})
+      insert into notices (title_zh, title_en, body_zh, body_en, author_id, pinned, severity, active, expires_at)
+      values (
+        ${data.titleZh}, ${data.titleEn}, ${data.bodyZh}, ${data.bodyEn}, ${context.userId},
+        ${data.pinned}, ${data.severity}, ${data.active}, ${data.expiresAt}::timestamptz
+      )
     `;
     await writeAudit({
       actorId: context.userId,
       action: "admin.notice_create",
       targetType: "notice",
-      detail: { titleZh: data.titleZh },
+      detail: { titleZh: data.titleZh, expiresAt: data.expiresAt, severity: data.severity },
+    });
+    return { ok: true as const };
+  });
+
+/**
+ * Fast lifecycle toggles, separate from the full edit.
+ *
+ * Pinning and expiring are the two actions an operator performs while looking at
+ * the live home page, and routing them through the full edit form meant
+ * re-typing the body to change a boolean — which is how a notice ends up
+ * truncated or reverted.
+ */
+export const consoleSetNoticeLifecycle = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as { id?: unknown; pinned?: unknown; active?: unknown; expiresAt?: unknown };
+    const id = typeof raw.id === "number" ? raw.id : Number(raw.id);
+    if (!Number.isInteger(id) || id < 1) throw new Error("Bad input");
+    return {
+      id,
+      ...(raw.pinned === undefined ? {} : { pinned: raw.pinned === true }),
+      ...(raw.active === undefined ? {} : { active: raw.active !== false }),
+      ...(raw.expiresAt === undefined ? {} : { expiresAt: parseNoticeExpiry(raw.expiresAt) }),
+    };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const before = await sql<{ pinned: boolean; active: boolean; expires_at: string | null }>`
+      select pinned, active, expires_at::text as expires_at from notices where id = ${data.id}
+    `;
+    if (!before[0]) throw new Error("Unknown notice");
+    await sql`
+      update notices
+      set pinned = ${data.pinned ?? before[0].pinned},
+          active = ${data.active ?? before[0].active},
+          expires_at = ${(data.expiresAt ?? before[0].expires_at) ?? null}::timestamptz,
+          updated_at = now()
+      where id = ${data.id}
+    `;
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.notice_lifecycle",
+      targetType: "notice",
+      targetId: String(data.id),
+      detail: {
+        before: {
+          pinned: before[0].pinned,
+          active: before[0].active,
+          expiresAt: before[0].expires_at,
+        },
+        after: { ...data },
+      },
     });
     return { ok: true as const };
   });
@@ -807,6 +935,10 @@ export const consoleUpdateNotice = createServerFn({ method: "POST" })
           title_en = ${data.titleEn},
           body_zh = ${data.bodyZh},
           body_en = ${data.bodyEn},
+          pinned = ${data.pinned},
+          severity = ${data.severity},
+          active = ${data.active},
+          expires_at = ${data.expiresAt}::timestamptz,
           updated_at = now()
       where id = ${data.id}
     `;
@@ -817,7 +949,7 @@ export const consoleUpdateNotice = createServerFn({ method: "POST" })
       targetId: String(data.id),
       detail: {
         before: { titleZh: before[0].title_zh, bodyZh: before[0].body_zh },
-        after: { titleZh: data.titleZh, bodyZh: data.bodyZh },
+        after: { titleZh: data.titleZh, bodyZh: data.bodyZh, severity: data.severity, expiresAt: data.expiresAt },
       },
     });
     return { ok: true as const };
@@ -886,6 +1018,7 @@ export const consoleListContestsFull = createServerFn({ method: "GET" })
       noteEn: contest.note_en,
       favoriteCount: fav.get(contest.slug) ?? 0,
       updatedAt: contest.updated_at ?? null,
+      verifiedAt: contest.verified_at ?? null,
     }));
   });
 
@@ -918,6 +1051,7 @@ export const consoleCreateContest = createServerFn({ method: "POST" })
       targetType: "contest",
       targetId: created.slug,
     });
+    await announceContestWrite(created, contestDiff({}, created).changed, "contest.created");
     return { ok: true as const, contest: created };
   });
 
@@ -938,13 +1072,67 @@ export const consoleUpdateContest = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
+    // Snapshot BEFORE the write. Without it the audit log can only say that an
+    // edit happened, not what it changed — and the only way to recover a
+    // mistyped registration date was to remember what the page used to say.
+    const before = await getBySlug(data.slug, { includeHidden: true });
     const updated = await updateContest(data.slug, data.patch, context.userId);
+    const diff = contestDiff(before, updated);
     await writeAudit({
       actorId: context.userId,
       action: "admin.contest_update",
       targetType: "contest",
       targetId: updated.slug,
+      detail: {
+        changed: diff.changed.map((c) => c.field),
+        summary: diff.summary,
+        before: Object.fromEntries(diff.changed.map((c) => [c.field, c.before])),
+        after: Object.fromEntries(diff.changed.map((c) => [c.field, c.after])),
+      },
     });
+    await announceContestWrite(updated, diff.changed, "contest.updated");
+    return { ok: true as const, contest: updated, diff };
+  });
+
+/**
+ * Mark a record as checked against the official site.
+ *
+ * A separate stamp from `updated_at` on purpose: re-checking a contest and
+ * finding nothing changed does not write the row, so under `updated_at` alone a
+ * carefully verified record and one nobody ever opened look identical. This is
+ * the action that gives a reader a reason to trust a date.
+ *
+ * Toggling off is allowed — a record can be re-checked and then found to be
+ * based on a source that has since changed.
+ */
+export const consoleVerifyContest = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as { slug?: unknown; verified?: unknown };
+    const slug = typeof raw.slug === "string" ? raw.slug.trim() : "";
+    if (!slug || !SLUG_RE.test(slug)) throw new Error("Bad input");
+    return { slug, verified: raw.verified !== false };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    await ensureSeeded();
+    const exists = await sql<{ id: string }>`select id from contests where slug = ${data.slug}`;
+    if (!exists[0]) throw new Error("Not found");
+    await sql`
+      update contests
+      set verified_at = ${data.verified ? new Date().toISOString() : null}::timestamptz,
+          verified_by = ${data.verified ? context.userId : null}
+      where slug = ${data.slug}
+    `;
+    await writeAudit({
+      actorId: context.userId,
+      action: data.verified ? "admin.contest_verify" : "admin.contest_unverify",
+      targetType: "contest",
+      targetId: data.slug,
+    });
+    const updated = await getBySlug(data.slug, { includeHidden: true });
     return { ok: true as const, contest: updated };
   });
 
@@ -956,6 +1144,9 @@ export const consoleDeleteContest = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data: slug }) => {
     await assertAdmin(context.userId);
+    // Snapshot before the row disappears: a delete announcement has to carry the
+    // slug, and `announceContestWrite` reads the name off the record.
+    const existing = await getBySlug(slug, { includeHidden: true });
     const ok = await removeContest(slug);
     if (!ok) throw new Error("Not found");
     await writeAudit({
@@ -964,6 +1155,7 @@ export const consoleDeleteContest = createServerFn({ method: "POST" })
       targetType: "contest",
       targetId: slug,
     });
+    if (existing) await announceContestWrite(existing, [], "contest.deleted");
     return { ok: true as const };
   });
 
@@ -1290,7 +1482,7 @@ export const consoleListApiTokens = createServerFn({ method: "GET" })
 export const consoleCreateApiToken = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Bad input");
-    const raw = input as { name?: unknown; scopes?: unknown; webhookUrl?: unknown };
+    const raw = input as { name?: unknown; scopes?: unknown; webhookUrl?: unknown; userId?: unknown };
     const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 80) : "";
     if (!name) throw new Error("Missing name");
     const scopes =
@@ -1301,15 +1493,28 @@ export const consoleCreateApiToken = createServerFn({ method: "POST" })
       typeof raw.webhookUrl === "string" && raw.webhookUrl.trim()
         ? raw.webhookUrl.trim().slice(0, 500)
         : null;
-    return { name, scopes, webhookUrl };
+    // Binding a token to a reader is what makes the favorites/notes endpoints
+    // reachable. The id is verified against `user` in the handler rather than
+    // here — a validator cannot await, and a typo must become "Unknown user"
+    // instead of a token that silently 403s on every personal call forever.
+    const userIdRaw = typeof raw.userId === "string" ? raw.userId.trim() : "";
+    return { name, scopes, webhookUrl, userId: userIdRaw || null };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
+    let userId: string | null = null;
+    if (data.userId) {
+      const sql = await getSql();
+      const found = await sql<{ id: string }>`select id from "user" where id = ${data.userId} limit 1`;
+      if (!found[0]) throw new Error("Unknown user");
+      userId = found[0].id;
+    }
     const { row, token } = await createApiToken({
       name: data.name,
       scopes: data.scopes,
       webhookUrl: data.webhookUrl,
+      userId,
       createdBy: context.userId,
     });
     await writeAudit({
@@ -1317,7 +1522,7 @@ export const consoleCreateApiToken = createServerFn({ method: "POST" })
       action: "admin.api_token_create",
       targetType: "api_token",
       targetId: row.id,
-      detail: { name: row.name, prefix: row.tokenPrefix },
+      detail: { name: row.name, prefix: row.tokenPrefix, userId: row.userId },
     });
     return { ok: true as const, token, row };
   });

@@ -26,6 +26,7 @@ function ConsoleApiTokens() {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState("contests:read,contests:write");
   const [webhookUrl, setWebhookUrl] = useState("");
+  const [userId, setUserId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [freshToken, setFreshToken] = useState<string | null>(null);
@@ -66,12 +67,14 @@ function ConsoleApiTokens() {
         name,
         scopes,
         webhookUrl: webhookUrl.trim() || null,
+        userId: userId.trim() || null,
       },
     })
       .then((result) => {
         setFreshToken(result.token);
         setName("");
         setWebhookUrl("");
+        setUserId("");
         return reload();
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
@@ -144,6 +147,20 @@ function ConsoleApiTokens() {
             回调失败不会让写入失败，投递结果见下方「Webhook 投递记录」。
           </span>
         </label>
+        <label className="block text-xs text-slate-400 sm:col-span-2">
+          绑定用户 ID（可选）
+          <input
+            name="userId"
+            value={userId}
+            onChange={(e) => setUserId(e.target.value)}
+            className="mt-1 h-11 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
+            placeholder="留空 = 部署级令牌"
+          />
+          <span className="mt-1 block text-[11px] text-slate-500">
+            收藏与备忘按用户存储，所以 Agent 要读写它们，令牌必须绑定到某个用户。填的是 user id
+            （用户管理页可见），不是邮箱。留空的令牌调用收藏/备忘接口会返回 403，而不是操作某个默认用户。
+          </span>
+        </label>
         <button
           type="submit"
           disabled={busy}
@@ -183,6 +200,7 @@ function ConsoleApiTokens() {
                 <p className="mt-1 text-xs text-slate-500">
                   scopes: {row.scopes}
                   {row.webhookUrl ? ` · webhook: ${row.webhookUrl}` : ""}
+                  {row.userId ? ` · 绑定用户: ${row.userId}` : " · 部署级"}
                 </p>
                 <p className="text-xs text-slate-600">
                   created {row.createdAt}

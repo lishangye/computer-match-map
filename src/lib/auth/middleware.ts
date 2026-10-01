@@ -43,5 +43,9 @@ export const authMiddleware = createMiddleware({ type: "function" })
     // Reject scripted cross-site/sibling requests before touching per-user data.
     assertSameSiteRequest();
     const userId = await requireUserId(context.bearerToken);
-    return next({ context: { userId } });
+    // `bearerToken` is forwarded alongside `userId` for the few handlers that
+    // must call Better Auth's own API (`changePassword`, `changeEmail`,
+    // `deleteUser`) — those authenticate from the request headers, not from a
+    // user id, so they need the same credentials this middleware used.
+    return next({ context: { userId, bearerToken: context.bearerToken } });
   });

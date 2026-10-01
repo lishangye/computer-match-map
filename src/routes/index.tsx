@@ -2,6 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ContestStatus, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
+import { ReminderPanel } from "@/components/reminder-panel";
 import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
 import { contestsInMonth, statusOf, todayISO } from "@/lib/contest";
 import { langOf, seoHead } from "@/lib/seo";
@@ -10,13 +11,50 @@ import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
+/**
+ * One notice.
+ *
+ * Severity and pinning are rendered, not just stored: without a visual
+ * difference, a "critical" warning and a routine note look identical, which is
+ * the same reason the lifecycle columns exist in the first place. The anchor id
+ * is what the RSS/Atom items link to, so the two must not drift.
+ */
+function NoticeItem({ notice, lang }: { notice: NoticeRow; lang: Lang }) {
+  const { t } = useI18n();
+  const severityLabel =
+    notice.severity === "critical" ? t.noticeSeverityCritical : notice.severity === "warning" ? t.noticeSeverityWarning : null;
+  return (
+    <li
+      id={`notice-${notice.id}`}
+      data-severity={notice.severity}
+      className={cn(
+        "rounded-card border px-4 py-3",
+        notice.severity === "critical"
+          ? "border-red-500/40 bg-red-500/5"
+          : notice.severity === "warning"
+            ? "border-amber-500/40 bg-amber-500/5"
+            : "border-fg/10 bg-surface",
+      )}
+    >
+      <p className="font-medium">
+        {notice.pinned ? <span className="mr-2 text-accent">📌</span> : null}
+        {lang === "zh" ? notice.titleZh : notice.titleEn}
+        {severityLabel ? <span className="ml-2 text-xs text-muted">· {severityLabel}</span> : null}
+      </p>
+      <p className="mt-1 text-sm leading-relaxed text-muted">
+        {lang === "zh" ? notice.bodyZh : notice.bodyEn}
+      </p>
+    </li>
+  );
+}
+
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
   loader: async (): Promise<{ notices: NoticeRow[]; origin: string }> => {
     try {
-      return { notices: await listNotices(), ...(await seoOriginLoader()) };
+      return { notices: await listNotices({ data: { limit: 12 } }), ...(await seoOriginLoader()) };
     } catch {
       return { notices: [], ...(await seoOriginLoader()) };
     }
@@ -68,15 +106,27 @@ function Home() {
         </div>
       </section>
 
+      <ReminderPanel />
+
       {notices.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">{t.siteNotices}</h2>
+        <section className="space-y-3" aria-labelledby="site-notices-title">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="site-notices-title" className="text-xl font-semibold">
+              {t.siteNotices}
+            </h2>
+            {/* A machine-readable way to follow the site without opening it.
+                Notices are not pages, so they are absent from the sitemap. */}
+            <a
+              href="/feed.xml"
+              className="text-sm text-accent underline-offset-4 hover:underline"
+              data-testid="feed-link"
+            >
+              {t.reminderFeed}
+            </a>
+          </div>
           <ul className="space-y-2">
             {notices.map((notice) => (
-              <li key={notice.id} className="rounded-card border border-fg/10 bg-surface px-4 py-3">
-                <p className="font-medium">{lang === "zh" ? notice.titleZh : notice.titleEn}</p>
-                <p className="mt-1 text-sm leading-relaxed text-muted">{lang === "zh" ? notice.bodyZh : notice.bodyEn}</p>
-              </li>
+              <NoticeItem key={notice.id} notice={notice} lang={lang} />
             ))}
           </ul>
         </section>

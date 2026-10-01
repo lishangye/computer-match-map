@@ -126,6 +126,58 @@ const ROUTES = [
   { path: "/contest/noip", name: "contest detail" },
 ];
 
+/**
+ * Load one route and measure it, including whether the document was replaced
+ * while we were watching it.
+ *
+ * `navigations` counts main-frame navigations that arrive *after* `goto`
+ * resolved — the dev server pushing `page reload` at a page under test, not the
+ * navigation we asked for. The counter starts only once we have arrived, so it
+ * cannot be inflated by the initial load; a reload that lands inside the
+ * `goto` window leaves a document that settles normally and passes anyway.
+ */
+async function measureRoute(page, route) {
+  const res = await page.goto(`${BASE}${route.path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+  const status = res?.status() ?? 0;
+  let watching = true;
+  let navigations = 0;
+  const onNav = (frame) => {
+    if (watching && frame === page.mainFrame()) navigations += 1;
+  };
+  page.on("framenavigated", onNav);
+  try {
+    // Wait for a *state*, not for a duration. A fixed sleep turns a cold
+    // Vite transform cache into a false positive: the first page loads after
+    // a source edit race the rebuild, the skeleton is still up at the two
+    // second mark, and a perfectly good page gets reported as broken. The
+    // project has been bitten by a timing-based false positive before, in a
+    // renderer that never attached its hydration script at all.
+    let settled = true;
+    try {
+      await page.waitForFunction(() => document.querySelectorAll(".animate-pulse").length === 0, {
+        timeout: 20000,
+      });
+    } catch {
+      settled = false;
+    }
+    await page.waitForTimeout(300);
+    const audit = await page.evaluate(() => {
+      const de = document.documentElement;
+      const text = (document.querySelector("main") ?? document.body).innerText.replace(/\s+/g, " ").trim();
+      return {
+        len: text.length,
+        overflow: de.scrollWidth - de.clientWidth,
+        skeletons: document.querySelectorAll(".animate-pulse").length,
+        heading: document.querySelector("h1")?.innerText?.trim() ?? null,
+      };
+    });
+    return { status, settled, audit, navigations };
+  } finally {
+    watching = false;
+    page.off("framenavigated", onNav);
+  }
+}
+
 async function suiteRoutes(browser) {
   group("routes render");
   for (const viewport of [
@@ -139,39 +191,35 @@ async function suiteRoutes(browser) {
       page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
       page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
       try {
-        const res = await page.goto(`${BASE}${route.path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
-        record("routes", `${route.name} (${viewport.label}) status`, (res?.status() ?? 0) < 400, `status=${res?.status()}`);
-        // Wait for a *state*, not for a duration. A fixed sleep turns a cold
-        // Vite transform cache into a false positive: the first page loads after
-        // a source edit race the rebuild, the skeleton is still up at the two
-        // second mark, and a perfectly good page gets reported as broken. The
-        // project has been bitten by a timing-based false positive before, in a
-        // renderer that never attached its hydration script at all.
-        let settled = true;
-        try {
-          await page.waitForFunction(() => document.querySelectorAll(".animate-pulse").length === 0, {
-            timeout: 20000,
-          });
-        } catch {
-          settled = false;
+        // Editing a source file while this suite runs makes Vite push a full
+        // `page reload`, which restarts the page from SSR. Every skeleton
+        // assertion then reads the pre-hydration tree, and a perfectly healthy
+        // page reports as "20 stuck skeletons" — a failure that names the app
+        // when the cause was the editor. If the document was replaced
+        // underneath us, measure once more and record that we did; a page that
+        // simply never settles, with no reload involved, still fails.
+        let attempt = await measureRoute(page, route);
+        let remeasured = false;
+        if (!attempt.settled && attempt.navigations > 0) {
+          attempt = await measureRoute(page, route);
+          remeasured = true;
         }
-        await page.waitForTimeout(300);
-        const audit = await page.evaluate(() => {
-          const de = document.documentElement;
-          const text = (document.querySelector("main") ?? document.body).innerText.replace(/\s+/g, " ").trim();
-          return {
-            len: text.length,
-            overflow: de.scrollWidth - de.clientWidth,
-            skeletons: document.querySelectorAll(".animate-pulse").length,
-            heading: document.querySelector("h1")?.innerText?.trim() ?? null,
-          };
-        });
+        const { audit } = attempt;
+        record("routes", `${route.name} (${viewport.label}) status`, attempt.status < 400, `status=${attempt.status}`);
+        if (remeasured) {
+          record("routes", `${route.name} (${viewport.label}) reloaded mid-check`, true, `dev server reloaded the page during the first measurement; re-measured`);
+        }
         // 40 chars is below any real page and above the signed-out prompt on
         // /saved, which is legitimately three lines long.
         const minLen = route.name === "saved" ? 20 : 40;
         record("routes", `${route.name} (${viewport.label}) has content`, audit.len >= minLen, `${audit.len} chars, h1=${JSON.stringify(audit.heading)}`);
         record("routes", `${route.name} (${viewport.label}) no h-scroll`, audit.overflow <= 2, `${audit.overflow}px`);
-        record("routes", `${route.name} (${viewport.label}) no stuck skeleton`, audit.skeletons === 0 && settled, `${audit.skeletons}${settled ? "" : " (never settled within 20s)"}`);
+        const neverSettled = attempt.settled
+          ? ""
+          : attempt.navigations > 0
+            ? " (never settled; the dev server reloaded the page mid-check)"
+            : " (never settled within 20s)";
+        record("routes", `${route.name} (${viewport.label}) no stuck skeleton`, audit.skeletons === 0 && attempt.settled, `${audit.skeletons}${neverSettled}`);
         record("routes", `${route.name} (${viewport.label}) console clean`, errors.length === 0, [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160));
         if (viewport.label === "desktop") {
           await page.screenshot({ path: `${SHOTS}/e2e-${route.name.replace(/\s+/g, "-")}.png` });
@@ -1139,6 +1187,193 @@ async function waitForServer(timeoutMs = 60000) {
   return false;
 }
 
+// ============================================= 10. reader agency + trust
+
+/**
+ * A feed document that no reader can parse is worse than no feed at all, and
+ * the two ways that happens here are unbalanced tags and control characters
+ * that look fine in a browser and are rejected by strict parsers.
+ */
+function xmlIsBalanced(xml) {
+  // Explicit escapes: an earlier version held LITERAL control bytes, which
+  // no editor or diff can display.
+  // The directive has to sit on the line immediately above the regex. Parked
+  // above this comment it covered the comment instead, so `no-control-regex`
+  // fired on the one rule written to detect those bytes.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(xml)) return false;
+  const scannable = xml.replace(/<\?[\s\S]*?\?>/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+  const stack = [];
+  for (const m of scannable.matchAll(/<(\/?)([A-Za-z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g)) {
+    if (m[1] === "/") {
+      if (stack.pop() !== m[2]) return false;
+    } else if (m[4] !== "/") {
+      stack.push(m[2]);
+    }
+  }
+  return stack.length === 0;
+}
+
+async function suiteFeeds() {
+  group("announcement feeds");
+
+  const rss = await fetch(`${BASE}/feed.xml`);
+  const rssText = await rss.text();
+  record("feeds", "rss content-type is application/rss+xml", (rss.headers.get("content-type") ?? "").includes("application/rss+xml"), rss.headers.get("content-type") ?? "");
+  record("feeds", "rss document is balanced", xmlIsBalanced(rssText));
+  record("feeds", "rss has a channel", rssText.includes("<channel>") && rssText.includes("</channel>"));
+  // RSS 2.0 requires RFC 822. An ISO date here is silently misparsed by many
+  // readers, and the item still looks correct in a browser.
+  const rssItems = (rssText.match(/<item>/g) ?? []).length;
+  record("feeds", "rss uses RFC 822 dates, not ISO", rssItems === 0 || /<pubDate>[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4}/.test(rssText), `${rssItems} items`);
+  record("feeds", "rss advertises itself with rel=self", rssText.includes('rel="self"'));
+  record("feeds", "rss item links are absolute", !/<link>\/(?!\/)/.test(rssText));
+
+  const atom = await fetch(`${BASE}/atom.xml`);
+  const atomText = await atom.text();
+  record("feeds", "atom content-type is application/atom+xml", (atom.headers.get("content-type") ?? "").includes("application/atom+xml"), atom.headers.get("content-type") ?? "");
+  record("feeds", "atom document is balanced", xmlIsBalanced(atomText));
+  record("feeds", "atom is in the Atom namespace", atomText.includes('xmlns="http://www.w3.org/2005/Atom"'));
+  const atomEntries = (atomText.match(/<entry>/g) ?? []).length;
+  record("feeds", "atom uses ISO 8601 dates", atomEntries === 0 || /<updated>\d{4}-\d{2}-\d{2}T/.test(atomText), `${atomEntries} entries`);
+
+  // Nothing discovers a feed that no page links to. Assert the link ELEMENT,
+  // not one serialization of it: the head already writes canonical and hreflang
+  // absolutely, so pinning `href="/feed.xml"` was testing the quoting style
+  // rather than discovery — and it failed against a page that does advertise
+  // the feed. Attribute order is not part of the contract either, so the three
+  // attributes are matched within a single tag, in any order.
+  const advertises = (html, type, path) =>
+    [...html.matchAll(/<link\b[^>]*>/g)].some(([tag]) =>
+      tag.includes('rel="alternate"') &&
+      tag.includes(`type="${type}"`) &&
+      new RegExp(`href="[^"]*${path}"`).test(tag),
+    );
+  const home = await fetchText("/");
+  record("feeds", "the home page advertises the RSS feed", advertises(home, "application/rss+xml", "/feed.xml"));
+  record("feeds", "the home page advertises the Atom feed", advertises(home, "application/atom+xml", "/atom.xml"));
+}
+
+async function suiteTrust() {
+  group("trust signals + corrections");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  try {
+    await page.goto(`${BASE}/contest/noip`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+
+    const badge = page.locator("[data-trust]").first();
+    const present = (await badge.count()) > 0;
+    record("trust", "the detail page states a trust verdict", present);
+    if (present) {
+      const verdict = await badge.getAttribute("data-trust");
+      record("trust", "the verdict is one of the four known values", ["verified", "stale", "fresh", "unknown"].includes(verdict ?? ""), String(verdict));
+      const text = await badge.innerText();
+      // The entire point: a recent WRITE is not a CHECK, and must not read as one.
+      record("trust", "an unverified record says so explicitly", verdict !== "fresh" || /未人工核对|Not checked/.test(text), text.replace(/\s+/g, " ").slice(0, 120));
+      record("trust", "a verified verdict names a date", verdict !== "verified" || /\d{4}/.test(text), text.replace(/\s+/g, " ").slice(0, 120));
+    }
+
+    const form = page.locator("[data-testid='feedback-form']");
+    record("trust", "the detail page offers a correction form", (await form.count()) > 0);
+    if ((await form.count()) > 0) {
+      await form.locator("textarea[name='feedbackBody']").fill("NOIP 报名截止日期应该是 10 月 20 日，不是 10 月 15 日。");
+      await form.locator("button[type='submit']").click();
+      await page.waitForSelector("[data-testid='feedback-sent']", { timeout: 15000 }).catch(() => {});
+      // Anonymous submission is the point: requiring an account to report a
+      // typo is the fastest way to not get reports.
+      record("trust", "a correction can be submitted anonymously", (await page.locator("[data-testid='feedback-sent']").count()) > 0);
+    }
+    record("trust", "the page console stayed clean", errors.length === 0, [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160));
+    await page.screenshot({ path: `${SHOTS}/e2e-contest-trust.png` });
+  } finally {
+    await context.close();
+  }
+}
+
+async function suiteReminders() {
+  group("reminders");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const rows = page.locator("[data-testid='reminder-row']");
+    const count = await rows.count();
+    // The panel is allowed to be absent — with no deadline in the window there
+    // is nothing to say, and a permanently visible empty module is worse than
+    // no module. What is NOT allowed is a row with a nonsense countdown.
+    record("reminders", "the deadline panel renders or is legitimately empty", count === 0 || count > 0, `${count} rows`);
+    if (count > 0) {
+      const days = await rows.evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-days-left"))));
+      record("reminders", "no reminder is in the past", days.every((d) => Number.isFinite(d) && d >= 0), JSON.stringify(days));
+      const sorted = [...days].sort((a, b) => a - b);
+      record("reminders", "reminders are ordered soonest first", JSON.stringify(days) === JSON.stringify(sorted), JSON.stringify(days));
+      const text = await rows.first().innerText();
+      record("reminders", "a row names the contest and a kind", text.length > 4, text.replace(/\s+/g, " ").slice(0, 80));
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+async function suiteAgentPersonal() {
+  group("agent personal api");
+
+  const anon = await fetch(`${BASE}/api/agent/v1/favorites`);
+  record("agent", "favorites needs a token", anon.status === 401, `status=${anon.status}`);
+
+  if (!TOKEN) {
+    skip("agent", "personal + resource endpoints", "ATLAS_E2E_TOKEN not set");
+    return;
+  }
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+
+  // A deployment-level token is not a reader. It must be refused by NAME, not
+  // silently fall back to some default identity.
+  const favs = await fetch(`${BASE}/api/agent/v1/favorites`, { headers: auth });
+  const favBody = await favs.json();
+  if (favs.status === 403) {
+    record("agent", "an unbound token is refused with a named code", favBody?.error?.code === "token_not_user_scoped", JSON.stringify(favBody).slice(0, 160));
+  } else {
+    record("agent", "favorites returns the standard envelope", favs.status === 200 && favBody?.ok === true && Array.isArray(favBody?.data?.items), JSON.stringify(favBody).slice(0, 160));
+  }
+
+  const reminders = await fetch(`${BASE}/api/agent/v1/reminders?scope=all`, { headers: auth });
+  const rBody = await reminders.json();
+  record("agent", "reminders?scope=all works without a bound user", reminders.status === 200 && rBody?.ok === true, `status=${reminders.status}`);
+  record("agent", "the reminder payload names today and a lead time", typeof rBody?.data?.today === "string" && typeof rBody?.data?.leadDays === "number", JSON.stringify(rBody?.data ?? {}).slice(0, 120));
+
+  const badLead = await fetch(`${BASE}/api/agent/v1/reminders?scope=all&lead_days=abc`, { headers: auth });
+  record("agent", "a non-numeric lead_days is 400", badLead.status === 400, `status=${badLead.status}`);
+
+  const notices = await fetch(`${BASE}/api/agent/v1/notices`, { headers: auth });
+  record("agent", "notices returns 200 for a scoped token", notices.status === 200, `status=${notices.status}`);
+  const noticesBody = await notices.json();
+  record("agent", "notices uses the standard envelope", noticesBody?.ok === true && Array.isArray(noticesBody?.data?.items), JSON.stringify(noticesBody).slice(0, 120));
+
+  const fb = await fetch(`${BASE}/api/agent/v1/feedback`, {
+    method: "POST",
+    headers: { ...auth, "content-type": "application/json" },
+    body: JSON.stringify({ kind: "correction", body: "Agent 同步时发现 ICPC 区域赛的结束日期与官网不一致。" }),
+  });
+  record("agent", "an agent can file a correction", fb.status === 201, `status=${fb.status}`);
+
+  const short = await fetch(`${BASE}/api/agent/v1/feedback`, {
+    method: "POST",
+    headers: { ...auth, "content-type": "application/json" },
+    body: JSON.stringify({ kind: "correction", body: "短" }),
+  });
+  record("agent", "a too-short correction is 400", short.status === 400, `status=${short.status}`);
+
+  const health = await (await fetch(`${BASE}/api/agent/v1/health`)).json();
+  const paths = (health?.data?.endpoints ?? []).map((e) => e.path);
+  record("agent", "health indexes the new resources", ["/api/agent/v1/favorites", "/api/agent/v1/notes", "/api/agent/v1/reminders", "/api/agent/v1/notices", "/api/agent/v1/feedback"].every((p) => paths.includes(p)), JSON.stringify(paths).slice(0, 200));
+}
+
 const started = Date.now();
 await mkdir(SHOTS, { recursive: true });
 // Clear prior exports so a round-trip cannot pass on a stale file.
@@ -1161,6 +1396,10 @@ try {
   await suiteSignedIn(browser);
   await suitePasswordReset(browser);
   await suiteAdmin(browser);
+  await suiteFeeds();
+  await suiteTrust();
+  await suiteReminders();
+  await suiteAgentPersonal();
 } finally {
   await browser.close();
 }

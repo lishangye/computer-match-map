@@ -3,7 +3,7 @@
 两层。单元测试不需要任何外部依赖，E2E 需要一个跑起来的 dev server。
 
 ```bash
-npm test            # 单元 + 数据完整性（271 条，无需 server）
+npm test            # 单元 + 数据完整性（389 条，无需 server）
 npm run typecheck   # tsc --noEmit
 npm run lint
 npm run dev         # 另开一个终端
@@ -33,6 +33,13 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/lib/admin/season-editor.test.ts` | 赛段/外链编解码：真实日历日（`2026-02-30` 必须被拒）、`end < start`、错误点名**行号与字段**、外链只收 http/https（`javascript:` = 存储型 XSS） |
 | `src/lib/admin/bulk.test.ts` | 批量载荷：空选择被拒、**空改动被拒**、未勾选的复选框是「不修改」而不是 `false`、热度 0–100 边界、坏 slug 让整批失败、两种 slug 边界 |
 | `src/lib/admin/popularity.test.ts` | 热度排序与前台 `hot` 一致、并列标记、`previewPosition` 回答「改了会排第几」、**收藏数不影响排序**（两者毫无联动） |
+| `src/lib/admin/contest-diff.test.ts` | 审计 diff：赛段**只调顺序不算改动**（顺序变了但又挪了日期仍要报）、标签顺序算改动、嵌套 `format.venue`、清空字段与缺失字段的区别、**`updatedAt` 不算内容改动**（否则每次保存都非空，diff 就没人看了） |
+| `src/lib/trust.test.ts` | 信任判定：pg / PGLite 两种时间戳形状读出同一天、UTC 午夜前后的上海日历日、阈值当天是 `fresh` 不是 `stale`、**核对优先于年龄**（半年前核对过的记录不算过期）、`fresh` 不出警告（到处发警告等于没警告） |
+| `src/lib/reminders.test.ts` | 报名截止取 `end`、其他赛段取 `start`（已开始的不再提醒）、窗口两端都含、**periodic 一条都不产**（周更赛事会把摘要钉死）、`favoritesOnly` **在 limit 之前**过滤 |
+| `src/lib/feed.test.ts` | RSS/Atom 结构闭合、RSS 用 RFC 822 而 Atom 用 ISO 8601、**CDATA 里的 `]]>` 要拆开**、XML 1.0 根本没有的控制字符要删（不是转义）、tab/LF 必须保留 |
+| `src/lib/feedback.test.ts` | 未知 kind 降级而不是丢弃（反馈稀缺，丢一条比归错类更糟）、slug 走 `SLUG_RE`（它会进后台列表和链接）、联系方式不按邮箱校验、**终态不可回退**（`resolved` 不能改成 `rejected`，那是改写历史） |
+| `src/lib/notify.test.ts` | 没东西可说就**不发信**（空摘要会教会读者屏蔽发件人）、赛段日期移动报成「移动」而不是「新增+移除」、长文本截断（变更通知会被转发，整条记录不该进收件箱） |
+| `src/lib/account-input.test.ts` | 邮箱拒绝换行（**邮件头注入**）、改邮箱拒绝无变化、密码长度边界、**注销确认短语要一字不差**（`删除我的帐号` 这种形近词必须被拒） |
 
 ## E2E
 
@@ -47,19 +54,27 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `ATLAS_E2E_RESET_LINK` | 打开密码重置全链路（从收到的邮件里复制） |
 | `ATLAS_E2E_BASE` | 默认 `http://127.0.0.1:8080` |
 
-### 九条套件
+### 十四条套件
 
-`routes render`（9 路由 × 2 视口）、`seo head`（抓 SSR 原文）、`ics feed`、`mail status`、`agent api`、`rate limiting`、`signed in`、`password reset`、**`admin console`**。
+`routes render`（9 路由 × 2 视口）、`seo head`（抓 SSR 原文）、`ics feed`、`mail status`、`agent api`、`rate limiting`、`signed in`、`search`、`password reset`、`admin console`、`announcement feeds`、`trust signals + corrections`、`reminders`、`agent personal api`。
 
 管理后台套件覆盖：页面不出现明文引导密码、收藏卡片指向收藏页、公告**可编辑**（且英文正文可见可校对）、列表总数是真实值、审计日志按 `action` 前缀筛选并导出 CSV（带 BOM）、批量操作拒绝空改动、赛段编辑器拒绝假日期并**点名行号**、热度排序预览、备份 JSON 不含账号与会话数据。
 
 它会**改动数据**（建一条公告再删掉、隐藏两场赛事再取消隐藏）。撤销步骤在同一条用例里，下一次跑从种子状态开始。
 
-### 三条必须知道的约束
+最后四条是「读者自主权」套件，对应的都是**静默失效**型缺陷——功能看起来在、实际什么都不发生：
+
+- `announcement feeds`：`/feed.xml` 与 `/atom.xml` 结构闭合、RSS 用 RFC 822 而 Atom 用 ISO 8601、条目链接是绝对地址、首页有 `<link rel="alternate">` 指向它（**没有任何页面链接的 feed 等于不存在**）
+- `trust signals + corrections`：详情页必须给出四种判定之一；**`fresh` 必须同时显示「未人工核对」**（刚写入不等于核对过，这是整个功能的意义）；匿名可提交纠错
+- `reminders`：面板允许为空（没到期就不显示），但**不允许出现负数倒计时或乱序**
+- `agent personal api`：未绑定用户的令牌访问收藏/备忘必须 **403 且错误码是 `token_not_user_scoped`**，不能悄悄落到某个默认身份；`?scope=all` 的公开提醒不需要绑定用户
+
+### 四条必须知道的约束
 
 1. **不能用内置浏览器跑这个项目。** 它加载不了 Vite 模块图，首个 hydration 入口脚本永远 pending，React 不挂载，页面停在 SSR 骨架屏——**0 个网络请求、0 条 console 错误**，看起来和真 bug 一模一样。E2E 用 Playwright 驱动**系统 Chrome**（`channel: "chrome"`），本机没下载 bundled Chromium。
 2. **200 不等于渲染出来了。** 每条路由都查：真实文本长度、h1、未卡住的骨架屏、横向溢出（1440×900 和 390×844 两个视口）、console 无错误。
 3. **等状态，不要等时间。** `settle()` 只等骨架屏消失；后台那些分页列表**没有骨架屏**，它们先渲染空壳、等 server fn 回来再填。所以读「共 N 条」之前必须 `waitForTotal()`，否则拿到的是 `共 0 条`，后面每条断言都变成「和 0 比较」，会因为错误的原因通过。
+4. **跑 E2E 期间不要改任何源文件。** 改一下 Vite 就推一次 `page reload`，被测页面从 SSR 重新开始，所有「骨架屏消失了吗」这类断言读到的都是**水合前**的树——于是一个完全正常的页面报成「20 个骨架屏卡住 20 秒」。本项目已经被这个骗过一次：那次失败指向了应用的水合、auth、catalog，全都不是。runner 现在会统计 `goto` 之后到达的主文档导航，文档被换掉就重测一次并在日志里明写；**没有 reload 却始终不 settle 的，仍然判失败**。
 
 ## 加测试时的约定
 
@@ -68,3 +83,9 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 - 遇到「我的假设错了」和「产品有 bug」要分开：先读数据和领域语义，再决定改代码还是改断言。CCPC 报名窗口跨季重叠、c4 打包多场比赛——这些是**有意的建模**，写成「不许重叠」就会把正确行为标成缺陷
 - **「不该发生」的断言，离触发条件差 0 等于没写。** 「编辑后旧文本消失」如果新值是旧值的**超串**（在后面追加「已修订」），这条断言永远为真；否定型用例要让新值与旧值**互不包含**
 - **动态 SQL 片段在裸 Node 下测不到。** `src/lib/db.ts` 的 `Sql` 是最小封装，只做字符串拼接 + `$N` 绑定，**不支持** postgres.js 的嵌套片段。所以动态筛选必须走 `src/lib/admin/sql-where.ts` 编成 text+params，占位符重编号才有单测可写
+- **`*.server` 模块不能在 `*.functions.ts` 里静态导入。** 这些函数被客户端组件调用，顶层 `import ... from "@/x.server"` 会把它拖进浏览器依赖图，构建期的 import-protection 直接失败。所有 server-only 依赖都写在 handler 里的 `await import(...)`
+- **同理，被客户端组件引用的模块，其运行时导出必须全是 server fn。** 从 `console.functions.ts` 导出一个普通 helper `assertAdmin` 就会让构建失败——因为该模块顶层 import 了 `bootstrap-admin.server`。需要复用就复制那五行，不要为了「不重复」去开导出
+- **根组件必须有 `QueryClientProvider`。** 它以前不存在，因为没人用 react-query；提醒面板和账号页是首批使用者，缺了它首页和详情页会直接进错误边界（`No QueryClient set`）。这正是 E2E 抓到的第一个回归
+- **公共 helper 的连接词是它自己的责任。** `whereClause` 过去用空格拼 part，约定调用方自己写 `and`——而三处调用方都没写，于是 `where a = $1 b = $2`。它能活下来是因为**所有夹具都只传一个 part**，而且四条断言把错误输出逐字钉死了。**把缺陷写进期望值的测试比没有测试更糟：它读起来像保证。** 加多 part 的用例时，要问的是「新旧实现在哪一类输入上分岔」，不是「再补一条断言」
+- **`// eslint-disable-next-line` 必须在目标的正上方一行。** 上面压着注释就是盖住了注释，于是被禁的规则照常报错——本项目里 `no-control-regex` 正好在「专门用来发现控制字符」的那条正则上炸了
+- **注意混合行尾。** 同一个文件里混着 CRLF 和 LF 时，锚定 CRLF 的补丁会反复 MISS，而 `git diff` 只会警告一句 LF will be replaced by CRLF，肉眼完全看不出来。改完关键文件扫一遍：`crlf>0 && lf>0` 就是污染

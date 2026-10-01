@@ -43,7 +43,11 @@ export function whereClause(parts: Array<WherePart | null | undefined>): Compile
     // `$1` -> `$1+shift`, `$10` -> `$10+shift`. Match the longest run first so
     // `$10` is not rewritten as `$1` followed by a stray `0`.
     const shifted = part.text.replace(/\$(\d+)/g, (match, digits: string) => `$${Number(digits) + shift}`);
-    text += ` ${shifted}`;
+    // Conjunctions are this helper's job, not the caller's. Parts were
+    // joined with a bare space, which produced `where a = $1 b = $2` — not a
+    // statement Postgres will accept, so every caller passing more than one
+    // filter was one request away from a 500.
+    text += text ? ` and ${shifted}` : ` ${shifted}`;
     params.push(...part.params);
   }
   return { text, params: [...params] };

@@ -181,6 +181,80 @@ export type Dict = {
   phase: Record<string, string>;
   seo: Record<string, { title: string; desc: string }>;
   siteName: string;
+
+  // ── Trust signals (how much to believe a date) ────────────────────────────
+  trustVerified: string;
+  trustVerifiedOn: string;
+  trustUnverified: string;
+  trustStale: string;
+  trustStaleBody: string;
+  trustUnknown: string;
+  trustUnknownBody: string;
+
+  // ── Reminders ─────────────────────────────────────────────────────────────
+  remindersTitle: string;
+  remindersBody: string;
+  remindersEmpty: string;
+  remindersOff: string;
+  reminderSettings: string;
+  reminderEnabled: string;
+  reminderLeadDays: string;
+  reminderFavoritesOnly: string;
+  reminderEmailDigest: string;
+  reminderSendNow: string;
+  reminderSent: string;
+  reminderNoMail: string;
+  reminderNothingToSay: string;
+  reminderRegistration: string;
+  reminderStart: string;
+  reminderFeed: string;
+
+  // ── Account self-service ──────────────────────────────────────────────────
+  accountEmail: string;
+  accountChangeEmail: string;
+  accountEmailUpdated: string;
+  accountPassword: string;
+  accountChangePassword: string;
+  accountSetPassword: string;
+  accountSetPasswordBody: string;
+  accountPasswordUpdated: string;
+  accountCurrentPassword: string;
+  accountNewPassword: string;
+  accountJoined: string;
+  accountDataCount: string;
+  accountExportTitle: string;
+  accountExportBody: string;
+  accountExportData: string;
+  accountExported: string;
+  accountDangerTitle: string;
+  accountDangerBody: string;
+  accountDeleteConfirm: string;
+  accountDelete: string;
+  accountDeleted: string;
+  accountNoMailNotice: string;
+
+  // ── Correction channel ────────────────────────────────────────────────────
+  feedbackTitle: string;
+  feedbackBody: string;
+  feedbackBodyPlaceholder: string;
+  feedbackKind: string;
+  feedbackContact: string;
+  feedbackContactHint: string;
+  feedbackSubmit: string;
+  feedbackSent: string;
+  feedbackSendFailed: string;
+  feedbackWrongDate: string;
+  feedbackOnContest: string;
+
+  // ── Notice lifecycle (admin console is Chinese-only, so zh only is fine) ──
+  noticePinned: string;
+  noticeActive: string;
+  noticeExpires: string;
+  noticeSeverity: string;
+  noticeSeverityInfo: string;
+  noticeSeverityWarning: string;
+  noticeSeverityCritical: string;
+  noticeExpiredBadge: string;
 };
 
 export const dictionary: Record<Lang, Dict> = {
@@ -377,6 +451,76 @@ export const dictionary: Record<Lang, Dict> = {
       workshop: "赛季",
     },
     siteName: "赛图 Contest Atlas",
+
+    trustVerified: "已核对",
+    trustVerifiedOn: "已于 {n} 对照官网核对",
+    trustUnverified: "未人工核对",
+    trustStale: "可能已过期",
+    trustStaleBody: "这条赛程已经 {n} 天没有更新，日期可能已变，请以官网为准。",
+    trustUnknown: "更新时间未知",
+    trustUnknownBody: "这条赛程没有核对记录，报名前请以官网为准。",
+
+    remindersTitle: "即将截止",
+    remindersBody: "按你设置的提前天数，从赛程里筛出还没到报名截止或开赛的节点。",
+    remindersEmpty: "这个时间窗内没有需要处理的节点。",
+    remindersOff: "提醒已关闭",
+    reminderSettings: "提醒设置",
+    reminderEnabled: "在站内显示即将截止的赛程",
+    reminderLeadDays: "提前天数",
+    reminderFavoritesOnly: "只看我的收藏",
+    reminderEmailDigest: "同时发一份邮件摘要",
+    reminderSendNow: "把摘要发到我的邮箱",
+    reminderSent: "摘要已发送",
+    reminderNoMail: "本站未配置发信服务，邮件摘要发不出去。站内提醒不受影响。",
+    reminderNothingToSay: "这个时间窗内没有需要提醒的内容，没有发送邮件。",
+    reminderRegistration: "报名截止",
+    reminderStart: "开赛",
+    reminderFeed: "订阅公告（RSS）",
+
+    accountEmail: "邮箱",
+    accountChangeEmail: "修改邮箱",
+    accountEmailUpdated: "邮箱已更新",
+    accountPassword: "密码",
+    accountChangePassword: "修改密码",
+    accountSetPassword: "设置密码",
+    accountSetPasswordBody: "这个账号是通过第三方登录创建的，还没有密码。设置一个之后，忘记密码可以自己找回。",
+    accountPasswordUpdated: "密码已更新，其他设备的登录已退出",
+    accountCurrentPassword: "当前密码",
+    accountNewPassword: "新密码",
+    accountJoined: "注册于",
+    accountDataCount: "共 {n} 条数据（收藏赛事、私人备忘、提交的纠错）",
+    accountExportTitle: "导出我的数据",
+    accountExportBody: "下载这个账号在本站的全部数据：收藏的赛事（含完整赛程）、私人备忘、提醒偏好和你提交的纠错。密码哈希、登录记录、IP 和 Agent 令牌不在其中——那些是凭据或运维数据。",
+    accountExportData: "下载我的数据",
+    accountExported: "数据已下载",
+    accountDangerTitle: "注销账号",
+    accountDangerBody: "注销会立即删除账号，以及全部收藏、私人备忘和提醒偏好，没有撤销。",
+    accountDeleteConfirm: "请输入「删除我的账号」以确认",
+    accountDelete: "永久注销我的账号",
+    accountDeleted: "账号已注销",
+    accountNoMailNotice: "本站没有配置发信服务，「忘记密码」的邮件发不出去。如果你已经登录，可以直接在上方设置或修改密码。",
+
+    feedbackTitle: "纠错与反馈",
+    feedbackBody: "发现日期或介绍写错了？写在这里，运营者会看到。",
+    feedbackBodyPlaceholder: "哪个字段错了？正确的值是什么？你在哪个页面看到的？",
+    feedbackKind: "类型",
+    feedbackContact: "联系方式（选填）",
+    feedbackContactHint: "留了联系方式才能回复你；不留也能提交。",
+    feedbackSubmit: "提交",
+    feedbackSent: "已收到，谢谢。",
+    feedbackSendFailed: "提交失败，请稍后重试。",
+    feedbackWrongDate: "日期有误？",
+    feedbackOnContest: "针对这场比赛",
+
+    noticePinned: "置顶",
+    noticeActive: "显示中",
+    noticeExpires: "到期时间",
+    noticeSeverity: "级别",
+    noticeSeverityInfo: "普通",
+    noticeSeverityWarning: "注意",
+    noticeSeverityCritical: "重要",
+    noticeExpiredBadge: "已过期",
+
     seo: {
       home: {
         title: "赛图 Contest Atlas · 计算机竞赛介绍与赛程",
@@ -607,6 +751,76 @@ export const dictionary: Record<Lang, Dict> = {
       workshop: "Season",
     },
     siteName: "Contest Atlas",
+
+    trustVerified: "Verified",
+    trustVerifiedOn: "Checked against the official site on {n}",
+    trustUnverified: "Not checked by hand",
+    trustStale: "May be out of date",
+    trustStaleBody: "This schedule has not been updated in {n} days. Check the official site before relying on it.",
+    trustUnknown: "Update time unknown",
+    trustUnknownBody: "This record has never been verified. Check the official site before registering.",
+
+    remindersTitle: "Closing soon",
+    remindersBody: "Registration deadlines and start dates inside your lead time, pulled from the schedule.",
+    remindersEmpty: "Nothing needs your attention in this window.",
+    remindersOff: "Reminders are off",
+    reminderSettings: "Reminder settings",
+    reminderEnabled: "Show closing-soon deadlines on the site",
+    reminderLeadDays: "Lead time (days)",
+    reminderFavoritesOnly: "Only contests I saved",
+    reminderEmailDigest: "Also email me a digest",
+    reminderSendNow: "Email the digest to me",
+    reminderSent: "Digest sent",
+    reminderNoMail: "This deployment has no mail provider, so digests cannot be sent. On-site reminders are unaffected.",
+    reminderNothingToSay: "Nothing to report in this window, so no mail was sent.",
+    reminderRegistration: "Sign-up closes",
+    reminderStart: "Starts",
+    reminderFeed: "Subscribe to notices (RSS)",
+
+    accountEmail: "Email",
+    accountChangeEmail: "Change email",
+    accountEmailUpdated: "Email updated",
+    accountPassword: "Password",
+    accountChangePassword: "Change password",
+    accountSetPassword: "Set a password",
+    accountSetPasswordBody: "This account was created through a third-party sign-in and has no password yet. Setting one lets you recover access yourself if you forget it.",
+    accountPasswordUpdated: "Password updated, and your other sessions were signed out",
+    accountCurrentPassword: "Current password",
+    accountNewPassword: "New password",
+    accountJoined: "Joined",
+    accountDataCount: "{n} records in total (saved contests, private notes, submitted corrections)",
+    accountExportTitle: "Export my data",
+    accountExportBody: "Download everything this account holds here: saved contests (with full schedules), private notes, reminder preferences and the corrections you submitted. Password hashes, session records, IP addresses and agent tokens are not included — those are credentials or operator data.",
+    accountExportData: "Download my data",
+    accountExported: "Data downloaded",
+    accountDangerTitle: "Delete account",
+    accountDangerBody: "This deletes the account along with every saved contest, private note and reminder preference. It cannot be undone.",
+    accountDeleteConfirm: "Type “删除我的账号” to confirm",
+    accountDelete: "Permanently delete my account",
+    accountDeleted: "Account deleted",
+    accountNoMailNotice: "This deployment has no mail provider, so “forgot password” emails cannot be delivered. If you are signed in, set or change your password above instead.",
+
+    feedbackTitle: "Corrections and feedback",
+    feedbackBody: "Found a wrong date or description? Write it here and the operator will see it.",
+    feedbackBodyPlaceholder: "Which field is wrong? What is the correct value? Where did you see it?",
+    feedbackKind: "Kind",
+    feedbackContact: "How to reach you (optional)",
+    feedbackContactHint: "Leave a contact only if you want a reply. The report works either way.",
+    feedbackSubmit: "Send",
+    feedbackSent: "Received — thank you.",
+    feedbackSendFailed: "Could not send. Please try again.",
+    feedbackWrongDate: "Wrong date?",
+    feedbackOnContest: "About this contest",
+
+    noticePinned: "Pinned",
+    noticeActive: "Live",
+    noticeExpires: "Expires",
+    noticeSeverity: "Severity",
+    noticeSeverityInfo: "Info",
+    noticeSeverityWarning: "Warning",
+    noticeSeverityCritical: "Critical",
+    noticeExpiredBadge: "Expired",
+
     seo: {
       home: {
         title: "Contest Atlas · Computer contest introductions and schedules",

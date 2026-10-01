@@ -32,7 +32,7 @@ test("parts are renumbered so every placeholder is distinct", () => {
   ]);
   // The naive composition would be "a = $1 b = $1 c = $1" with three params —
   // Postgres would then read every column as the first parameter's value.
-  assert.equal(out.text, " a = $1 b = $2 c = $3");
+  assert.equal(out.text, " a = $1 and b = $2 and c = $3");
   assert.deepEqual(out.params, ["A", "B", "C"]);
 });
 
@@ -41,7 +41,7 @@ test("a part using several placeholders is shifted as a block", () => {
     { text: "a = $1", params: ["first"] },
     { text: "(b = $1 or c = $2)", params: ["B", "C"] },
   ]);
-  assert.equal(out.text, " a = $1 (b = $2 or c = $3)");
+  assert.equal(out.text, " a = $1 and (b = $2 or c = $3)");
   assert.deepEqual(out.params, ["first", "B", "C"]);
 });
 
@@ -82,7 +82,7 @@ test("null parts are dropped without disturbing the remaining numbering", () => 
     undefined,
     { text: "c = $1", params: ["C"] },
   ]);
-  assert.equal(out.text, " a = $1 b = $2 c = $3");
+  assert.equal(out.text, " a = $1 and b = $2 and c = $3");
   assert.deepEqual(out.params, ["A", "B", "C"]);
 });
 
@@ -102,6 +102,27 @@ test("a caller can append its own limit after a compiled body", () => {
     { text: "b = $1", params: ["B"] },
   ]);
   const text = `select * from t${where.text} order by id limit $${where.params.length + 1} offset $${where.params.length + 2}`;
-  assert.equal(text, "select * from t where a = $1 b = $2 order by id limit $3 offset $4");
+  assert.equal(text, "select * from t where a = $1 and b = $2 order by id limit $3 offset $4");
   assert.deepEqual([...where.params, 20, 40], ["A", "B", 20, 40]);
+});
+
+test("parts are conjoined, not merely spaced", () => {
+  // Parts used to be joined with a bare space, so any caller supplying more
+  // than one filter produced `where a = $1 b = $2` — not a valid statement.
+  // It reached production because every fixture passed exactly one part and
+  // because the tests above asserted the broken output verbatim: a test that
+  // pins a defect is worse than no test, because it reads as a guarantee.
+  // Three call sites ship a multi-part filter (the public notice list, the
+  // audit log, the feedback queue), so all three were one filter combination
+  // away from a 500.
+  const out = whereBody([
+    { text: "active = true", params: [] },
+    { text: "(expires_at is null or expires_at > now())", params: [] },
+  ]);
+  assert.equal(out.text, " where active = true and (expires_at is null or expires_at > now())");
+  // A dropped part must not leave a doubled conjunction behind either.
+  assert.equal(
+    whereBody([{ text: "a = $1", params: ["A"] }, null, { text: "b = $1", params: ["B"] }]).text,
+    " where a = $1 and b = $2",
+  );
 });

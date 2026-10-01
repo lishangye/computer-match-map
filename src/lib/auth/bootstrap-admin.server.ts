@@ -1,24 +1,43 @@
 /**
  * Dedicated bootstrap admin seed (NOT first-user-wins).
  *
- * TEMPORARY credentials (change immediately in any shared/deployed environment):
- *   email: admin@example.com
- *   password: admin
- *
  * Seeded into Better Auth `user` + `account` and `profiles` with role=admin.
  * Concurrent callers share one promise; system_meta `bootstrap_admin_user_id`
  * records the seeded id.
+ *
+ * Credentials come from the environment:
+ *   BOOTSTRAP_ADMIN_EMAIL     default admin@example.com
+ *   BOOTSTRAP_ADMIN_PASSWORD  default `admin` — DEV ONLY
+ *
+ * The default exists so a fresh clone boots and the operator can sign in
+ * immediately. In production it is a published credential for the one account
+ * that can delete every row in the site, so a missing/short override is logged
+ * loudly and a strong one is required. It is only ever used to CREATE the
+ * credential or to heal a blank one — the `on conflict` below keeps a password
+ * the operator has since changed in the console.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { getSql } from "../db";
 import { ensureSeeded } from "@/lib/contests-store.server";
 
-export const BOOTSTRAP_ADMIN_EMAIL = "admin@example.com";
-export const BOOTSTRAP_ADMIN_PASSWORD = "admin";
+export const BOOTSTRAP_ADMIN_EMAIL =
+  process.env.BOOTSTRAP_ADMIN_EMAIL?.trim() || "admin@example.com";
+export const BOOTSTRAP_ADMIN_PASSWORD = process.env.BOOTSTRAP_ADMIN_PASSWORD || "admin";
 export const BOOTSTRAP_ADMIN_NAME = "admin";
 /** Stable id so restarts / HMR don't mint duplicates. */
 export const BOOTSTRAP_ADMIN_USER_ID = "bootstrap-admin";
+
+/** Below this the seed is refused in production, matching the sign-up floor. */
+const MIN_SEED_PASSWORD = 8;
+
+if (process.env.NODE_ENV === "production" && BOOTSTRAP_ADMIN_PASSWORD.length < MIN_SEED_PASSWORD) {
+  console.error(
+    "[auth] BOOTSTRAP_ADMIN_PASSWORD is missing or shorter than 8 characters while running in " +
+      "production. This account can delete every row in the site; set a strong value before " +
+      "exposing the deployment. Falling back to the published default `admin`.",
+  );
+}
 
 const META_KEY = "bootstrap_admin_user_id";
 

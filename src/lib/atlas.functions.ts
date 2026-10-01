@@ -3,6 +3,7 @@ import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { ensureBootstrapAdmin } from "@/lib/auth/bootstrap-admin.server";
 import { writeAudit } from "@/lib/audit.server";
+import { whereBody } from "@/lib/admin/sql-where";
 import { ensureSeeded, getBySlug, SLUG_RE } from "@/lib/contests-store.server";
 
 function asSlug(value: unknown): string {
@@ -32,6 +33,10 @@ export type NoticeRow = {
   bodyZh: string;
   bodyEn: string;
   createdAt: string;
+  severity: "info" | "warning" | "critical";
+  pinned: boolean;
+  /** ISO instant, or null when the notice has no deadline. */
+  expiresAt: string | null;
 };
 
 export type AdminUserRow = {
@@ -77,6 +82,9 @@ function mapNotice(row: {
   body_zh: string;
   body_en: string;
   created_at: string;
+  severity?: string;
+  pinned?: boolean;
+  expires_at?: string | null;
 }): NoticeRow {
   return {
     id: Number(row.id),
@@ -85,26 +93,70 @@ function mapNotice(row: {
     bodyZh: row.body_zh,
     bodyEn: row.body_en,
     createdAt: String(row.created_at),
+    severity:
+      row.severity === "warning" || row.severity === "critical" ? row.severity : "info",
+    pinned: Boolean(row.pinned),
+    expiresAt: row.expires_at ?? null,
   };
 }
 
-export const listNotices = createServerFn({ method: "GET" }).handler(async () => {
-  const sql = await getSql();
-  const rows = await sql<{
-    id: number;
-    title_zh: string;
-    title_en: string;
-    body_zh: string;
-    body_en: string;
-    created_at: string;
-  }>`
-    select id, title_zh, title_en, body_zh, body_en, created_at::text as created_at
-    from notices
-    order by id desc
-    limit 12
-  `;
-  return rows.map(mapNotice);
-});
+export type NoticeFilter = {
+  /** Include notices whose `expires_at` has passed. Off for the public list. */
+  includeExpired?: boolean;
+  /** Include deactivated notices. Off for the public list. */
+  includeInactive?: boolean;
+  limit?: number;
+};
+
+/**
+ * Live notices, pinned first.
+ *
+ * Two filters do the work the delete button used to: `active` and
+ * `expires_at`. A notice with a passed deadline is not an error state — it is a
+ * notice that finished saying what it had to say — so it is filtered here rather
+ * than swept, and the row stays in the console for the record.
+ */
+export const listNotices = createServerFn({ method: "GET" })
+  .validator((input: unknown): NoticeFilter => {
+    const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+    const limit = typeof raw.limit === "number" && Number.isFinite(raw.limit) ? Math.max(1, Math.min(50, Math.round(raw.limit))) : 12;
+    return {
+      includeExpired: raw.includeExpired === true,
+      includeInactive: raw.includeInactive === true,
+      limit,
+    };
+  })
+  .handler(async ({ data }): Promise<NoticeRow[]> => {
+    const sql = await getSql();
+    // Composed as text + params, NOT as `where ${data.includeInactive ? "active" : "true"}`:
+    // the tagged template binds every interpolation, so the condition would be
+    // sent as a parameter and the statement would fail. See `admin/sql-where.ts`.
+    // `active = true`, not a bare `active` — without the comparison Postgres
+    // reads `active (...)` as a call to a function named `active`.
+    const where = whereBody([
+      data.includeInactive ? null : { text: "active = true", params: [] },
+      data.includeExpired ? null : { text: "(expires_at is null or expires_at > now())", params: [] },
+    ]);
+    const rows = await sql.query<{
+      id: number;
+      title_zh: string;
+      title_en: string;
+      body_zh: string;
+      body_en: string;
+      created_at: string;
+      severity: string;
+      pinned: boolean;
+      expires_at: string | null;
+    }>(
+      `select id, title_zh, title_en, body_zh, body_en, created_at::text as created_at,
+              severity, pinned, expires_at::text as expires_at
+       from notices${where.text}
+       order by pinned desc, id desc
+       limit ${data.limit}`,
+      where.params,
+    );
+    return rows.map(mapNotice);
+  });
 
 export const getMyAtlas = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

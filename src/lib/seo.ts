@@ -14,7 +14,7 @@ type HeadMeta = { title: string } | { name: string; content: string } | Record<s
 // `hreflang`. The lowercase spelling is rejected by React on the client
 // ("Invalid DOM property"), and it is only the XML side of this feature — the
 // sitemap — that is genuinely case-sensitive.
-type HeadLink = { rel: string; href: string; hrefLang?: string };
+type HeadLink = { rel: string; href: string; hrefLang?: string; type?: string; title?: string };
 type HeadScript = { type: string; children: string };
 
 export type SeoHead = {
@@ -66,6 +66,12 @@ export function seoHead({ page, lang, path, title, description, jsonLd, origin }
       { rel: "alternate", hrefLang: "zh-CN", href: zh },
       { rel: "alternate", hrefLang: "en", href: en },
       { rel: "alternate", hrefLang: "x-default", href: zh },
+      // Feed autodiscovery. Notices are not pages, so they are absent from the
+      // sitemap; without this link nothing tells a reader that the site has a
+      // machine-readable announcement stream at all. Absolute, because a
+      // relative feed href is ignored by several readers.
+      { rel: "alternate", type: "application/rss+xml", title: "赛图公告 · Contest Atlas notices", href: absoluteUrl("/feed.xml", origin) },
+      { rel: "alternate", type: "application/atom+xml", title: "Contest Atlas notices (Atom)", href: absoluteUrl("/atom.xml", origin) },
     ],
   };
 

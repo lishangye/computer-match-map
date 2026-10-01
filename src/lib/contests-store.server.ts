@@ -26,6 +26,9 @@ export type StoredContest = Contest & {
   note_zh: string;
   note_en: string;
   updated_at?: string;
+  /** Human verification stamp — see `contests.verified_at` in migration 0007. */
+  verified_at?: string | null;
+  verified_by?: string | null;
   updated_by?: string | null;
 };
 
@@ -148,6 +151,8 @@ type ContestRow = {
   payload: unknown;
   updated_at?: string;
   updated_by?: string | null;
+  verified_at?: string | null;
+  verified_by?: string | null;
 };
 
 function rowToStored(row: ContestRow): StoredContest {
@@ -166,6 +171,8 @@ function rowToStored(row: ContestRow): StoredContest {
     note_en: row.note_en ?? "",
     updated_at: row.updated_at ? String(row.updated_at) : undefined,
     updated_by: row.updated_by ?? null,
+    verified_at: row.verified_at ? String(row.verified_at) : null,
+    verified_by: row.verified_by ?? null,
   };
 }
 
@@ -454,7 +461,8 @@ export async function listAll(opts?: {
   const rows = await sql<ContestRow>`
     select id, slug, category, audience, featured, popularity, periodic,
            hidden, note_zh, note_en, payload,
-           updated_at::text as updated_at, updated_by
+           updated_at::text as updated_at, updated_by,
+           verified_at::text as verified_at, verified_by
     from contests
     order by popularity desc, slug asc
   `;
@@ -483,7 +491,8 @@ export async function getBySlug(
   const rows = await sql<ContestRow>`
     select id, slug, category, audience, featured, popularity, periodic,
            hidden, note_zh, note_en, payload,
-           updated_at::text as updated_at, updated_by
+           updated_at::text as updated_at, updated_by,
+           verified_at::text as verified_at, verified_by
     from contests
     where slug = ${slug}
     limit 1
@@ -615,6 +624,10 @@ export async function listHiddenSlugs(): Promise<string[]> {
 
 export function toPublicContest(stored: StoredContest): Contest {
   // `contestPayload` whitelists the persisted document on purpose, so the
-  // freshness stamp rides alongside it instead of inside it.
-  return { ...contestPayload(stored), updatedAt: stored.updated_at };
+  // freshness and verification stamps ride alongside it instead of inside it.
+  return {
+    ...contestPayload(stored),
+    updatedAt: stored.updated_at,
+    verifiedAt: stored.verified_at ?? undefined,
+  };
 }

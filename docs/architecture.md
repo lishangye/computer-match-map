@@ -8,15 +8,18 @@ Contest Atlas is a TanStack Start (Vite) full-stack React app with server functi
 Browser (React 19 + Tailwind 4)
     │  TanStack Router file routes
     ├─ public pages: /, /contest, /contest/:slug, /calendar, /about, /saved, /account, /login
+    ├─ machine-readable: /feed.xml (RSS), /atom.xml, /api/ics, /sitemap.xml
     ├─ admin UI: /admin-console/*  (admin role gate)
     └─ HTTP APIs
          ├─ /api/auth/$          Better Auth handler
          └─ /api/agent/v1/*      Bearer Agent API
               │
 Nitro / Vite SSR server
-    ├─ server functions (@/lib/atlas.functions, @/lib/admin/console.functions)
+    ├─ server functions (@/lib/atlas.functions, @/lib/admin/console.functions,
+    │                 @/lib/account.functions, @/lib/reminders.functions)
     ├─ contests store (@/lib/contests-store.server)
-    ├─ agent auth (@/lib/agent/auth.server)
+    ├─ agent auth (@/lib/agent/auth.server) + personal resources (@/lib/agent/personal.server)
+    ├─ announcements (@/lib/admin/announce.server) → webhooks + favourite notifications
     └─ getSql() (@/lib/db)
          ├─ DATABASE_URL → Postgres (pg)
          └─ else → PGLite (dev/preview)
@@ -33,7 +36,10 @@ Nitro / Vite SSR server
 | User identity | Better Auth tables (`user`, `session`, `account`, `verification`) |
 | App roles | `profiles.role` (`user` \| `admin`) |
 | Favorites / notes | `favorites`, `contest_notes` |
-| Notices | `notices` |
+| Notices | `notices` (public list = active and unexpired) |
+| Contest trust signal | `contests.verified_at` / `verified_by` — set by a human re-check, deliberately **not** folded into `updated_at` |
+| Deadline reminders | Derived from the public catalog; only the reader's *preferences* are stored (`reminder_preferences`) |
+| Reader corrections | `feedback`, submittable anonymously |
 | Contest hide/notes | `contests.hidden` / `note_zh` / `note_en` — the legacy `contest_overrides` table was dropped in `0006_admin_completion.sql` |
 | Agent tokens | `admin_api_tokens` (SHA-256 hash + prefix) or env `ATLAS_AGENT_TOKEN` / `ADMIN_API_TOKEN` |
 | Audit | `audit_logs` |
@@ -42,14 +48,40 @@ Nitro / Vite SSR server
 
 1. **Preview / local without `GROK_PROJECT_ID`:** may use process-local preview secrets and PGLite.
 2. **Production / deployed (`GROK_PROJECT_ID` or `NODE_ENV=production`):** missing `BETTER_AUTH_SECRET` or `GROK_AUTH_CLIENT_ID`/`SECRET` → **fail-closed** (federated auth disabled; no insecure preview fallback). `GROK_PROJECT_ID` without `DATABASE_URL` also fails closed.
-3. Email/password is enabled for Atlas (`src/lib/auth/email-password.ts`). Min password length is temporarily `5` so the bootstrap password `admin` works — raise after rotation.
+3. Email/password is enabled for Atlas (`src/lib/auth/email-password.ts`). `minPasswordLength` is **8**; the bootstrap password is overridable via `BOOTSTRAP_ADMIN_PASSWORD` so the floor no longer has to accommodate the five-letter default.
 4. Admin console requires signed-in user + `profiles.role === 'admin'`.
 
 ## Agent API
 
 Stable path prefix `/api/agent/v1`. Handlers live under `src/routes/api/agent/v1/`. Auth and JSON envelope helpers are in `src/lib/agent/auth.server.ts`. Contests mutations share `src/lib/contests-store.server.ts` with the admin console.
 
+Personal resources (favorites, notes, feedback) go through `requireUserScope` in
+`src/lib/agent/personal.server.ts`, which is the single place that refuses a token not bound
+to a user. Identity is an attribute of the token, never a request parameter — a `?user=`
+argument would let any valid token read any user's favorites.
+
 See [agent-api.md](./agent-api.md).
+
+## Pure logic sits outside the framework
+
+Anything with a decision in it — trust verdicts, reminder windows, feed serialization,
+feedback state transitions, credential validation, contest diffs — lives in a plain module
+under `src/lib/` with no React and no server imports, and is unit-tested with
+`node --test`. The routes and server functions only wire them up.
+
+| Module | Decides |
+|--------|---------|
+| `trust.ts` | verified / fresh / stale / unknown, and whether a warning is warranted |
+| `reminders.ts` | which deadlines are inside the lead window, and their labels |
+| `feed.ts` | RSS and Atom bodies from one item list, so the two cannot disagree |
+| `feedback.ts` | what a submission means and which status transitions are legal |
+| `notify.ts` | reminder and change mail bodies; empty content yields `null`, not an empty mail |
+| `account-input.ts` | email / password / delete-confirmation validation |
+| `admin/contest-diff.ts` | field-level before/after for a contest write |
+
+Two rules the shapes enforce: **an empty digest is not sent** (“nothing this week” teaches
+readers to filter the sender), and **periodic contests produce no reminder** — a weekly
+contest's “a date is coming” is always true, which would pin the digest at its limit forever.
 
 ## Deploy shape
 

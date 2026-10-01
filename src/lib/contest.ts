@@ -52,7 +52,7 @@ const POSTGRES_STAMP = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+
  * which can land on the wrong calendar day. `+00` is also not valid ISO, so
  * the offset gets a `:00` before parsing.
  */
-function parseUpdatedAt(value: string): Date | null {
+export function parseUpdatedAt(value: string): Date | null {
   const pg = POSTGRES_STAMP.exec(value.trim());
   if (pg) {
     const [, date, time, sign, hours] = pg;
@@ -93,7 +93,7 @@ export function freshnessOf(contest: Pick<Contest, "updatedAt">, today = todayIS
   };
 }
 
-function formatDay(day: string, lang: Lang): string {
+export function formatDay(day: string, lang: Lang): string {
   const [y, m, d] = day.split("-").map(Number);
   if (lang === "zh") return `${y}年${m}月${d}日`;
   const month = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(

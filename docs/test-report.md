@@ -1,17 +1,82 @@
 # 测试报告
 
-日期：2026-10-01 · 范围：赛图 Contest Atlas 全系统
+日期：2026-10-01（三轮同日） · 范围：赛图 Contest Atlas 全系统
 
 ## 结论
 
 | 层 | 数量 | 结果 |
 | --- | --- | --- |
-| 单元 / 数据 / i18n | 271 | 全过 |
-| E2E（9 个套件） | 263 | 全过 0 失败，未配凭据的 3 个套件按设计 skip |
+| 单元 / 数据 / i18n | **389** | 全过（上一轮 271） |
+| E2E（**14** 个套件） | **287** | 全过 0 失败；4 处 skip 全部是「凭据/邮件服务未配置」的设计内跳过 |
 | `tsc --noEmit` | — | 干净 |
-| `eslint .` | — | 0 error，3 条既有 warning |
+| `eslint .` | — | **0 error**，3 条既有 warning |
+| `npm run build` | — | 通过 |
 
-两轮下来一共**发现并修复 4 个真问题**：1 个高危安全漏洞（canonical 注入）、1 个公开页面泄露管理员密码、1 处收藏导入不落库（数据丢失）、1 处批量操作因形状被校验两次而永远失败。另有若干属于「我的假设错了」或「脚手架自己的问题」而非产品缺陷。逐条列在下面，因为「差点被当成 bug 上报」和「真的是 bug」同样值得记录。
+三轮下来一共**发现并修复 10 个真问题**：第一轮 4 个（高危 canonical 注入、公开页泄露管理员密码、收藏导入不落库、批量操作永远失败），第二轮 3 个（赛段移动被重复报告、缺 `QueryClientProvider` 导致首页与详情页进错误边界、`assertAdmin` 导出破坏构建），第三轮 3 个——其中**一个是潜伏在公共 helper 里、只差一个筛选组合就会 500 的 SQL 拼接缺陷**，且有四条单测把错误输出原样钉死。
+
+另有若干属于「我的假设错了」或「测试基建自己的问题」而非产品缺陷。逐条列在下面，因为「差点被当成 bug 上报」和「真的是 bug」同样值得记录。
+
+---
+
+## 一之三、第三轮：账号自主权、信任信号、通知与订阅
+
+这一轮先做了一次**功能层面**的欠缺盘点，逐条实现并测掉。
+
+| 编号 | 欠缺 | 处置 |
+| --- | --- | --- |
+| P0-1 | 忘记密码是死路 | 走 Better Auth 自带端点；`minPasswordLength` 提到 8，密码改为 `BOOTSTRAP_ADMIN_PASSWORD` 可覆盖 |
+| P0-2 | 账号零自主权 | `/account` 重写为自助设置页：改邮箱、改密码、导出全部数据、注销（需输入固定短语确认） |
+| P1-1 | 通知机制完全缺失 | 提醒偏好 + 站内提醒面板 + 邮件摘要（`buildReminderDigestMail`）。摘要**按需触发**而非定时：部署目标是 serverless 且无 cron 配置，一个安静不运行的定时任务比让用户手动触发更糟 |
+| P1-3 | 错日期无处可说，也没有「人工核对」信号 | 详情页纠错表单 + 后台队列；`contests.verified_at` 独立于 `updated_at`，详情页据此显示信任信号 |
+| P2-1 | 赛事审计不记 diff | 每次写入记录字段级 before/after（`contest-diff.ts`），`season` / `extra_links` 按 key 无序比较 |
+| P2-2 | 公告无生命周期，也没有订阅源 | `active` / `pinned` / `severity` / `expires_at` + `/feed.xml`（RSS）与 `/atom.xml`（Atom），`<head>` 里带 autodiscovery |
+| P2-3 | Agent API 覆盖面窄 | 收藏、备忘、公告、提醒、反馈五个端点；个人资源要求**令牌绑定用户**，未绑定返回 403 且绝不回落到默认身份 |
+
+### 三个真问题（都是这一轮 E2E 逮到的）
+
+**1. `whereClause` 少一个 `and`，三处筛选离 500 只差一个组合。**
+
+`whereClause` 用**空格**拼接各 part，约定是调用方自己写连接词——但三处调用方都没写。
+后果是 `where active (expires_at is null or expires_at > now())`，Postgres 直接报
+`No function matches the given name and argument types`。这个组合由新增的 `listNotices` 触发，
+表现为 `/feed.xml` 与 `/atom.xml` 双双 500。
+
+危险的地方不在这一处，而在**它一直是这样，却一直是绿的**：所有单测夹具都只传一个 part，
+而四条断言把错误输出**逐字钉死**了（`" a = $1 b = $2 c = $3"`）。钉死缺陷的测试比没有测试更糟，
+因为它读起来像保证。审计日志筛选（action + actor + target 同时给）和反馈队列筛选有同样的雷——
+三处都是「再点一个筛选框就 500」。
+
+修在 helper 一处，三处同时生效；四条断言改成正确形状，并新增一条**唯一主题就是连接词**的测试。
+
+**2. `active` 少了 `= true`。** 裸列名后面跟括号，Postgres 读成调用一个叫 `active` 的函数。
+和上一条同一个 `listNotices` 调用点，同一轮抓到。
+
+**3. 我把引导管理员的默认密码又印回屏幕上了。**
+
+这一轮给后台加了页脚，文案里写了「引导账号默认可用 admin / admin」。上一轮刚因为同一个泄露加过
+断言 `[admin] no plaintext bootstrap password on screen`，这一轮它立刻又红了。页脚改成只说
+「部署前请设置 `BOOTSTRAP_ADMIN_PASSWORD`（≥8 位）」——**说要求，不给凭据**。
+
+### 一条假阳性，和它暴露的测试基建问题
+
+`/contest` 桌面端报「20 个骨架屏卡住 20 秒」。20 = 18 张卡片的收藏按钮 + 外壳的 2 个，
+也就是客户端**根本没 hydrate**，页面停在 SSR 骨架上。
+
+真因不是应用：**我在 E2E 跑着的时候改了 `__root.tsx` 和 `src/lib/seo.ts`**，Vite 连推 4 次
+`page reload`（dev-server.log 里 22:11:28 / 33 / 46 / 51），被测页面被重启，20 秒预算被 reload 吃光。
+不改任何文件重跑一次：0 骨架。
+
+但这条失败**指向了错误的对象**。「20 stuck skeletons」会让下一个人去查应用的水合、查 auth、
+查 catalog——而应用完全正常。所以改了 runner：`measureRoute` 统计 `goto` 之后到达的主文档导航，
+文档被换掉就重测一次并在日志里**明写**「dev server reloaded the page during the first
+measurement」；没有 reload 却始终不 settle 的，仍然判失败。
+
+### 同一轮里测试基建自己的两个问题
+
+- `// eslint-disable-next-line no-control-regex` 上面还压着两行注释，于是它盖住了注释而不是正则，
+  `no-control-regex` 在那条**专门用来发现控制字符**的正则上报错。directive 必须在目标的正上方一行。
+- `run.mjs` 里有 4 行是 LF、其余是 CRLF。混合行尾让所有锚定 CRLF 的补丁反复 MISS——
+  这正是前几轮反复 MISS 的原因，肉眼完全看不出来。已统一为 CRLF，并留了扫描脚本的教训。
 
 ---
 
@@ -202,7 +267,7 @@ Vary: Origin      Access-Control-Allow-Origin: null
 
 ---
 
-## 五、E2E 套件覆盖的 8 个套件
+## 五、E2E 套件覆盖的 14 个套件
 
 | 套件 | 覆盖 |
 | --- | --- |
@@ -215,6 +280,10 @@ Vary: Origin      Access-Control-Allow-Origin: null
 | rate limiting | 5 条，见上 |
 | signed in | 登录、收藏开关、ICS/JSON 导出、**清空→导入往返**、搜索 8 条断言 |
 | password reset | 已知/未知邮箱响应逐字相同、配置状态与文案一致、注入 token 页面正常、**完整链路：申请→打开邮件链接→改密码→用新密码登录** |
+| announcement feeds | RSS/Atom 的 content-type、标签配平、命名空间、`rel=self`、RSS 用 RFC 822 而 Atom 用 ISO 8601、条目链接为绝对地址、**首页在 `<head>` 里用 `type` + `href` 广告两个订阅源** |
+| trust signals + corrections | 未核对 / 已核对 / 陈旧的判定与展示、纠错表单可提交并落库、后台队列能看到并处理 |
+| reminders | 提醒偏好读写往返、lead_days 被夹在合法区间、偏好只影响站内展示 |
+| agent personal api | 收藏 / 备忘 / 公告 / 提醒 / 反馈端点的读写（未配 `ATLAS_E2E_TOKEN` 时按设计 skip） |
 
 ---
 
@@ -228,5 +297,6 @@ Vary: Origin      Access-Control-Allow-Origin: null
 | 通知栏 `notices` 的增删改 | 同上，属控制台 |
 | 生产构建产物的浏览器渲染 | `npm run preview` 在 Windows 上崩溃（既有缺陷：构建产物缺 PGLite 的 wasm 资源，Nitro asset tracing 没跟到）。Vercel 上有 `DATABASE_URL` 走 Neon，不受影响 |
 | `webcal://` 的 https 分支 | 本地是 http，无法触发 |
-| 邮件真实投递 | 无 SMTP/provider。应用侧逻辑已用本地接收端验证，投递本身未验证 |
+| 邮件真实投递 | 无 SMTP/provider。应用侧逻辑已用本地接收端验证，投载本身未验证 |
+| **生产构建产物的浏览器渲染** | `npm run preview` 在 Windows 上崩溃（既有缺陷：Nitro asset tracing 没跟到 PGLite 的 wasm 资源；本地无 `DATABASE_URL` 才会走 PGLite）。`npm run build` 本身通过，但**这一轮的改动没有在构建产物上跑过浏览器验证**——只验过 dev server。Vercel 上有 `DATABASE_URL` 走 Neon，预期不受影响，但这是推断不是实测 |
 | 限流的跨实例一致性 | DB 计数按设计跨实例有效，但只在一台机器上验证过 |

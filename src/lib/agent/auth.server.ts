@@ -35,6 +35,17 @@ export type AgentAuth = {
   actorId: string;
   /** Where mutations for this token get announced. Null when the token opted out. */
   webhookUrl: string | null;
+  /**
+   * The reader this token acts as, or null when it is not bound to one.
+   *
+   * Favorites and notes are per-user rows, so an agent can only reach them by
+   * acting as a specific identity. Binding is a property of the TOKEN, not of
+   * the request: accepting a `?user=` parameter would let any valid token read
+   * and write any reader's saved list by guessing an id. Unbound tokens keep
+   * working for everything that is not user-scoped; the personal endpoints
+   * return 403 rather than falling back to some default identity.
+   */
+  userId: string | null;
 };
 
 function hashToken(token: string): string {
@@ -48,8 +59,15 @@ function parseScopes(raw: string | null | undefined): Set<string> {
     if (s) set.add(s);
   }
   if (set.size === 0) {
+    // Default for a token minted before the scope list grew. The new entries
+    // are all non-sensitive reads over data the site serves publicly anyway
+    // (`notices`) or that the caller must already be trusted for
+    // (`feedback:write` files a correction, it does not read the queue).
     set.add("contests:read");
     set.add("contests:write");
+    set.add("notices:read");
+    set.add("reminders:read");
+    set.add("feedback:write");
   }
   return set;
 }
@@ -90,9 +108,12 @@ export async function resolveAgentAuth(token: string): Promise<AgentAuth | null>
       kind: "env",
       tokenId: null,
       name: "env",
-      scopes: new Set(["contests:read", "contests:write"]),
+      scopes: new Set(["contests:read", "contests:write", "notices:read", "reminders:read", "feedback:write"]),
       actorId: "agent:env",
       webhookUrl: envWebhook,
+      // The env token is deployment-level, not a reader's. It can never reach
+      // the personal endpoints, and saying so here beats a silent 403 later.
+      userId: null,
     };
   }
 
@@ -104,8 +125,9 @@ export async function resolveAgentAuth(token: string): Promise<AgentAuth | null>
     scopes: string;
     revoked_at: string | null;
     webhook_url: string | null;
+    user_id: string | null;
   }>`
-    select id, name, scopes, revoked_at::text as revoked_at, webhook_url
+    select id, name, scopes, revoked_at::text as revoked_at, webhook_url, user_id
     from admin_api_tokens
     where token_hash = ${digest}
     limit 1
@@ -124,6 +146,7 @@ export async function resolveAgentAuth(token: string): Promise<AgentAuth | null>
     scopes: parseScopes(row.scopes),
     actorId: `agent:token:${row.id}`,
     webhookUrl: row.webhook_url ?? null,
+    userId: row.user_id ?? null,
   };
 }
 
@@ -275,6 +298,8 @@ export type ApiTokenRow = {
   scopes: string;
   webhookUrl: string | null;
   createdBy: string | null;
+  /** Reader this token acts as, or null when it is deployment-scoped. */
+  userId: string | null;
   createdAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -300,11 +325,12 @@ export async function listApiTokens(
     scopes: string;
     webhook_url: string | null;
     created_by: string | null;
+    user_id: string | null;
     created_at: string;
     last_used_at: string | null;
     revoked_at: string | null;
   }>`
-    select id, name, token_prefix, scopes, webhook_url, created_by,
+    select id, name, token_prefix, scopes, webhook_url, created_by, user_id,
            created_at::text as created_at,
            last_used_at::text as last_used_at,
            revoked_at::text as revoked_at
@@ -319,6 +345,7 @@ export async function listApiTokens(
     scopes: row.scopes,
     webhookUrl: row.webhook_url,
     createdBy: row.created_by,
+    userId: row.user_id,
     createdAt: String(row.created_at),
     lastUsedAt: row.last_used_at ? String(row.last_used_at) : null,
     revokedAt: row.revoked_at ? String(row.revoked_at) : null,
@@ -330,6 +357,8 @@ export async function createApiToken(input: {
   scopes?: string;
   webhookUrl?: string | null;
   createdBy?: string | null;
+  /** Reader this token acts as. Null keeps the token deployment-scoped. */
+  userId?: string | null;
 }): Promise<{ row: ApiTokenRow; token: string }> {
   const sql = await getSql();
   const minted = mintApiTokenValue();
@@ -345,11 +374,11 @@ export async function createApiToken(input: {
   }
   await sql`
     insert into admin_api_tokens (
-      id, name, token_prefix, token_hash, scopes, webhook_url, created_by
+      id, name, token_prefix, token_hash, scopes, webhook_url, created_by, user_id
     )
     values (
       ${id}, ${input.name.slice(0, 80)}, ${minted.prefix}, ${minted.hash},
-      ${scopes}, ${webhook}, ${input.createdBy ?? null}
+      ${scopes}, ${webhook}, ${input.createdBy ?? null}, ${input.userId ?? null}
     )
   `;
   // Read the row back by id rather than scanning a page of tokens for it:
@@ -363,11 +392,12 @@ export async function createApiToken(input: {
     scopes: string;
     webhook_url: string | null;
     created_by: string | null;
+    user_id: string | null;
     created_at: string;
     last_used_at: string | null;
     revoked_at: string | null;
   }>`
-    select id, name, token_prefix, scopes, webhook_url, created_by,
+    select id, name, token_prefix, scopes, webhook_url, created_by, user_id,
            created_at::text as created_at,
            last_used_at::text as last_used_at,
            revoked_at::text as revoked_at
@@ -384,6 +414,7 @@ export async function createApiToken(input: {
       scopes: row.scopes,
       webhookUrl: row.webhook_url,
       createdBy: row.created_by,
+      userId: row.user_id,
       createdAt: String(row.created_at),
       lastUsedAt: row.last_used_at ? String(row.last_used_at) : null,
       revokedAt: row.revoked_at ? String(row.revoked_at) : null,

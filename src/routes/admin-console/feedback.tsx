@@ -1,0 +1,193 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import {
+  consoleExportFeedback,
+  consoleListFeedback,
+  consoleUpdateFeedback,
+  type ConsoleFeedback,
+} from "@/lib/admin/feedback.functions";
+import { PageMeta, Pager } from "@/lib/admin/ui";
+import { usePaging } from "@/lib/admin/paging-ui";
+import { downloadText } from "@/lib/export";
+import { FEEDBACK_KIND_LABELS, FEEDBACK_STATUSES, FEEDBACK_STATUS_LABELS, type FeedbackStatus } from "@/lib/feedback";
+
+export const Route = createFileRoute("/admin-console/feedback")({
+  component: ConsoleFeedbackPage,
+});
+
+/**
+ * The correction queue.
+ *
+ * 18 contests and 36 phases are typed by hand from official sites, and until
+ * this page existed a reader who spotted a wrong date had nowhere to say so
+ * unless they already knew the right answer and emailed the operator privately.
+ * The catalog decayed without anyone being able to tell an old date from an
+ * abandoned one.
+ *
+ * The lifecycle rules live in `lib/feedback.ts`; this page only renders them.
+ */
+function errorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  if (message.startsWith("Illegal feedback transition")) return "该状态已终结，不能再改（resolved / rejected 是终态）";
+  if (message === "Unknown report") return "这条反馈不存在";
+  return message || "Error";
+}
+
+const STATUS_TONE: Record<FeedbackStatus, string> = {
+  new: "bg-cyan-500/20 text-cyan-200",
+  ack: "bg-white/10 text-slate-300",
+  resolved: "bg-emerald-500/20 text-emerald-200",
+  rejected: "bg-white/10 text-slate-500",
+};
+
+function ConsoleFeedbackPage() {
+  const [rows, setRows] = useState<ConsoleFeedback[]>([]);
+  const [total, setTotal] = useState(0);
+  const [status, setStatus] = useState<FeedbackStatus | "">("");
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const paging = usePaging(20);
+
+  const reload = (page = paging, nextStatus = status) =>
+    consoleListFeedback({
+      data: { limit: page.limit, offset: page.offset, status: nextStatus || undefined },
+    })
+      .then((result) => {
+        setRows(result.rows);
+        setTotal(result.total);
+      })
+      .catch((err: unknown) => setError(errorText(err)));
+
+  useEffect(() => {
+    void reload(paging, status);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paging.limit, paging.offset, status]);
+
+  const move = (row: ConsoleFeedback, next: FeedbackStatus) => {
+    setBusyId(row.id);
+    setError("");
+    void consoleUpdateFeedback({ data: { id: row.id, status: next, resolution: row.resolution ?? "" } })
+      .then(() => reload())
+      .catch((err: unknown) => setError(errorText(err)))
+      .finally(() => setBusyId(null));
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-2xl font-semibold">纠错与反馈</h2>
+        <p className="mt-1 text-sm text-slate-400">
+          读者提交的纠错。标记为「已处理」之前请先对照赛事官网核实——直接点「已处理」而不改数据，
+          等于记录了一条「我们认为自己是对的」。
+        </p>
+      </div>
+
+      {error ? <p role="alert" className="text-sm text-rose-400">{error}</p> : null}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="text-xs text-slate-400">
+          状态
+          <select
+            name="feedbackStatus"
+            value={status}
+            onChange={(event) => {
+              const next = event.target.value as FeedbackStatus | "";
+              setStatus(next);
+              paging.setOffset(0);
+            }}
+            className="ml-2 h-10 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm text-slate-100"
+          >
+            <option value="">全部</option>
+            {FEEDBACK_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {FEEDBACK_STATUS_LABELS[value].zh}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="h-10 rounded-lg border border-white/15 px-3 text-sm"
+          onClick={() => {
+            void consoleExportFeedback({ data: { limit: 20_000, offset: 0, status: status || undefined } })
+              .then((file) => downloadText(file.filename, file.contentType, file.body))
+              .catch((err: unknown) => setError(errorText(err)));
+          }}
+        >
+          导出 CSV
+        </button>
+      </div>
+
+      <PageMeta shown={rows.length} total={total} offset={paging.offset} label="反馈" />
+      <Pager
+        total={total}
+        limit={paging.limit}
+        offset={paging.offset}
+        onChange={(next) => {
+          paging.setLimit(next.limit);
+          paging.setOffset(next.offset);
+        }}
+      />
+
+      {rows.length === 0 ? (
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+          还没有收到反馈。
+        </p>
+      ) : null}
+
+      <ul className="space-y-2" data-testid="feedback-list">
+        {rows.map((row) => (
+          <li
+            key={row.id}
+            data-testid="feedback-row"
+            data-status={row.status}
+            className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3"
+          >
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+              <span className={`rounded px-1.5 py-0.5 ${STATUS_TONE[row.status]}`}>
+                {FEEDBACK_STATUS_LABELS[row.status].zh}
+              </span>
+              <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">
+                {FEEDBACK_KIND_LABELS[row.kind].zh}
+              </span>
+              <span>#{row.id}</span>
+              <span>{row.createdAt.slice(0, 19)}</span>
+              <span>{row.fromMember ? "登录用户" : "匿名提交"}</span>
+              {row.contestSlug ? (
+                <a
+                  href={`/contest/${row.contestSlug}`}
+                  className="text-cyan-300 underline-offset-4 hover:underline"
+                >
+                  {row.contestName ?? row.contestSlug}
+                </a>
+              ) : (
+                <span>未指定赛事</span>
+              )}
+            </div>
+            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">{row.body}</p>
+            {row.contact ? <p className="mt-1 text-xs text-slate-400">联系方式：{row.contact}</p> : null}
+            {row.resolution ? (
+              <p className="mt-1 text-xs text-slate-400">处理说明：{row.resolution}</p>
+            ) : null}
+            {row.resolvedAt ? <p className="mt-1 text-xs text-slate-500">结于 {row.resolvedAt.slice(0, 19)}</p> : null}
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {FEEDBACK_STATUSES.filter((next) => next !== row.status).map((next) => (
+                <button
+                  key={next}
+                  type="button"
+                  data-testid={`status-${row.id}-${next}`}
+                  disabled={busyId === row.id}
+                  onClick={() => move(row, next)}
+                  className="h-9 rounded-lg border border-white/15 px-3 text-xs disabled:opacity-50"
+                >
+                  标为{FEEDBACK_STATUS_LABELS[next].zh}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

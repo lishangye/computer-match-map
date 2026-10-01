@@ -9,6 +9,7 @@ import {
   consoleRankedContests,
   consoleUpdateContest,
   consoleUpsertContestOverride,
+  consoleVerifyContest,
   type ConsoleContest,
   type ConsoleRankedContest,
 } from "@/lib/admin/console.functions";
@@ -681,6 +682,7 @@ function ConsoleContests() {
                   <span className="block text-xs text-slate-500">
                     {row.slug} · 收藏 {row.favoriteCount} · 热度 {row.popularity}
                     {row.updatedAt ? ` · 更新于 ${row.updatedAt.slice(0, 10)}` : ""}
+                    {row.verifiedAt ? ` · 已核对 ${row.verifiedAt.slice(0, 10)}` : " · 未核对"}
                   </span>
                   <span className="mt-2 grid gap-2 sm:grid-cols-2">
                     <input
@@ -706,6 +708,32 @@ function ConsoleContests() {
                   onClick={() => openEdit(row.slug)}
                 >
                   编辑
+                </button>
+                {/*
+                  Verification is a SEPARATE stamp from "updated". Re-checking a
+                  contest and confirming nothing changed does not write the row,
+                  so without this button a carefully verified record and one
+                  nobody ever opened are indistinguishable to a reader.
+                */}
+                <button
+                  type="button"
+                  data-testid={`verify-${row.slug}`}
+                  aria-pressed={Boolean(row.verifiedAt)}
+                  disabled={busy}
+                  className={
+                    row.verifiedAt
+                      ? "h-10 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 text-sm text-emerald-200 disabled:opacity-40"
+                      : "h-10 rounded-lg border border-white/15 px-3 text-sm disabled:opacity-40"
+                  }
+                  onClick={() => {
+                    setBusy(true);
+                    void consoleVerifyContest({ data: { slug: row.slug, verified: !row.verifiedAt } })
+                      .then(() => reload())
+                      .catch((err: unknown) => setError(errorText(err)))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {row.verifiedAt ? `已核对 ${row.verifiedAt.slice(0, 10)}` : "标记为已核对"}
                 </button>
                 <button
                   type="button"

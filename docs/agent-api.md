@@ -94,7 +94,56 @@ curl -s -X PUT -H "Authorization: Bearer $TOKEN" \
 # Delete
 curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
   "$BASE/api/agent/v1/contests/demo-cup"
+
+# Notices (public, no user binding needed)
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "$BASE/api/agent/v1/notices?limit=20"
+
+# Upcoming deadlines — ?scope=all works with an unbound token
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "$BASE/api/agent/v1/reminders?scope=all&leadDays=21"
+
+# Personal resources: require a token bound to a user (userBound in /health)
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "$BASE/api/agent/v1/favorites"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$BASE/api/agent/v1/favorites" -d '{"slug":"noip"}'
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$BASE/api/agent/v1/notes/noip" -d '{"body":"省队报名要盯紧"}'
+
+# File a correction (anonymous is allowed)
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$BASE/api/agent/v1/feedback" \
+  -d '{"kind":"wrong_date","contestSlug":"noip","body":"决赛日期写错了"}'
 ```
+
+## 3b. Personal resources and user-bound tokens
+
+`GET /api/agent/v1/health` publishes the endpoint index and marks each entry `userBound`.
+A client can therefore plan its calls before spending a request, instead of probing endpoints
+one at a time and being unable to tell a 403 from a 404.
+
+| Endpoint | Scope | Needs a user-bound token |
+|----------|-------|---------------------------|
+| `GET/POST/DELETE /favorites` | `contests:read` / `contests:write` | yes |
+| `GET /notes`, `GET/PUT /notes/:slug` | `contests:read` / `contests:write` | yes |
+| `GET /notices` | `notices:read` | no |
+| `GET /reminders` | `reminders:read` | only for the default scope |
+| `POST /feedback` | `feedback:write` | no |
+
+**A token is bound to a user by attribute, never by parameter.** An earlier shape took
+`?user=`, which let any valid token read and write any user's favorites — a private-reading
+list is only private while the identity is not a request field. Bound tokens act on their own
+user and nothing else; an unbound token asking for a personal resource gets **403**
+`token_not_user_scoped` and **never** falls back to a default identity.
+
+`GET /reminders?scope=all` is the one deliberate exception: deadlines are derived from the
+public catalog and contain nothing private, so it answers for an unbound token. Without
+`scope=all` the endpoint reports the caller's own preferences and needs the binding.
+
+`POST /feedback` deliberately does **not** require a signed-in user. Making people log in to
+report a typo is the most reliable way to receive no typo reports; abuse is bounded by rate
+limiting rather than by a login wall.
 
 ## 4. Idempotency / PUT behavior
 
@@ -122,18 +171,25 @@ Path: `/admin-console/contests`
 
 Table: `contests` (JSONB `payload` + index columns). Static `src/data/contests.ts` seeds only when the table is empty.
 
-## 6. Future hooks（预留）
+## 6. Webhooks
 
-### Webhooks
-
-Column `admin_api_tokens.webhook_url` is reserved (fillable when minting). **Callbacks are not sent yet.**
-
-Planned contract (unimplemented):
+**Shipped.** `admin_api_tokens.webhook_url` is dispatched on contest writes by
+`announceContestWrite` (`src/lib/admin/announce.server.ts`).
 
 - Events: `contest.created` / `contest.updated` / `contest.deleted`
 - `POST <webhook_url>` JSON: `{ "event", "slug", "at", "actor" }`
-- Signature header reserved: `X-Atlas-Signature`
+- Signature: `X-Atlas-Signature`, HMAC-SHA256 over the raw body with the token's secret
+- At most **50** endpoints per write, so one admin edit cannot fan out without bound
+- The same write also notifies users who favorited that contest
 
-### New resources
+Deliveries are recorded in `agent_webhook_deliveries` and surfaced in the console, because a
+webhook that silently stops being called is indistinguishable from one that never worked.
 
-Add routes under `src/routes/api/agent/v1/`, reuse `requireAgentAuth` / `jsonOk` / `auditAgent`, and extend scopes. See `src/lib/agent/README.md`.
+## 7. Adding a resource
+
+Add routes under `src/routes/api/agent/v1/`, reuse `requireAgentAuth` / `jsonOk` /
+`auditAgent`, and extend scopes. Anything touching a user's own rows goes through
+`requireUserScope` in `src/lib/agent/personal.server.ts` — that helper is the single place
+that refuses an unbound token, so a new personal endpoint cannot forget to. Register the
+endpoint in the `ENDPOINTS` index in `health.ts` at the same time, including its
+`userBound` flag. See `src/lib/agent/README.md`.

@@ -14,7 +14,9 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdminConsoleRouteImport } from './routes/admin-console'
+import { Route as AtomDotxmlRouteImport } from './routes/atom[.]xml'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as FeedDotxmlRouteImport } from './routes/feed[.]xml'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -26,6 +28,7 @@ import { Route as AdminConsoleApiTokensRouteImport } from './routes/admin-consol
 import { Route as AdminConsoleBackupRouteImport } from './routes/admin-console/backup'
 import { Route as AdminConsoleContestsRouteImport } from './routes/admin-console/contests'
 import { Route as AdminConsoleFavoritesRouteImport } from './routes/admin-console/favorites'
+import { Route as AdminConsoleFeedbackRouteImport } from './routes/admin-console/feedback'
 import { Route as AdminConsoleLogsRouteImport } from './routes/admin-console/logs'
 import { Route as AdminConsoleNoticesRouteImport } from './routes/admin-console/notices'
 import { Route as AdminConsoleSessionsRouteImport } from './routes/admin-console/sessions'
@@ -36,8 +39,14 @@ import { Route as ContestIndexRouteImport } from './routes/contest/index'
 import { Route as ContestSlugRouteImport } from './routes/contest/$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAgentV1ContestsRouteImport } from './routes/api/agent/v1/contests'
+import { Route as ApiAgentV1FavoritesRouteImport } from './routes/api/agent/v1/favorites'
+import { Route as ApiAgentV1FeedbackRouteImport } from './routes/api/agent/v1/feedback'
 import { Route as ApiAgentV1HealthRouteImport } from './routes/api/agent/v1/health'
+import { Route as ApiAgentV1NotesRouteImport } from './routes/api/agent/v1/notes'
+import { Route as ApiAgentV1NoticesRouteImport } from './routes/api/agent/v1/notices'
+import { Route as ApiAgentV1RemindersRouteImport } from './routes/api/agent/v1/reminders'
 import { Route as ApiAgentV1ContestsSlugRouteImport } from './routes/api/agent/v1/contests/$slug'
+import { Route as ApiAgentV1NotesSlugRouteImport } from './routes/api/agent/v1/notes/$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,9 +73,19 @@ const AdminConsoleRoute = AdminConsoleRouteImport.update({
   path: '/admin-console',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AtomDotxmlRoute = AtomDotxmlRouteImport.update({
+  id: '/atom.xml',
+  path: '/atom.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedDotxmlRoute = FeedDotxmlRouteImport.update({
+  id: '/feed.xml',
+  path: '/feed.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -124,6 +143,11 @@ const AdminConsoleFavoritesRoute = AdminConsoleFavoritesRouteImport.update({
   path: '/favorites',
   getParentRoute: () => AdminConsoleRoute,
 } as any)
+const AdminConsoleFeedbackRoute = AdminConsoleFeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
+  getParentRoute: () => AdminConsoleRoute,
+} as any)
 const AdminConsoleLogsRoute = AdminConsoleLogsRouteImport.update({
   id: '/logs',
   path: '/logs',
@@ -174,15 +198,45 @@ const ApiAgentV1ContestsRoute = ApiAgentV1ContestsRouteImport.update({
   path: '/api/agent/v1/contests',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentV1FavoritesRoute = ApiAgentV1FavoritesRouteImport.update({
+  id: '/api/agent/v1/favorites',
+  path: '/api/agent/v1/favorites',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentV1FeedbackRoute = ApiAgentV1FeedbackRouteImport.update({
+  id: '/api/agent/v1/feedback',
+  path: '/api/agent/v1/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentV1HealthRoute = ApiAgentV1HealthRouteImport.update({
   id: '/api/agent/v1/health',
   path: '/api/agent/v1/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentV1NotesRoute = ApiAgentV1NotesRouteImport.update({
+  id: '/api/agent/v1/notes',
+  path: '/api/agent/v1/notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentV1NoticesRoute = ApiAgentV1NoticesRouteImport.update({
+  id: '/api/agent/v1/notices',
+  path: '/api/agent/v1/notices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentV1RemindersRoute = ApiAgentV1RemindersRouteImport.update({
+  id: '/api/agent/v1/reminders',
+  path: '/api/agent/v1/reminders',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAgentV1ContestsSlugRoute = ApiAgentV1ContestsSlugRouteImport.update({
   id: '/$slug',
   path: '/$slug',
   getParentRoute: () => ApiAgentV1ContestsRoute,
+} as any)
+const ApiAgentV1NotesSlugRoute = ApiAgentV1NotesSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => ApiAgentV1NotesRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -191,7 +245,9 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
+  '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
+  '/feed.xml': typeof FeedDotxmlRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -202,6 +258,7 @@ export interface FileRoutesByFullPath {
   '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
+  '/admin-console/feedback': typeof AdminConsoleFeedbackRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
@@ -213,15 +270,23 @@ export interface FileRoutesByFullPath {
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
+  '/api/agent/v1/favorites': typeof ApiAgentV1FavoritesRoute
+  '/api/agent/v1/feedback': typeof ApiAgentV1FeedbackRoute
   '/api/agent/v1/health': typeof ApiAgentV1HealthRoute
+  '/api/agent/v1/notes': typeof ApiAgentV1NotesRouteWithChildren
+  '/api/agent/v1/notices': typeof ApiAgentV1NoticesRoute
+  '/api/agent/v1/reminders': typeof ApiAgentV1RemindersRoute
   '/api/agent/v1/contests/$slug': typeof ApiAgentV1ContestsSlugRoute
+  '/api/agent/v1/notes/$slug': typeof ApiAgentV1NotesSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
+  '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
+  '/feed.xml': typeof FeedDotxmlRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -232,6 +297,7 @@ export interface FileRoutesByTo {
   '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
+  '/admin-console/feedback': typeof AdminConsoleFeedbackRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
@@ -243,8 +309,14 @@ export interface FileRoutesByTo {
   '/contest': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
+  '/api/agent/v1/favorites': typeof ApiAgentV1FavoritesRoute
+  '/api/agent/v1/feedback': typeof ApiAgentV1FeedbackRoute
   '/api/agent/v1/health': typeof ApiAgentV1HealthRoute
+  '/api/agent/v1/notes': typeof ApiAgentV1NotesRouteWithChildren
+  '/api/agent/v1/notices': typeof ApiAgentV1NoticesRoute
+  '/api/agent/v1/reminders': typeof ApiAgentV1RemindersRoute
   '/api/agent/v1/contests/$slug': typeof ApiAgentV1ContestsSlugRoute
+  '/api/agent/v1/notes/$slug': typeof ApiAgentV1NotesSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -253,7 +325,9 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
+  '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
+  '/feed.xml': typeof FeedDotxmlRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -264,6 +338,7 @@ export interface FileRoutesById {
   '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
+  '/admin-console/feedback': typeof AdminConsoleFeedbackRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
@@ -275,8 +350,14 @@ export interface FileRoutesById {
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
+  '/api/agent/v1/favorites': typeof ApiAgentV1FavoritesRoute
+  '/api/agent/v1/feedback': typeof ApiAgentV1FeedbackRoute
   '/api/agent/v1/health': typeof ApiAgentV1HealthRoute
+  '/api/agent/v1/notes': typeof ApiAgentV1NotesRouteWithChildren
+  '/api/agent/v1/notices': typeof ApiAgentV1NoticesRoute
+  '/api/agent/v1/reminders': typeof ApiAgentV1RemindersRoute
   '/api/agent/v1/contests/$slug': typeof ApiAgentV1ContestsSlugRoute
+  '/api/agent/v1/notes/$slug': typeof ApiAgentV1NotesSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -286,7 +367,9 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/admin-console'
+    | '/atom.xml'
     | '/calendar'
+    | '/feed.xml'
     | '/forgot-password'
     | '/login'
     | '/reset-password'
@@ -297,6 +380,7 @@ export interface FileRouteTypes {
     | '/admin-console/backup'
     | '/admin-console/contests'
     | '/admin-console/favorites'
+    | '/admin-console/feedback'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
@@ -308,15 +392,23 @@ export interface FileRouteTypes {
     | '/contest/'
     | '/api/auth/$'
     | '/api/agent/v1/contests'
+    | '/api/agent/v1/favorites'
+    | '/api/agent/v1/feedback'
     | '/api/agent/v1/health'
+    | '/api/agent/v1/notes'
+    | '/api/agent/v1/notices'
+    | '/api/agent/v1/reminders'
     | '/api/agent/v1/contests/$slug'
+    | '/api/agent/v1/notes/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
     | '/account'
     | '/admin'
+    | '/atom.xml'
     | '/calendar'
+    | '/feed.xml'
     | '/forgot-password'
     | '/login'
     | '/reset-password'
@@ -327,6 +419,7 @@ export interface FileRouteTypes {
     | '/admin-console/backup'
     | '/admin-console/contests'
     | '/admin-console/favorites'
+    | '/admin-console/feedback'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
@@ -338,8 +431,14 @@ export interface FileRouteTypes {
     | '/contest'
     | '/api/auth/$'
     | '/api/agent/v1/contests'
+    | '/api/agent/v1/favorites'
+    | '/api/agent/v1/feedback'
     | '/api/agent/v1/health'
+    | '/api/agent/v1/notes'
+    | '/api/agent/v1/notices'
+    | '/api/agent/v1/reminders'
     | '/api/agent/v1/contests/$slug'
+    | '/api/agent/v1/notes/$slug'
   id:
     | '__root__'
     | '/'
@@ -347,7 +446,9 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/admin-console'
+    | '/atom.xml'
     | '/calendar'
+    | '/feed.xml'
     | '/forgot-password'
     | '/login'
     | '/reset-password'
@@ -358,6 +459,7 @@ export interface FileRouteTypes {
     | '/admin-console/backup'
     | '/admin-console/contests'
     | '/admin-console/favorites'
+    | '/admin-console/feedback'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
@@ -369,8 +471,14 @@ export interface FileRouteTypes {
     | '/contest/'
     | '/api/auth/$'
     | '/api/agent/v1/contests'
+    | '/api/agent/v1/favorites'
+    | '/api/agent/v1/feedback'
     | '/api/agent/v1/health'
+    | '/api/agent/v1/notes'
+    | '/api/agent/v1/notices'
+    | '/api/agent/v1/reminders'
     | '/api/agent/v1/contests/$slug'
+    | '/api/agent/v1/notes/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -379,7 +487,9 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   AdminConsoleRoute: typeof AdminConsoleRouteWithChildren
+  AtomDotxmlRoute: typeof AtomDotxmlRoute
   CalendarRoute: typeof CalendarRoute
+  FeedDotxmlRoute: typeof FeedDotxmlRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -392,7 +502,12 @@ export interface RootRouteChildren {
   ContestIndexRoute: typeof ContestIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAgentV1ContestsRoute: typeof ApiAgentV1ContestsRouteWithChildren
+  ApiAgentV1FavoritesRoute: typeof ApiAgentV1FavoritesRoute
+  ApiAgentV1FeedbackRoute: typeof ApiAgentV1FeedbackRoute
   ApiAgentV1HealthRoute: typeof ApiAgentV1HealthRoute
+  ApiAgentV1NotesRoute: typeof ApiAgentV1NotesRouteWithChildren
+  ApiAgentV1NoticesRoute: typeof ApiAgentV1NoticesRoute
+  ApiAgentV1RemindersRoute: typeof ApiAgentV1RemindersRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -432,11 +547,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConsoleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/atom.xml': {
+      id: '/atom.xml'
+      path: '/atom.xml'
+      fullPath: '/atom.xml'
+      preLoaderRoute: typeof AtomDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/calendar': {
       id: '/calendar'
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof CalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feed.xml': {
+      id: '/feed.xml'
+      path: '/feed.xml'
+      fullPath: '/feed.xml'
+      preLoaderRoute: typeof FeedDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -516,6 +645,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConsoleFavoritesRouteImport
       parentRoute: typeof AdminConsoleRoute
     }
+    '/admin-console/feedback': {
+      id: '/admin-console/feedback'
+      path: '/feedback'
+      fullPath: '/admin-console/feedback'
+      preLoaderRoute: typeof AdminConsoleFeedbackRouteImport
+      parentRoute: typeof AdminConsoleRoute
+    }
     '/admin-console/logs': {
       id: '/admin-console/logs'
       path: '/logs'
@@ -586,11 +722,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentV1ContestsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/v1/favorites': {
+      id: '/api/agent/v1/favorites'
+      path: '/api/agent/v1/favorites'
+      fullPath: '/api/agent/v1/favorites'
+      preLoaderRoute: typeof ApiAgentV1FavoritesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/v1/feedback': {
+      id: '/api/agent/v1/feedback'
+      path: '/api/agent/v1/feedback'
+      fullPath: '/api/agent/v1/feedback'
+      preLoaderRoute: typeof ApiAgentV1FeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/v1/health': {
       id: '/api/agent/v1/health'
       path: '/api/agent/v1/health'
       fullPath: '/api/agent/v1/health'
       preLoaderRoute: typeof ApiAgentV1HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/v1/notes': {
+      id: '/api/agent/v1/notes'
+      path: '/api/agent/v1/notes'
+      fullPath: '/api/agent/v1/notes'
+      preLoaderRoute: typeof ApiAgentV1NotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/v1/notices': {
+      id: '/api/agent/v1/notices'
+      path: '/api/agent/v1/notices'
+      fullPath: '/api/agent/v1/notices'
+      preLoaderRoute: typeof ApiAgentV1NoticesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/v1/reminders': {
+      id: '/api/agent/v1/reminders'
+      path: '/api/agent/v1/reminders'
+      fullPath: '/api/agent/v1/reminders'
+      preLoaderRoute: typeof ApiAgentV1RemindersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/agent/v1/contests/$slug': {
@@ -600,6 +771,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentV1ContestsSlugRouteImport
       parentRoute: typeof ApiAgentV1ContestsRoute
     }
+    '/api/agent/v1/notes/$slug': {
+      id: '/api/agent/v1/notes/$slug'
+      path: '/$slug'
+      fullPath: '/api/agent/v1/notes/$slug'
+      preLoaderRoute: typeof ApiAgentV1NotesSlugRouteImport
+      parentRoute: typeof ApiAgentV1NotesRoute
+    }
   }
 }
 
@@ -608,6 +786,7 @@ interface AdminConsoleRouteChildren {
   AdminConsoleBackupRoute: typeof AdminConsoleBackupRoute
   AdminConsoleContestsRoute: typeof AdminConsoleContestsRoute
   AdminConsoleFavoritesRoute: typeof AdminConsoleFavoritesRoute
+  AdminConsoleFeedbackRoute: typeof AdminConsoleFeedbackRoute
   AdminConsoleLogsRoute: typeof AdminConsoleLogsRoute
   AdminConsoleNoticesRoute: typeof AdminConsoleNoticesRoute
   AdminConsoleSessionsRoute: typeof AdminConsoleSessionsRoute
@@ -620,6 +799,7 @@ const AdminConsoleRouteChildren: AdminConsoleRouteChildren = {
   AdminConsoleBackupRoute: AdminConsoleBackupRoute,
   AdminConsoleContestsRoute: AdminConsoleContestsRoute,
   AdminConsoleFavoritesRoute: AdminConsoleFavoritesRoute,
+  AdminConsoleFeedbackRoute: AdminConsoleFeedbackRoute,
   AdminConsoleLogsRoute: AdminConsoleLogsRoute,
   AdminConsoleNoticesRoute: AdminConsoleNoticesRoute,
   AdminConsoleSessionsRoute: AdminConsoleSessionsRoute,
@@ -642,13 +822,27 @@ const ApiAgentV1ContestsRouteChildren: ApiAgentV1ContestsRouteChildren = {
 const ApiAgentV1ContestsRouteWithChildren =
   ApiAgentV1ContestsRoute._addFileChildren(ApiAgentV1ContestsRouteChildren)
 
+interface ApiAgentV1NotesRouteChildren {
+  ApiAgentV1NotesSlugRoute: typeof ApiAgentV1NotesSlugRoute
+}
+
+const ApiAgentV1NotesRouteChildren: ApiAgentV1NotesRouteChildren = {
+  ApiAgentV1NotesSlugRoute: ApiAgentV1NotesSlugRoute,
+}
+
+const ApiAgentV1NotesRouteWithChildren = ApiAgentV1NotesRoute._addFileChildren(
+  ApiAgentV1NotesRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   AdminConsoleRoute: AdminConsoleRouteWithChildren,
+  AtomDotxmlRoute: AtomDotxmlRoute,
   CalendarRoute: CalendarRoute,
+  FeedDotxmlRoute: FeedDotxmlRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
   ResetPasswordRoute: ResetPasswordRoute,
@@ -661,7 +855,12 @@ const rootRouteChildren: RootRouteChildren = {
   ContestIndexRoute: ContestIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAgentV1ContestsRoute: ApiAgentV1ContestsRouteWithChildren,
+  ApiAgentV1FavoritesRoute: ApiAgentV1FavoritesRoute,
+  ApiAgentV1FeedbackRoute: ApiAgentV1FeedbackRoute,
   ApiAgentV1HealthRoute: ApiAgentV1HealthRoute,
+  ApiAgentV1NotesRoute: ApiAgentV1NotesRouteWithChildren,
+  ApiAgentV1NoticesRoute: ApiAgentV1NoticesRoute,
+  ApiAgentV1RemindersRoute: ApiAgentV1RemindersRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

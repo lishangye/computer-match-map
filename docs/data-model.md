@@ -12,6 +12,7 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0004_contests_store.sql` | `contests`, `admin_api_tokens` |
 | `0005_agent_hardening.sql` | `agent_rate_limits`, `agent_webhook_deliveries` |
 | `0006_admin_completion.sql` | `notices.updated_at`, `favorites(contest_slug)` and webhook-log indexes, **drops `contest_overrides`** |
+| `0007_user_agency.sql` | `contests.verified_at`/`verified_by`, notice lifecycle (`active`, `pinned`, `severity`, `expires_at`), `reminder_preferences`, `feedback`, `admin_api_tokens.user_id` |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
@@ -32,7 +33,21 @@ There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered roo
 
 ### Notices
 
-- `notices` — bilingual title/body, `author_id`, `created_at`
+```text
+notices (
+  id, title_zh, title_en, body_zh, body_en,
+  author_id, created_at, updated_at,
+  active boolean NOT NULL DEFAULT true,     -- 0007: 手动下线
+  pinned boolean NOT NULL DEFAULT false,    -- 0007: 排序键，置顶在前
+  severity text CHECK (severity in (info,warning,critical)),  -- 0007
+  expires_at timestamptz                     -- 0007: 到期即退出公开列表
+)
+```
+
+生命周期由三个字段承担。公开列表只返回 `active` 且未过期的行（`listNotices` 的
+`includeInactive` / `includeExpired`）：一条过了期的公告不是错误状态，是一条把话说完的
+公告，所以它被过滤而不是被删——行还留在后台记录里。`pinned` 与 `severity` 只影响展示，
+不影响是否可见。
 
 ### Contests store (`0004`)
 
@@ -44,11 +59,17 @@ contests (
   featured, popularity, periodic,
   hidden, note_zh, note_en,
   payload jsonb NOT NULL,   -- Contest document (snake_case fields)
-  updated_at, updated_by
+  updated_at, updated_by,
+  verified_at, verified_by  -- 0007: 人工核对信号，与 updated_at 分开
 )
 ```
 
 Runtime reads/writes go through `src/lib/contests-store.server.ts`. Seed: when empty, import `src/data/contests.ts`.
+
+`verified_at` 与 `updated_at` 是两件事，不能合并。重新核对一遍、结果一个字都没改，是一次
+「确认它仍然准确」，不是一次内容变更；把它写进 `updated_at` 会让「多久没动过」和「多久没被
+人看过」变成同一个数，于是每次核对都假装赛事被更新过。`verified_at` 为 `null` 表示从未核对，
+UI 据此显示「未核对」而不是替它编一个日期。
 
 `Contest` TypeScript shape: `src/data/types.ts` (`category`, `audience`, `format`, bilingual fields, `season`, `tags`, …). Stored rows may also expose `hidden`, `note_zh`, `note_en`, `updated_at`.
 
@@ -56,6 +77,30 @@ Runtime reads/writes go through `src/lib/contests-store.server.ts`. Seed: when e
 
 - `contest_overrides` is **dropped** by `0006_admin_completion.sql`.
 - `hidden` / `note_zh` / `note_en` live on `contests` as real columns, which is where the admin console has always written them. The old table's only remaining read was the one-time legacy merge inside `ensureSeeded`; keeping it would imply an override mechanism that no longer exists. `contests` is authoritative, so no data was copied forward.
+
+### Reminders and corrections
+
+```text
+reminder_preferences (
+  user_id PK,        -- 无行 = 默认值；读取路径不写库
+  enabled boolean,
+  lead_days int CHECK (lead_days between 1 and 90),
+  favorites_only boolean,
+  email_digest boolean
+)
+
+feedback (
+  id, user_id NULL,   -- 允许匿名：要求登录才能报 typo 是最有效的「收不到反馈」
+  kind CHECK (kind in (...)),
+  contest_slug NULL,  -- 站内纠错指向某场赛事时填
+  body, contact NULL,
+  status CHECK (status in (...)),  -- 终态 resolved/rejected 不可回退
+  resolution NULL, created_at, resolved_at
+)
+```
+
+`reminder_preferences` 用「没有行就是默认值」建模，所以读偏好不会在读路径上写库
+（`defaultReminderPrefFor` 是 insert-on-conflict-do-nothing 后再选一次）。写偏好才建行。
 
 ### Agent tokens
 
@@ -65,12 +110,19 @@ admin_api_tokens (
   token_prefix,          -- first 8 chars for display
   token_hash UNIQUE,     -- sha256 hex of full token
   scopes,                -- e.g. contests:read,contests:write
-  webhook_url,           -- reserved; not dispatched yet
+  user_id NULL,           -- 0007: 令牌绑定的用户；未绑定则不能碰个人资源
+  webhook_url,           -- HMAC-SHA256 回调，赛事写入后派发
   created_by, created_at, last_used_at, revoked_at
 )
 ```
 
 Minted values look like `atlas_<base64url>` (`mintApiTokenValue` in `src/lib/agent/auth.server.ts`).
+
+`user_id` 是个人资源的唯一入口。绑定之后，收藏/备忘/反馈这三个 Agent 端点才可用，
+且只能读写该用户自己的行；未绑定的令牌调这些端点返回 403 `token_not_user_scoped`，
+**不回落到默认身份**。理由很直接：曾经用 `?user=` 参数，任何一枚有效令牌都能读写
+任意用户的收藏。`reminders?scope=all` 是唯一对未绑定令牌开放的例外——截止日期从公开
+目录推导，不含任何私人内容。
 
 ### Meta and audit
 

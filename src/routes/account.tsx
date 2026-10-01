@@ -1,9 +1,24 @@
+import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Lang } from "@/data/types";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
+import {
+  changeMyEmail,
+  changeMyPassword,
+  deleteMyAccount,
+  exportMyData,
+  getAccountState,
+  setMyPassword,
+} from "@/lib/account.functions";
+import { getReminders, saveReminderPreferences } from "@/lib/reminders.functions";
+import { MAX_LEAD_DAYS, MIN_LEAD_DAYS } from "@/lib/reminders";
+import { downloadText } from "@/lib/export";
+import { signOut } from "@/lib/auth/client";
+import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/account")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
@@ -12,13 +27,40 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
+/**
+ * Account self-service.
+ *
+ * This page used to render a name, an email, a role, a count and a sign-out
+ * button. Sign-up is open, so every reader who arrived had an account they
+ * could not change the email on, set a password on, take data out of, or leave
+ * — and a forgotten password was only recoverable by the operator.
+ *
+ * Every credential operation below goes through Better Auth's own endpoints
+ * (see `auth/self-service.server.ts`); this file is the form layer.
+ */
 function AccountPage() {
   const { lang, t } = useI18n();
   const { user, isPending } = useCurrentUserState();
   const { ready, role, slugs } = useAtlas();
+  const [gone, setGone] = useState(false);
+  const state = useQuery({ queryKey: ["account-state"], queryFn: () => getAccountState() });
 
   if (isPending) return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;
   if (!user) return <RedirectToSignIn />;
+  if (gone) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <div role="status" className="rounded-card border border-fg/10 bg-surface p-4">
+          <p className="font-medium">{t.accountDeleted}</p>
+        </div>
+        <Link to="/" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
+          {t.navHome}
+        </Link>
+      </div>
+    );
+  }
+
+  const data = state.data;
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
@@ -26,13 +68,23 @@ function AccountPage() {
         <h1 className="text-3xl font-semibold tracking-tight">{t.navAccount}</h1>
         <p className="mt-2 text-sm text-muted">{t.accountLead}</p>
       </div>
-      <div className="rounded-card border border-fg/10 bg-surface p-4">
+
+      <section className="rounded-card border border-fg/10 bg-surface p-4">
         <p className="text-lg font-semibold">{user.displayName ?? t.displayName}</p>
-        <p className="mt-1 text-sm text-muted">{user.primaryEmail}</p>
+        <p className="mt-1 text-sm text-muted">{data?.email ?? user.primaryEmail}</p>
         <p className="mt-3 text-sm">
           {!ready || !role ? t.working : role === "admin" ? t.roleAdmin : t.roleUser}
           <span className="text-muted"> · {slugs.length} {t.navSaved}</span>
         </p>
+        {data ? (
+          <p className="mt-1 text-sm text-muted">
+            {t.accountJoined} {data.createdAt.slice(0, 10)} ·{" "}
+            {t.accountDataCount.replace(
+              "{n}",
+              String(data.favoriteCount + data.noteCount + data.feedbackCount),
+            )}
+          </p>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-3">
           <Link to="/saved" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
             {t.navSaved}
@@ -43,10 +95,380 @@ function AccountPage() {
             </Link>
           ) : null}
         </div>
-      </div>
+      </section>
+
+      {/*
+        The operator-side half of the forgotten-password problem. Telling the
+        READER that no mail provider is configured would leak whether an account
+        exists, so the state is surfaced here — to the signed-in account holder —
+        and in the admin console.
+      */}
+      {data && !data.mailConfigured ? (
+        <p role="status" data-testid="mail-warning" className="rounded-card border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+          {t.accountNoMailNotice}
+        </p>
+      ) : null}
+
+      <EmailCard current={data?.email ?? user.primaryEmail ?? ""} lang={lang} />
+      <PasswordCard hasPassword={data?.hasPassword ?? true} lang={lang} />
+      <ReminderSettingsCard lang={lang} />
+      <ExportCard lang={lang} />
+      <DangerZoneCard onDeleted={() => setGone(true)} lang={lang} />
+
       <div className="rounded-card border border-fg/10 bg-surface p-4">
         <UserButton />
       </div>
     </div>
   );
+}
+
+function Card({
+  title,
+  body,
+  children,
+  testId,
+}: {
+  title: string;
+  body?: string;
+  children: React.ReactNode;
+  testId?: string;
+}) {
+  return (
+    <section data-testid={testId} className="space-y-3 rounded-card border border-fg/10 bg-surface p-4">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {body ? <p className="mt-1 text-sm text-muted">{body}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Field({
+  label,
+  ...input
+}: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="block text-sm">
+      <span className="mb-1 block font-medium">{label}</span>
+      <input
+        {...input}
+        className="h-11 w-full rounded-lg border border-fg/15 bg-surface px-3 disabled:opacity-60"
+      />
+    </label>
+  );
+}
+
+function Notice({ tone, text }: { tone: "ok" | "error"; text: string }) {
+  return (
+    <p
+      role={tone === "error" ? "alert" : "status"}
+      data-testid={tone === "error" ? "form-error" : "form-ok"}
+      className={cn("text-sm", tone === "error" ? "text-accent" : "text-muted")}
+    >
+      {text}
+    </p>
+  );
+}
+
+function EmailCard({ current, lang }: { current: string; lang: Lang }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [value, setValue] = useState("");
+  const change = useMutation({
+    mutationFn: () => changeMyEmail({ data: { newEmail: value } }),
+    onSuccess: async () => {
+      setValue("");
+      await client.invalidateQueries({ queryKey: ["account-state"] });
+    },
+  });
+  return (
+    <Card title={t.accountEmail} testId="card-email">
+      <p className="text-sm text-muted">{current}</p>
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          change.mutate();
+        }}
+      >
+        <Field
+          label={t.accountChangeEmail}
+          name="newEmail"
+          type="email"
+          autoComplete="email"
+          required
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={change.isPending}
+          className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60"
+        >
+          {change.isPending ? t.working : t.save}
+        </button>
+        {change.isSuccess ? <Notice tone="ok" text={t.accountEmailUpdated} /> : null}
+        {change.isError ? (
+          <Notice tone="error" text={errorText(change.error, t.accountEmailUpdated)} />
+        ) : null}
+      </form>
+      <p className="sr-only">{lang}</p>
+    </Card>
+  );
+}
+
+function PasswordCard({ hasPassword, lang }: { hasPassword: boolean; lang: Lang }) {
+  const { t } = useI18n();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const client = useQueryClient();
+  const change = useMutation({
+    mutationFn: () =>
+      hasPassword
+        ? changeMyPassword({ data: { currentPassword: current, newPassword: next } })
+        : setMyPassword({ data: { newPassword: next } }),
+    onSuccess: async () => {
+      setCurrent("");
+      setNext("");
+      await client.invalidateQueries({ queryKey: ["account-state"] });
+    },
+  });
+  return (
+    <Card
+      title={hasPassword ? t.accountChangePassword : t.accountSetPassword}
+      body={hasPassword ? undefined : t.accountSetPasswordBody}
+      testId="card-password"
+    >
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          change.mutate();
+        }}
+      >
+        {hasPassword ? (
+          <Field
+            label={t.accountCurrentPassword}
+            name="currentPassword"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={current}
+            onChange={(event) => setCurrent(event.target.value)}
+          />
+        ) : null}
+        <Field
+          label={t.accountNewPassword}
+          name="newPassword"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          value={next}
+          onChange={(event) => setNext(event.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={change.isPending}
+          className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60"
+        >
+          {change.isPending ? t.working : t.save}
+        </button>
+        {change.isSuccess ? <Notice tone="ok" text={t.accountPasswordUpdated} /> : null}
+        {change.isError ? <Notice tone="error" text={errorText(change.error, t.accountPasswordUpdated)} /> : null}
+      </form>
+      <p className="sr-only">{lang}</p>
+    </Card>
+  );
+}
+
+function ReminderSettingsCard({ lang }: { lang: Lang }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: ["reminders", lang], queryFn: () => getReminders() });
+  const pref = query.data?.pref;
+  const [draft, setDraft] = useState<null | typeof pref>(null);
+  const current = draft ?? pref;
+
+  const save = useMutation({
+    mutationFn: (next: NonNullable<typeof pref>) => saveReminderPreferences({ data: next }),
+    onSuccess: async () => {
+      setDraft(null);
+      await client.invalidateQueries({ queryKey: ["reminders"] });
+    },
+  });
+
+  const update = (patch: Partial<NonNullable<typeof pref>>) => {
+    if (!current) return;
+    const next = { ...current, ...patch };
+    setDraft(next);
+    void save.mutateAsync(next).then(() => setDraft(null)).catch(() => undefined);
+  };
+
+  if (query.isPending) {
+    return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;
+  }
+
+  return (
+    <Card title={t.reminderSettings} body={t.remindersBody} testId="card-reminders">
+      {current ? (
+        <div className="space-y-3">
+          <Toggle
+            name="reminderEnabled"
+            label={t.reminderEnabled}
+            checked={current.enabled}
+            onChange={(enabled) => update({ enabled })}
+          />
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium">{t.reminderLeadDays}</span>
+            <input
+              name="leadDays"
+              type="number"
+              min={MIN_LEAD_DAYS}
+              max={MAX_LEAD_DAYS}
+              value={current.leadDays}
+              onChange={(event) => update({ leadDays: Number(event.target.value) })}
+              className="h-11 w-28 rounded-lg border border-fg/15 bg-surface px-3"
+            />
+          </label>
+          <Toggle
+            name="reminderFavoritesOnly"
+            label={t.reminderFavoritesOnly}
+            checked={current.favoritesOnly}
+            onChange={(favoritesOnly) => update({ favoritesOnly })}
+          />
+          <Toggle
+            name="reminderEmailDigest"
+            label={t.reminderEmailDigest}
+            checked={current.emailDigest}
+            onChange={(emailDigest) => update({ emailDigest })}
+            disabled={query.data?.mailConfigured === false}
+          />
+          {query.data?.mailConfigured === false ? (
+            <p role="status" data-testid="reminder-no-mail" className="text-sm text-muted">
+              {t.reminderNoMail}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function Toggle({
+  name,
+  label,
+  checked,
+  onChange,
+  disabled,
+}: {
+  name: string;
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex items-center gap-3 text-sm">
+      <input
+        type="checkbox"
+        name={name}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-5 w-5 accent-[var(--color-accent)] disabled:opacity-50"
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function ExportCard({ lang }: { lang: Lang }) {
+  const { t } = useI18n();
+  const [done, setDone] = useState(false);
+  const download = useMutation({
+    mutationFn: () => exportMyData(),
+    onSuccess: (payload) => {
+      const name = `contest-atlas-account-${new Date().toISOString().slice(0, 10)}.json`;
+      downloadText(name, "application/json", `${JSON.stringify(payload, null, 2)}\n`);
+      setDone(true);
+    },
+  });
+  return (
+    <Card title={t.accountExportTitle} body={t.accountExportBody} testId="card-export">
+      <button
+        type="button"
+        disabled={download.isPending}
+        onClick={() => download.mutate()}
+        className="h-11 w-full cursor-pointer rounded-lg border border-fg/20 text-sm font-medium disabled:opacity-60"
+      >
+        {download.isPending ? t.working : t.accountExportData}
+      </button>
+      {done ? <Notice tone="ok" text={t.accountExported} /> : null}
+      {download.isError ? <Notice tone="error" text={t.feedbackSendFailed} /> : null}
+      <p className="sr-only">{lang}</p>
+    </Card>
+  );
+}
+
+/** Phrase the reader must type. Mirrors `DELETE_CONFIRM_PHRASE` on the server. */
+const DELETE_PHRASE = "删除我的账号";
+
+function DangerZoneCard({ onDeleted, lang }: { onDeleted: () => void; lang: Lang }) {
+  const { t } = useI18n();
+  const [confirm, setConfirm] = useState("");
+  const remove = useMutation({
+    mutationFn: () => deleteMyAccount({ data: { confirm } }),
+    onSuccess: () => {
+      void signOut().catch(() => undefined);
+      onDeleted();
+    },
+  });
+  return (
+    <section
+      data-testid="card-danger"
+      className="space-y-3 rounded-card border border-red-500/40 bg-red-500/5 p-4"
+    >
+      <div>
+        <h2 className="text-lg font-semibold text-red-600 dark:text-red-400">{t.accountDangerTitle}</h2>
+        <p className="mt-1 text-sm text-muted">{t.accountDangerBody}</p>
+      </div>
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          remove.mutate();
+        }}
+      >
+        <Field
+          label={t.accountDeleteConfirm}
+          name="deleteConfirm"
+          required
+          value={confirm}
+          onChange={(event) => setConfirm(event.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={remove.isPending || confirm !== DELETE_PHRASE}
+          className="h-11 w-full cursor-pointer rounded-lg bg-red-600 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {remove.isPending ? t.working : t.accountDelete}
+        </button>
+        {remove.isError ? <Notice tone="error" text={errorText(remove.error, t.accountDelete)} /> : null}
+      </form>
+      <p className="sr-only">{lang}</p>
+    </section>
+  );
+}
+
+/**
+ * Server function errors arrive as `Error`, and the message is already a
+ * bilingual, user-facing string (see `describeSelfServiceError`). Rendering
+ * `err.message` is therefore the intended behaviour; the fallback covers the
+ * case where the failure happened before the handler could shape it.
+ */
+function errorText(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
 }

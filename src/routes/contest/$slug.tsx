@@ -5,7 +5,9 @@ import { ContestNote } from "@/components/contest-note";
 import { SubscribeCard } from "@/components/subscribe-card";
 import { FavoriteButton } from "@/components/favorite-button";
 import { StatusChip } from "@/components/status-chip";
-import { contestIcsEvents, downloadIcs, formatRange, freshnessOf, relatedContests, statusOf, todayISO } from "@/lib/contest";
+import { TrustBadge, TrustWarning } from "@/components/trust-badge";
+import { FeedbackForm } from "@/components/feedback-form";
+import { contestIcsEvents, downloadIcs, formatRange, relatedContests, statusOf, todayISO } from "@/lib/contest";
 import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { publicContestBySlug } from "@/lib/admin/console.functions";
@@ -85,7 +87,6 @@ function ContestDetail() {
   const related = relatedContests(catalog, contest);
   const phases = [...contest.season].sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase));
 
-  const fresh = freshnessOf(contest);
 
   const exportAll = () => {
     downloadIcs(`${contest.slug}.ics`, contestIcsEvents(contest, lang, (phase) => t.phase[phase] ?? phase));
@@ -197,9 +198,20 @@ function ContestDetail() {
         </ul>
       </section>
 
-      <p className="text-xs text-muted">
-        {t.lastUpdated}：{fresh ? fresh.date : t.updatedUnknown}
-      </p>
+      <TrustWarning
+        updatedAt={contest.updatedAt}
+        verifiedAt={contest.verifiedAt}
+        lang={lang}
+      />
+
+      <TrustBadge
+        updatedAt={contest.updatedAt}
+        verifiedAt={contest.verifiedAt}
+        lang={lang}
+        className="mt-2"
+      />
+
+      <FeedbackForm contestSlug={contest.slug} className="mt-4" />
 
       {related.length > 0 ? (
         <section>

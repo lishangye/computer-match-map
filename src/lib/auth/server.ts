@@ -256,18 +256,38 @@ export const auth = betterAuth({
   // flicker-prevention guidance (gate on `isPending`; SSR the session).
   session: { cookieCache: { enabled: true, maxAge: 300 } },
 
+  // Account self-service. The account page used to be read-only, so a mistyped
+  // or later-occupied email bound the account forever and a forgotten password
+  // could only be fixed by the operator.
+  //
+  // `changeEmail` and `deleteUser` are Better Auth endpoints because they own
+  // rules the app must not reimplement: the session stays valid across an email
+  // change, and deleting a user has to cascade through `account`/`session` and
+  // revoke tokens. `deleteUser.cascade` is a safety net for rows Better Auth
+  // does not know about; this app's own tables (favorites, contest_notes,
+  // reminder_preferences) declare `on delete cascade` and follow the user row.
+  user: {
+    changeEmail: { enabled: true },
+    deleteUser: { enabled: true, cascade: true },
+    deleteProfile: { enabled: false },
+  },
+
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  // minPasswordLength 5 is TEMPORARY so the bootstrap admin password `admin` works;
-  // raise back to 8+ once that credential is rotated.
+  // 8 is Better Auth's own default floor; it was lowered to 5 only so the
+  // bootstrap admin could sign in with its seeded `admin` password, which is
+  // exactly the credential `BOOTSTRAP_ADMIN_PASSWORD` now replaces.
   //
   // `sendResetPassword` is what makes a forgotten password recoverable at all.
   // Without it Better Auth has no way to hand a user a reset link, and the only
-  // way back into an account is an admin editing it in the console.
+  // way back into an account is an admin editing it in the console. It is
+  // fire-and-forget: `sendMail` never throws, so a missing mail provider logs
+  // rather than 500-ing the reader. The admin console surfaces that state
+  // explicitly so a silent no-op is visible to the operator.
   ...(emailAndPasswordEnabled && !productionCredsMissing
     ? {
         emailAndPassword: {
           enabled: true,
-          minPasswordLength: 5,
+          minPasswordLength: 8,
           sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
             const result = await sendMail({
               to: user.email,

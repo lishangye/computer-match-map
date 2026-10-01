@@ -19,7 +19,16 @@ Seeded by `src/lib/auth/bootstrap-admin.server.ts` (idempotent, not “first reg
 | Name | `admin` |
 | User id | `bootstrap-admin` |
 
-**These credentials are temporary.** Rotate or change the password before any shared or production deployment. Ordinary registration only creates `user` role accounts. Password policy currently allows length ≥ 5 so this seed works — raise `minPasswordLength` after rotation.
+**These credentials are temporary.** Rotate or change the password before any shared or production deployment. Ordinary registration only creates `user` role accounts.
+
+Both fields are overridable by environment, and the console **names the variables without printing a value**:
+
+| Variable | Effect |
+|----------|--------|
+| `BOOTSTRAP_ADMIN_EMAIL` | Overrides the seeded address. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Overrides the seeded password. In production a value shorter than `minPasswordLength` logs a loud error rather than silently creating a weak account. |
+
+`minPasswordLength` is now **8**, not 5. It was 5 so the hard-coded `admin` seed would pass; the correct fix was to make the password overridable, not to keep the floor low enough for a five-letter default. The default itself is intentionally left working — rewriting it on boot would lock an operator out of their own deployment — so rotating it stays a real step, and the footer says so without printing what the password is.
 
 **The password is never rendered in the UI.** It used to be printed in the console footer and on the overview page — meaning any screen share, screenshot or bug report leaked the admin login. The account is named in the interface; the password is only ever known to whoever set it.
 
@@ -29,11 +38,12 @@ Seeded by `src/lib/auth/bootstrap-admin.server.ts` (idempotent, not “first reg
 |-------|---------|
 | `/admin-console` | Overview counts (users, admins, sessions, notices, favorites, audits, hidden contests) |
 | `/admin-console/contests` | Full contests CRUD, batch edits, season/link editors, popularity-order preview |
-| `/admin-console/notices` | Create / **edit** / delete bilingual site notices |
+| `/admin-console/notices` | Create / **edit** / delete bilingual site notices, with lifecycle (severity / expiry / pinned / active) |
 | `/admin-console/favorites` | Who favorited what, grouped per user |
 | `/admin-console/users` | List users; edit name, email, and password; promote/demote role; revoke sessions |
 | `/admin-console/sessions` | Active Better Auth sessions (IP / UA); delete one |
 | `/admin-console/api-tokens` | Mint / revoke Agent API tokens; webhook delivery log |
+| `/admin-console/feedback` | Reader corrections queue: triage, resolve / reject with a note |
 | `/admin-console/logs` | `audit_logs` viewer, filters and CSV export |
 | `/admin-console/backup` | Whole-site export (contests + notices) and full audit CSV |
 
@@ -44,6 +54,7 @@ Server entry points live in `src/lib/admin/console.functions.ts`. Client-side he
 | `pagination.ts` | Pure page clamping and the `Paged<T>` envelope |
 | `csv.ts` | CSV building, formula-injection guard, truncation reporting |
 | `sql-where.ts` | Parameterized dynamic filters (see “Dynamic SQL” below) |
+| `contest-diff.ts` | Pure before/after diff for a contest write |
 | `season-editor.ts` | `season` / `extra_links` encode-decode-validate |
 | `bulk.ts` | Batch-edit payload validation |
 | `popularity.ts` | Rank preview, matching the public `hot` sort |
@@ -65,6 +76,19 @@ UI: `/admin-console/contests`.
 - **Delete** (with confirmation)
 - **Batch** hide / feature / re-rank up to 100 contests at once
 - **Popularity order preview** (see below)
+- **Mark as verified** (see below)
+
+### Every write records a diff
+
+A contest edit writes `audit_logs` with the field-level before/after diff (`contestDiff` in `src/lib/admin/contest-diff.ts`), not just “somebody edited this”. Previously the log could tell you *that* a contest changed and *when*, which is not enough to answer the only question anyone opens the log for: what actually changed.
+
+The diff compares `season` and `extra_links` as sets keyed by phase / key, so reordering two rows is not reported as every row changing, and `updatedAt` is excluded — a diff that includes the write's own timestamp is noise in every single entry.
+
+### Verified is separate from updated
+
+**Mark as verified** stamps `contests.verified_at` / `verified_by` and nothing else. The public detail page turns that into a trust signal, and shows “未核对 / not verified” when it is null rather than inventing a date.
+
+Re-checking a contest and finding nothing wrong is a real, frequent event, and folding it into `updated_at` would make “nobody has looked at this in a year” and “somebody looked yesterday” indistinguishable. Trust is computed by `trustSignals` in `src/lib/trust.ts`: verified outranks age, a verified record stays verified however old it is (the label carries its date so a reader can judge), and only `stale` / `unknown` render a warning — a warning shown on every card is the same as no warning at all.
 
 Persistence: table `contests` via `src/lib/contests-store.server.ts`. Static `src/data/contests.ts` is only the empty-table seed.
 
@@ -97,6 +121,14 @@ Create, **edit**, and delete. Editing was the missing operation: correcting a ty
 
 Both language bodies render in the list. The English body was selected and typed but never displayed, so an operator could not proof what English readers actually see.
 
+### Lifecycle
+
+A notice has an end, and the console says when. Each row carries `severity` (`info` / `warning` / `critical`, rendered in that colour), `pinned` (sorts above the rest), `expires_at`, and `active`. The public list returns only rows that are active and unexpired; an expired notice is filtered out and **kept**, not deleted. “It finished saying what it had to say” is not an error state, and the row stays in the console as a record.
+
+One-click buttons set the common cases (clear the expiry, expire in 7 / 30 days, deactivate, reactivate); the fields stay editable for everything else.
+
+The same notices are the payload of `/feed.xml` and `/atom.xml`. A reader who wants to follow the site used to have to load the home page and hope.
+
 ## Favorites
 
 `/admin-console/favorites` lists favorites grouped per user: name, email, count, the slugs, and when they were last added. The dashboard’s “收藏 Favorites” card points here.
@@ -116,6 +148,12 @@ UI: `/admin-console/api-tokens`.
 
 Optional env fallback (no DB row): `ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN` — see [agent-api.md](./agent-api.md).
 
+### Binding a token to a user
+
+The mint form takes an optional **user id**, stored on `admin_api_tokens.user_id`. A bound token can read and write that user's own favorites, notes and feedback through the Agent API.
+
+Binding is an attribute of the token, never a request parameter. A `?user=` argument would have let any valid token touch any user's favorites. An unbound token asking for a personal resource gets 403 `token_not_user_scoped` and is not quietly served a default identity.
+
 ### Webhooks
 
 `webhook_url` is validated at mint time (http/https public addresses only; private ranges, loopback and the cloud metadata address are refused immediately) and is dispatched on every agent mutation with an HMAC-SHA256 signature. Delivery failure never fails the mutation — the write is already committed, and a 500 would invite the client to retry a create.
@@ -129,6 +167,20 @@ Mutating admin and agent actions append to `audit_logs` (login-related, role cha
 `/admin-console/logs` filters on `action` **prefix**, `actor`, `target_type`, `target_id` and a date range, all AND-combined, with a real total and working pagination. `user_agent` renders on every row — it was stored and typed but never shown, even though the sessions page displays the same field, and a log entry you cannot attribute is one you cannot act on.
 
 **Export** writes CSV for the whole filtered set (not the visible page — a page size is a reading aid, and an incident reconstruction that stops at page 1 of 7 is not a reconstruction). The file carries a UTF-8 BOM so Excel reads Chinese correctly, and `csv.ts` prefixes any cell starting with `=`, `+`, `@`, TAB or CR with `'`. This is reachable, not theoretical: `user_agent` is whatever the client sent.
+
+## Feedback queue
+
+`/admin-console/feedback` is where reader corrections land. Submissions come from the contest detail page (a wrong date, a stale link, a wrong category) or the Agent API, and may be **anonymous** — requiring a login to report a typo is the most reliable way to receive none. Abuse is bounded by rate limiting, not by a login wall.
+
+Each row shows kind, the contest it points at, the body, the contact the submitter chose to leave, and a status. Transitions are validated by `canTransition` / `assertTransition` in `src/lib/feedback.ts`, and `resolved` / `rejected` are **terminal** — including terminal → terminal. Relabelling a handled report as ignored rewrites history rather than recording a new decision. The list is exportable as CSV for the same reason the audit log is.
+
+This is the intake half of a capability the site lacked outright: a reader who saw a wrong date had no way to say so, and the operator had no way to know the date was wrong.
+
+## Mail is not configured, and the operator should be told
+
+A banner appears in the console when no mail provider is configured. `sendMail` never throws — with nothing configured it logs and returns `delivered: false` — so a reader asking for a password reset is told the same neutral “if the account exists, we sent a link” either way. That is correct for anti-enumeration and completely invisible to the person who could fix it.
+
+The signal is therefore **not** shown to readers (it would leak whether an account exists) and **is** shown here, on the one screen the operator already opens. If the probe itself fails, the banner renders `null` rather than asserting a configuration it could not read.
 
 ## Backup
 
@@ -146,6 +198,8 @@ const rows = await sql`select … where true ${where}`;   // binds the fragment 
 ```
 
 does not compose a condition — it fails at the database. Dynamic filters are built as text plus params by `whereBody()` in `src/lib/admin/sql-where.ts` and passed to `sql.query(text, params)`. Each part is written with local `$1…$n` numbering and renumbered into place, so a caller never tracks a global parameter counter. The renumbering is unit-tested, including the two-digit `$10` case.
+
+**`whereBody` owns the conjunction.** Parts are joined with ` and `; a caller never writes one itself. They used to be joined with a bare space, which produced `where a = $1 b = $2` — not a statement Postgres accepts. It survived because every test fixture passed exactly one part and because four assertions pinned the broken output verbatim, which reads as a guarantee. Three call sites ship a multi-part filter (the public notice list, the audit log, the feedback queue), so all three were one filter combination away from a 500. There is now a test whose only subject is the conjunction.
 
 ## What is deliberately not administered
 
