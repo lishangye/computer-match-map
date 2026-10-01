@@ -3,6 +3,7 @@ node_modules/
 .github_repo
 .env
 .env.*
+.tanstack/
 
 dev*.log
 *.err.log
