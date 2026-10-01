@@ -1,33 +1,28 @@
+// The closed value sets live in `enums.ts` as runtime arrays so tests can
+// assert against the real list instead of a hand-typed duplicate. The unions
+// below are derived from them, so adding a category here is a single edit.
+import type {
+  AUDIENCES as _AUDIENCES,
+  CATEGORIES as _CATEGORIES,
+  CONTEST_STATUSES as _CONTEST_STATUSES,
+  PHASE_KEYS as _PHASE_KEYS,
+  TEAM_FORMATS as _TEAM_FORMATS,
+  VENUE_FORMATS as _VENUE_FORMATS,
+} from "./enums.ts";
+
 export type Lang = "zh" | "en";
 
-export type Category =
-  | "oi"
-  | "algorithm"
-  | "ctf"
-  | "systems"
-  | "dev"
-  | "online";
+export type Category = (typeof _CATEGORIES)[number];
 
-export type Audience = "middle" | "college" | "open";
+export type Audience = (typeof _AUDIENCES)[number];
 
-export type TeamFormat = "individual" | "team" | "both";
+export type TeamFormat = (typeof _TEAM_FORMATS)[number];
 
-export type VenueFormat = "online" | "onsite" | "hybrid";
+export type VenueFormat = (typeof _VENUE_FORMATS)[number];
 
-export type PhaseKey =
-  | "registration"
-  | "prelim"
-  | "regional"
-  | "final"
-  | "contest"
-  | "workshop";
+export type PhaseKey = (typeof _PHASE_KEYS)[number];
 
-export type ContestStatus =
-  | "upcoming"
-  | "open"
-  | "ongoing"
-  | "ended"
-  | "periodic";
+export type ContestStatus = (typeof _CONTEST_STATUSES)[number];
 
 export type SeasonPhase = {
   year: number;
@@ -78,9 +73,20 @@ export type Contest = {
   featured: boolean;
   popularity: number;
   tags: string[];
+  /**
+   * When this record was last written (`contests.updated_at`), ISO-ish. Runtime
+   * metadata added by `toPublicContest` — it is NOT part of the persisted
+   * `payload` jsonb and not part of the hand-written seed, so `undefined` is
+   * normal and must render as "unknown", never as "today".
+   */
+  updatedAt?: string;
 };
 
-export type SortKey = "start" | "deadline" | "hot";
+/**
+ * `relevance` is only offered while a query is active; without terms every
+ * contest scores 0, so it is not a meaningful order on its own.
+ */
+export type SortKey = "start" | "deadline" | "hot" | "relevance";
 
 export type ContestQuery = {
   q?: string;

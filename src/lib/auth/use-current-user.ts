@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { authClient, authEnabled } from "./client";
 
 /** Normalized user shape used across the app, auth on or off. */
@@ -34,6 +35,21 @@ export type CurrentUserState = {
 };
 
 /**
+ * True only after the first client render.
+ *
+ * The session lives in the browser (a cookie, or the preview bearer token), so
+ * the server cannot know it. Reporting "still loading" until mount makes the
+ * server's skeleton and the client's first paint the SAME tree — without this
+ * the client renders the signed-out form over the server's skeleton and React
+ * throws a hydration mismatch. Once mounted, defer to the real query state.
+ */
+function useHasMounted(): boolean {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted;
+}
+
+/**
  * Current user + loading state. Same behavior in live preview and when deployed:
  *   - Auth enabled -> the real signed-in user; `user` is `null` while
  *                            the session resolves (`isPending: true`) and when
@@ -41,6 +57,10 @@ export type CurrentUserState = {
  *                            Better Auth `useSession()` → `/api/auth/get-session`
  *                            (cookie when deployed; bearer in live preview).
  *   - Auth disabled (`VITE_AUTH_ENABLED=false`) -> `DEV_USER`, never pending.
+ *
+ * `isPending` stays true for the server render AND the matching first client
+ * render (see `useHasMounted`), so hydration always agrees with the markup the
+ * server sent. It settles one tick after mount.
  *
  * Protect a route by waiting out `isPending` before acting on `user` —
  * redirecting on `user: null` alone bounces signed-in visitors to sign-in on
@@ -55,6 +75,8 @@ export type CurrentUserState = {
  * call keeps a stable hook order across every render of a given component.
  */
 export function useCurrentUserState(): CurrentUserState {
+  // Called before the `authEnabled` branch so hook order never depends on it.
+  const mounted = useHasMounted();
   if (!authEnabled) return { user: DEV_USER, isPending: false };
   const { data, isPending } = authClient.useSession();
   const user = data?.user;
@@ -68,7 +90,7 @@ export function useCurrentUserState(): CurrentUserState {
           isDevFallback: false,
         }
       : null,
-    isPending,
+    isPending: !mounted || isPending,
   };
 }
 

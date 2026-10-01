@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
 import { filterContests } from "@/lib/contest";
+import { langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -20,7 +22,7 @@ function readQuery(search: Record<string, unknown>): ContestQuery {
     status: typeof search.status === "string" ? search.status : undefined,
     month: month >= 1 && month <= 12 ? month : undefined,
     year: year >= 2020 && year <= 2035 ? year : undefined,
-    sort: sort === "deadline" || sort === "hot" || sort === "start" ? sort : undefined,
+    sort: sort === "deadline" || sort === "hot" || sort === "start" || sort === "relevance" ? sort : undefined,
     saved: search.saved === true || search.saved === "1" || search.saved === "true" ? true : undefined,
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   };
@@ -28,6 +30,8 @@ function readQuery(search: Record<string, unknown>): ContestQuery {
 
 export const Route = createFileRoute("/contest/")({
   validateSearch: (search: Record<string, unknown>) => readQuery(search),
+  loader: seoOriginLoader,
+  head: ({ match, loaderData }) => seoHead({ page: "contest", lang: langOf(match.search), path: "/contest", origin: loaderData?.origin }),
   component: ContestListPage,
 });
 
@@ -35,7 +39,7 @@ function ContestListPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { t, lang } = useI18n();
-  const { signedIn, ready, slugs, hiddenSlugs, catalog, catalogReady } = useAtlas();
+  const { signedIn, ready, slugs, hiddenSlugs, catalog } = useAtlas();
   const [draft, setDraft] = useState(search.q ?? "");
   const [pending, setPending] = useState(false);
 
@@ -60,16 +64,10 @@ function ContestListPage() {
     return () => window.clearTimeout(timer);
   }, [draft, navigate, search]);
 
-  if (!catalogReady) {
-    return (
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <ContestSkeleton key={i} />
-        ))}
-      </div>
-    );
-  }
-
+  // `catalog` is seeded synchronously, so render it right away instead of
+  // blocking on `catalogReady` (which only ever flips inside an effect). The
+  // DB catalog swaps in when it arrives; without this the page was a skeleton
+  // on SSR and stayed one for anyone whose client never hydrated.
   const visibleCatalog = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
   const filtered = filterContests(visibleCatalog, search);
   const results = search.saved ? filtered.filter((contest) => slugs.includes(contest.slug)) : filtered;
@@ -168,9 +166,12 @@ function ContestListPage() {
         />
         <Select
           label={t.sort}
-          value={search.sort ?? "start"}
+          // Must mirror `filterContests`: with a query and no explicit choice,
+          // the list is relevance-ordered, so showing "开始时间" here would lie.
+          value={search.sort ?? (search.q ? "relevance" : "start")}
           onChange={(sort) => patch({ sort: sort as SortKey })}
           options={[
+            ...(search.q ? ([["relevance", t.sortRelevance]] as [string, string][]) : []),
             ["start", t.sortStart],
             ["deadline", t.sortDeadline],
             ["hot", t.sortHot],

@@ -21,6 +21,7 @@ import {
   listAll,
   listHiddenSlugs,
   remove as removeContest,
+  SLUG_RE,
   toPublicContest,
   update as updateContest,
   validateContestInput,
@@ -747,6 +748,24 @@ export const listPublicContests = createServerFn({ method: "GET" }).handler(asyn
   const rows = await listAll({ includeHidden: false });
   return rows.map(toPublicContest);
 });
+
+/**
+ * One public contest, for the detail route's loader.
+ *
+ * The page body reads the catalog from `AtlasProvider` (client state seeded
+ * from the static file), but `head()` has no such access and cannot be handed
+ * React context — so JSON-LD and the per-page title need their own fetch. This
+ * is the DB-backed one, which is also the only source that reflects admin
+ * edits rather than the seed.
+ */
+export const publicContestBySlug = createServerFn({ method: "GET" })
+  .inputValidator((slug: unknown) => (typeof slug === "string" ? slug : ""))
+  .handler(async ({ data: slug }): Promise<Contest | null> => {
+    if (!SLUG_RE.test(slug)) return null;
+    const row = await getBySlug(slug);
+    if (!row || row.hidden) return null;
+    return toPublicContest(row);
+  });
 
 export const consoleListApiTokens = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

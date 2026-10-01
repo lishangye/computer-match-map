@@ -15,6 +15,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { writeAudit } from "@/lib/audit.server";
 import { getSql } from "@/lib/db";
 import { env } from "@/lib/env.server";
+import {
+  AGENT_IP_QUOTA,
+  AGENT_READ_QUOTA,
+  AGENT_WRITE_QUOTA,
+  consumeDbQuota,
+  type Quota,
+} from "@/lib/agent/rate-limit.server";
+import { consumeMemoryQuota } from "@/lib/agent/rate-limit";
+import { validateWebhookUrl } from "@/lib/agent/webhook-url";
 
 export const AGENT_API_VERSION = "1";
 
@@ -24,6 +33,8 @@ export type AgentAuth = {
   name: string;
   scopes: Set<string>;
   actorId: string;
+  /** Where mutations for this token get announced. Null when the token opted out. */
+  webhookUrl: string | null;
 };
 
 function hashToken(token: string): string {
@@ -50,15 +61,38 @@ export function extractBearer(request: Request): string | null {
   return match?.[1]?.trim() || null;
 }
 
+/**
+ * A deployment running on the single env token has no token row to hang a
+ * webhook off, so it gets one here. Validated the same way as the stored case —
+ * an operator must learn their URL is unusable when they set it, not on the
+ * first mutation a month later.
+ */
+function resolveEnvWebhook(): string | null {
+  const raw = env("ATLAS_AGENT_WEBHOOK_URL");
+  if (!raw) return null;
+  const check = validateWebhookUrl(raw);
+  if (!check.ok) {
+    console.warn(`[agent] ignoring ATLAS_AGENT_WEBHOOK_URL: ${check.reason}`);
+    return null;
+  }
+  return raw;
+}
+
 export async function resolveAgentAuth(token: string): Promise<AgentAuth | null> {
   const envToken = env("ADMIN_API_TOKEN") || env("ATLAS_AGENT_TOKEN");
   if (envToken && token === envToken) {
+    // A deployment that runs on the single env token has no token row to hang a
+    // webhook off, so it gets one here. Validated the same way as the stored
+    // case — an operator must learn their URL is unusable at boot, not on the
+    // first mutation.
+    const envWebhook = resolveEnvWebhook();
     return {
       kind: "env",
       tokenId: null,
       name: "env",
       scopes: new Set(["contests:read", "contests:write"]),
       actorId: "agent:env",
+      webhookUrl: envWebhook,
     };
   }
 
@@ -69,8 +103,9 @@ export async function resolveAgentAuth(token: string): Promise<AgentAuth | null>
     name: string;
     scopes: string;
     revoked_at: string | null;
+    webhook_url: string | null;
   }>`
-    select id, name, scopes, revoked_at::text as revoked_at
+    select id, name, scopes, revoked_at::text as revoked_at, webhook_url
     from admin_api_tokens
     where token_hash = ${digest}
     limit 1
@@ -88,6 +123,7 @@ export async function resolveAgentAuth(token: string): Promise<AgentAuth | null>
     name: row.name,
     scopes: parseScopes(row.scopes),
     actorId: `agent:token:${row.id}`,
+    webhookUrl: row.webhook_url ?? null,
   };
 }
 
@@ -97,44 +133,117 @@ export function hasScope(auth: AgentAuth, scope: string): boolean {
   return false;
 }
 
+/** Best-effort client IP. Only ever used as a rate-limit key, never trusted for authz. */
+function clientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || request.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function rateLimited(quota: Quota, cors: HeadersInit): Response {
+  return Response.json(
+    {
+      ok: false as const,
+      error: {
+        code: "rate_limited",
+        message: `Too many requests. Retry in ${quota.retryAfter}s.`,
+      },
+    },
+    {
+      status: 429,
+      headers: {
+        ...cors,
+        "Retry-After": String(quota.retryAfter),
+        "X-RateLimit-Limit": String(quota.limit),
+        "X-RateLimit-Remaining": "0",
+      },
+    },
+  );
+}
+
 export async function requireAgentAuth(
   request: Request,
   requiredScope: string,
 ): Promise<{ auth: AgentAuth } | { response: Response }> {
   if (request.method === "OPTIONS") {
-    return { response: corsPreflight() };
+    return { response: corsPreflight(request) };
   }
+  const cors = corsHeaders(request);
+  const quota = requiredScope.endsWith(":write") ? AGENT_WRITE_QUOTA : AGENT_READ_QUOTA;
+
+  // Layer 1 — unauthenticated traffic, in memory. A rejected request must not
+  // cost a database round trip, so this runs before the token is even resolved.
+  const ipQuota = consumeMemoryQuota(`agent-ip:${clientIp(request)}`, AGENT_IP_QUOTA);
+  if (!ipQuota.allowed) return { response: rateLimited(ipQuota, cors) };
+
   const token = extractBearer(request);
   if (!token) {
-    return { response: jsonError(401, "unauthorized", "Missing Bearer token", corsHeaders()) };
+    return { response: jsonError(401, "unauthorized", "Missing Bearer token", cors) };
   }
   const auth = await resolveAgentAuth(token);
   if (!auth) {
-    return { response: jsonError(401, "unauthorized", "Invalid token", corsHeaders()) };
+    return { response: jsonError(401, "unauthorized", "Invalid token", cors) };
   }
   if (!hasScope(auth, requiredScope)) {
-    return { response: jsonError(403, "forbidden", `Missing scope ${requiredScope}`, corsHeaders()) };
+    return { response: jsonError(403, "forbidden", `Missing scope ${requiredScope}`, cors) };
   }
+
+  // Layer 2 — authenticated traffic, in the DB, keyed by actor. This is the one
+  // that survives a cold start and holds across instances.
+  const actorQuota = await consumeDbQuota(`${requiredScope}:${auth.actorId}`, quota);
+  if (!actorQuota.allowed) return { response: rateLimited(actorQuota, cors) };
+
   return { auth };
 }
 
-export function corsHeaders(): HeadersInit {
+/**
+ * CORS for the Agent API.
+ *
+ * This was `Access-Control-Allow-Origin: *` with `Authorization` in the allowed
+ * headers, which meant any page on the internet could attempt authenticated
+ * calls and read the responses. A Bearer token is not ambient (the browser will
+ * not attach it by itself), so this was not exploitable on its own — but it
+ * meant the API had no opinion about who was calling it, and a token that ever
+ * did leak was readable from anywhere.
+ *
+ * Now: CORS is **off by default**. These endpoints are for server-to-server
+ * clients, which ignore CORS entirely, so the strict default costs nothing
+ * real. An operator that genuinely needs a browser client opts in per origin
+ * with `ATLAS_AGENT_CORS_ORIGINS` (comma-separated exact origins).
+ */
+export function corsHeaders(request?: Request): HeadersInit {
+  const base: Record<string, string> = {
+    Vary: "Origin",
+  };
+  const origin = request?.headers.get("origin");
+  if (!origin) return base;
+  if (!corsOriginAllowed(origin)) return base;
   return {
-    "Access-Control-Allow-Origin": "*",
+    ...base,
+    "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    "Access-Control-Max-Age": "86400",
+    "Access-Control-Max-Age": "600",
   };
 }
 
-export function corsPreflight(): Response {
-  return new Response(null, { status: 204, headers: corsHeaders() });
+export function corsOriginAllowed(origin: string): boolean {
+  const configured = (env("ATLAS_AGENT_CORS_ORIGINS") ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (configured.length === 0) return false;
+  if (configured.includes("*")) return true;
+  return configured.includes(origin);
 }
 
-export function jsonOk<T>(data: T, init?: { status?: number }): Response {
+export function corsPreflight(request?: Request): Response {
+  return new Response(null, { status: 204, headers: corsHeaders(request) });
+}
+
+export function jsonOk<T>(data: T, init?: { status?: number; request?: Request }): Response {
   return Response.json(
     { ok: true as const, data },
-    { status: init?.status ?? 200, headers: corsHeaders() },
+    { status: init?.status ?? 200, headers: corsHeaders(init?.request) },
   );
 }
 
@@ -146,7 +255,7 @@ export function jsonError(
 ): Response {
   return Response.json(
     { ok: false as const, error: { code, message } },
-    { status, headers: headers ?? corsHeaders() },
+    { status, headers: headers ?? {} },
   );
 }
 
@@ -216,6 +325,13 @@ export async function createApiToken(input: {
   const id = `tok_${randomBytes(12).toString("hex")}`;
   const scopes = (input.scopes?.trim() || "contests:read,contests:write").slice(0, 200);
   const webhook = input.webhookUrl?.trim() || null;
+  // Validate at mint time, not at delivery time. An operator who saved a URL
+  // deserves to know it is unreachable-or-refused the moment they save it, not
+  // the first time something changes three weeks later.
+  if (webhook) {
+    const check = validateWebhookUrl(webhook);
+    if (!check.ok) throw new Error(`Invalid webhook_url: ${check.reason}`);
+  }
   await sql`
     insert into admin_api_tokens (
       id, name, token_prefix, token_hash, scopes, webhook_url, created_by

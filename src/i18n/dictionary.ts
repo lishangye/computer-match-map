@@ -47,6 +47,7 @@ export type Dict = {
   sortStart: string;
   sortDeadline: string;
   sortHot: string;
+  sortRelevance: string;
   official: string;
   details: string;
   emptyTitle: string;
@@ -80,6 +81,23 @@ export type Dict = {
   standingBody: string;
   noPhases: string;
   monthNodes: string;
+  weekdays: string[];
+  pickDay: string;
+  dayAgenda: string;
+  noDayEvents: string;
+  phaseStart: string;
+  phaseRun: string;
+  phaseEnd: string;
+  legendLive: string;
+  legendSignup: string;
+  busyDays: string;
+  lastUpdated: string;
+  updatedUnknown: string;
+  subscribeTitle: string;
+  subscribeBody: string;
+  subscribeAll: string;
+  subscribeMonth: string;
+  downloadIcs: string;
   confirm: string;
   also: string;
   signIn: string;
@@ -101,10 +119,35 @@ export type Dict = {
   authError: string;
   alreadyIn: string;
   goAccount: string;
-  passwordHint: "密码至少 5 位（引导账号 admin@example.com / admin；临时例外；正式环境请用更长密码）。",
+  forgotTitle: string;
+  forgotLead: string;
+  forgotSubmit: string;
+  forgotSent: string;
+  forgotNoMail: string;
+  forgotSpam: string;
+  backToLogin: string;
+  resetTitle: string;
+  resetLead: string;
+  resetSubmit: string;
+  resetBadLink: string;
+  resetMismatch: string;
+  resetDone: string;
+  resetDoneBody: string;
+  newPassword: string;
+  confirmPassword: string;
+  passwordHint: string;
   savedTitle: string;
   savedEmpty: string;
   savedEmptyBody: string;
+  exportTitle: string;
+  exportBody: string;
+  exportIcs: string;
+  exportJson: string;
+  importJson: string;
+  importedCount: string;
+  importUnknown: string;
+  importInvalid: string;
+  importNothing: string;
   onlySaved: string;
   accountLead: string;
   roleAdmin: string;
@@ -136,6 +179,8 @@ export type Dict = {
   working: string;
   months: string[];
   phase: Record<string, string>;
+  seo: Record<string, { title: string; desc: string }>;
+  siteName: string;
 };
 
 export const dictionary: Record<Lang, Dict> = {
@@ -186,6 +231,7 @@ export const dictionary: Record<Lang, Dict> = {
     sortStart: "开赛时间",
     sortDeadline: "报名截止",
     sortHot: "热门",
+    sortRelevance: "相关度",
     official: "官网",
     details: "详情",
     emptyTitle: "没有对上的比赛",
@@ -221,6 +267,23 @@ export const dictionary: Record<Lang, Dict> = {
     standingBody: "这些比赛没有固定决赛日，日历上每个月都算在打。",
     noPhases: "这个月没有集中赛程。常设赛还在下面。",
     monthNodes: "本月节点",
+    weekdays: ["一", "二", "三", "四", "五", "六", "日"],
+    pickDay: "点一天看当天安排",
+    dayAgenda: "当天安排",
+    noDayEvents: "这天没有安排。",
+    phaseStart: "开始",
+    phaseRun: "进行中",
+    phaseEnd: "结束",
+    legendLive: "比赛周",
+    legendSignup: "报名中",
+    busyDays: "天有安排",
+    lastUpdated: "数据最后更新",
+    updatedUnknown: "更新时间未知",
+    subscribeTitle: "订阅赛程",
+    subscribeBody: "订阅后赛期有变动会自动同步到你的日历，不用反复下载。",
+    subscribeAll: "订阅全部赛程",
+    subscribeMonth: "只订本月",
+    downloadIcs: "下载 .ics",
     confirm: "以官网为准",
     also: "还有",
     signIn: "登录",
@@ -242,10 +305,36 @@ export const dictionary: Record<Lang, Dict> = {
     authError: "没成功。检查邮箱和密码，或稍后再试。",
     alreadyIn: "你已经登录了",
     goAccount: "去账号页",
-    passwordHint: "Password at least 5 chars (bootstrap: admin@example.com / admin; use longer passwords in production).",
+    forgotTitle: "找回密码",
+    forgotLead: "填你注册用的邮箱，我们会发一条重置链接过去。",
+    forgotSubmit: "发送重置链接",
+    forgotSent: "如果这个邮箱有账号，重置链接已经在路上了。",
+    forgotNoMail:
+      "没收到？这个站目前没配置发信服务，所以邮件其实并没有发出去。开发时给进程设上 ATLAS_MAIL_LOG_TOKEN=1，重置链接会打到服务器日志里。",
+    forgotSpam: "几分钟内没收到的话，先看看垃圾邮件，或者换个邮箱再试一次。",
+    backToLogin: "返回登录",
+    resetTitle: "设置新密码",
+    resetLead: "这条链接只能用一次，用过就作废。",
+    resetSubmit: "保存新密码",
+    resetBadLink: "这条链接已经用过了或已过期。重新申请一次就行。",
+    resetMismatch: "两次输入的密码不一样。",
+    resetDone: "密码已更新",
+    resetDoneBody: "用新密码登录吧。",
+    newPassword: "新密码",
+    confirmPassword: "再输一次",
+    passwordHint: "密码至少 5 位（引导账号 admin@example.com / admin；临时例外；正式环境请用更长密码）。",
     savedTitle: "我的收藏",
     savedEmpty: "还没有收藏",
     savedEmptyBody: "在比赛卡片上点收藏，之后从这里回来。",
+    exportTitle: "导出与导入",
+    exportBody: "把收藏导成日历或数据文件；换设备时再导回来，收藏会合并而不是覆盖。",
+    exportIcs: "导出日历（ICS）",
+    exportJson: "导出数据（JSON）",
+    importJson: "导入 JSON",
+    importedCount: "已导入 {n} 项。",
+    importUnknown: "{n} 项在当前赛事库中已不存在，已跳过。",
+    importInvalid: "{n} 项格式无效，已跳过。",
+    importNothing: "这个文件里没有可导入的收藏。",
     onlySaved: "只看收藏",
     accountLead: "名字、邮箱，以及你是不是管理员。",
     roleAdmin: "管理员",
@@ -283,6 +372,45 @@ export const dictionary: Record<Lang, Dict> = {
       final: "决赛",
       contest: "比赛",
       workshop: "赛季",
+    },
+    siteName: "赛图 Contest Atlas",
+    seo: {
+      home: {
+        title: "赛图 Contest Atlas · 计算机竞赛介绍与赛程",
+        desc: "18 场计算机竞赛的中英双语介绍与 2026 全年赛程：信奥、算法、安全攻防、系统、设计开发、在线常设，可筛选、可订阅日历。",
+      },
+      contest: {
+        title: "赛事列表 · 赛图 Contest Atlas",
+        desc: "按分类、参赛对象、组队与形式、状态、月份筛选计算机竞赛，查看报名与开赛时间。",
+      },
+      calendar: {
+        title: "赛程年历 · 赛图 Contest Atlas",
+        desc: "按月查看计算机竞赛赛程分布，点开任意一天看当天有哪些报名、预选、分站与决赛，并可订阅。",
+      },
+      about: {
+        title: "关于 · 赛图 Contest Atlas",
+        desc: "赛图是一张竞赛地图，不是比赛本身。赛程按近年公开信息整理，报名和开赛以官网通知为准。",
+      },
+      saved: {
+        title: "我的收藏 · 赛图 Contest Atlas",
+        desc: "你收藏的计算机竞赛。",
+      },
+      login: {
+        title: "登录 · 赛图 Contest Atlas",
+        desc: "登录后可以收藏比赛、给每场比赛写私人备忘。",
+      },
+      forgotPassword: {
+      title: "找回密码 · 赛图 Contest Atlas",
+      desc: "重置赛图账号密码。",
+    },
+    resetPassword: {
+      title: "设置新密码 · 赛图 Contest Atlas",
+      desc: "为赛图账号设置一个新密码。",
+    },
+      notFound: {
+        title: "页面不存在 · 赛图 Contest Atlas",
+        desc: "链接可能写错了，回首页或赛事列表。",
+      },
     },
   },
   en: {
@@ -332,6 +460,7 @@ export const dictionary: Record<Lang, Dict> = {
     sortStart: "Start date",
     sortDeadline: "Deadline",
     sortHot: "Popular",
+    sortRelevance: "Relevance",
     official: "Official site",
     details: "Details",
     emptyTitle: "No contests match",
@@ -367,6 +496,23 @@ export const dictionary: Record<Lang, Dict> = {
     standingBody: "These have no fixed final. They count in every month.",
     noPhases: "No concentrated fixture this month. The standing series are below.",
     monthNodes: "Nodes this month",
+    weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    pickDay: "Pick a day",
+    dayAgenda: "On this day",
+    noDayEvents: "Nothing on this day.",
+    phaseStart: "Starts",
+    phaseRun: "Running",
+    phaseEnd: "Ends",
+    legendLive: "Contest week",
+    legendSignup: "Sign-up",
+    busyDays: "days with events",
+    lastUpdated: "Record last updated",
+    updatedUnknown: "Update time unknown",
+    subscribeTitle: "Subscribe",
+    subscribeBody: "Once subscribed, date changes sync to your calendar on their own — no re-downloading.",
+    subscribeAll: "Subscribe to all dates",
+    subscribeMonth: "This month only",
+    downloadIcs: "Download .ics",
     confirm: "Confirm on the official site",
     also: "Also",
     signIn: "Sign in",
@@ -388,10 +534,37 @@ export const dictionary: Record<Lang, Dict> = {
     authError: "That didn't work. Check the email and password, or try again.",
     alreadyIn: "You're already signed in",
     goAccount: "Go to account",
+    forgotTitle: "Forgot password",
+    forgotLead: "Enter the email you signed up with and we will send a reset link.",
+    forgotSubmit: "Send reset link",
+    forgotSent: "If that address has an account, a reset link is on its way.",
+    forgotNoMail:
+      "Nothing yet? This site has no mail service wired up, so no email actually went out. During development, set ATLAS_MAIL_LOG_TOKEN=1 on the server process and the reset link will be printed to its log.",
+    forgotSpam: "Not here in a few minutes? Check spam, or try a different address.",
+    backToLogin: "Back to sign in",
+    resetTitle: "Set a new password",
+    resetLead: "This link works once, then it is dead.",
+    resetSubmit: "Save new password",
+    resetBadLink: "That link was already used or has expired. Request a new one.",
+    resetMismatch: "The two passwords do not match.",
+    resetDone: "Password updated",
+    resetDoneBody: "Sign in with your new password.",
+    newPassword: "New password",
+    confirmPassword: "Confirm password",
     passwordHint: "Password at least 5 chars (bootstrap: admin@example.com / admin; use longer passwords in production).",
     savedTitle: "Saved contests",
     savedEmpty: "Nothing saved yet",
     savedEmptyBody: "Save a contest from its card, then come back here.",
+    exportTitle: "Export & import",
+    exportBody:
+      "Take your saved list into a calendar or a data file. Importing on a new device merges — it never overwrites.",
+    exportIcs: "Export calendar (ICS)",
+    exportJson: "Export data (JSON)",
+    importJson: "Import JSON",
+    importedCount: "Imported {n}.",
+    importUnknown: "{n} are no longer in the catalog and were skipped.",
+    importInvalid: "{n} were malformed and were skipped.",
+    importNothing: "That file had no importable saved contests.",
     onlySaved: "Saved only",
     accountLead: "Your name, email, and whether you can open the admin desk.",
     roleAdmin: "Admin",
@@ -429,6 +602,45 @@ export const dictionary: Record<Lang, Dict> = {
       final: "Final",
       contest: "Contest",
       workshop: "Season",
+    },
+    siteName: "Contest Atlas",
+    seo: {
+      home: {
+        title: "Contest Atlas · Computer contest introductions and schedules",
+        desc: "Bilingual notes and 2026 schedules for 18 computer contests: olympiad, algorithms, security, systems, build & design, and online series. Filterable and subscribable.",
+      },
+      contest: {
+        title: "Contest list · Contest Atlas",
+        desc: "Filter computer contests by category, audience, team size, format, status and month, with registration and start dates.",
+      },
+      calendar: {
+        title: "Schedule year · Contest Atlas",
+        desc: "See how contests spread across each month, open any single day for its registration, qualifiers, regionals and finals, and subscribe to the feed.",
+      },
+      about: {
+        title: "About · Contest Atlas",
+        desc: "Contest Atlas is a map of contests, not the contest. Dates are compiled from recent public schedules; registration and start times follow the official notice.",
+      },
+      saved: {
+        title: "Saved contests · Contest Atlas",
+        desc: "The computer contests you have saved.",
+      },
+      login: {
+        title: "Sign in · Contest Atlas",
+        desc: "Sign in to save contests and keep a private note on each one.",
+      },
+      forgotPassword: {
+        title: "Forgot password · Contest Atlas",
+        desc: "Reset the password on your Contest Atlas account.",
+      },
+      resetPassword: {
+        title: "Set a new password · Contest Atlas",
+        desc: "Choose a new password for your Contest Atlas account.",
+      },
+      notFound: {
+        title: "Page not found · Contest Atlas",
+        desc: "That link may be wrong. Head back to the home page or the contest list.",
+      },
     },
   },
 };

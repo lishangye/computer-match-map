@@ -8,3 +8,6 @@ dev*.log
 *.err.log
 *.out.log
 
+# E2E run artifacts
+tests/e2e/screenshots/
+.e2e-mail/

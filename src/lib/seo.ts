@@ -1,0 +1,142 @@
+import type { Contest, Lang } from "@/data/types";
+// Relative, not `@/`: this module is exercised by `node --test` through
+// `seo.test.ts`, and bare node cannot resolve the path alias. Same reason
+// `contest.ts` and `export.ts` use relative paths.
+import { dictionary } from "../i18n/dictionary.ts";
+import { absoluteUrl, alternates } from "./site.ts";
+
+/** Keys of the `seo` dictionary block, one per indexable page. */
+export type SeoPage = keyof (typeof dictionary)["zh"]["seo"];
+
+type HeadMeta = { title: string } | { name: string; content: string } | Record<string, string>;
+// `hrefLang` is React's prop name and is emitted with that casing, which is fine:
+// HTML attribute names are case-insensitive, so any parser lowercases it to
+// `hreflang`. The lowercase spelling is rejected by React on the client
+// ("Invalid DOM property"), and it is only the XML side of this feature — the
+// sitemap — that is genuinely case-sensitive.
+type HeadLink = { rel: string; href: string; hrefLang?: string };
+type HeadScript = { type: string; children: string };
+
+export type SeoHead = {
+  meta: HeadMeta[];
+  links: HeadLink[];
+  scripts?: HeadScript[];
+};
+
+export type SeoInput = {
+  page: SeoPage;
+  lang: Lang;
+  /** App path this head describes, e.g. `/contest/noip`. */
+  path: string;
+  title?: string;
+  description?: string;
+  /** Extra JSON-LD graph, serialized into one `application/ld+json` block. */
+  jsonLd?: unknown;
+  /**
+   * Absolute origin from the route loader. Required during SSR; without it the
+   * URLs fall back to an invalid host, which is loud on purpose.
+   */
+  origin?: string;
+};
+
+/**
+ * Per-page `<head>`.
+ *
+ * Until this, `__root.tsx` held the only `head()` in the app, so all 18 contest
+ * pages advertised the same title and description — to a crawler they were one
+ * page. This adds a real title/description per route plus the two things a
+ * bilingual site most conspicuously lacked: a `canonical` that keeps filter
+ * queries from splitting ranking, and `hreflang` tying the zh and en versions
+ * together.
+ *
+ * No `og:*`/`twitter:*` on purpose: the workspace PWA injector owns those and
+ * overwrites whatever a route sets.
+ */
+export function seoHead({ page, lang, path, title, description, jsonLd, origin }: SeoInput): SeoHead {
+  const copy = dictionary[lang].seo[page];
+  const { zh, en } = alternates(path, origin);
+
+  const head: SeoHead = {
+    meta: [
+      { title: title ?? copy.title },
+      { name: "description", content: description ?? copy.desc },
+    ],
+    links: [
+      { rel: "canonical", href: absoluteUrl(path, origin) },
+      { rel: "alternate", hrefLang: "zh-CN", href: zh },
+      { rel: "alternate", hrefLang: "en", href: en },
+      { rel: "alternate", hrefLang: "x-default", href: zh },
+    ],
+  };
+
+  if (jsonLd) {
+    // `</script>` inside a string would close the tag early; the backslash form
+    // is valid JSON and inert in HTML.
+    const json = JSON.stringify(jsonLd).replaceAll("</", "<\\/");
+    head.scripts = [{ type: "application/ld+json", children: json }];
+  }
+
+  return head;
+}
+
+/** Read `?lang` out of a validated search object; anything unexpected is zh. */
+export function langOf(search: unknown): Lang {
+  const value = (search as { lang?: unknown } | undefined)?.lang;
+  return value === "en" ? "en" : "zh";
+}
+
+const ATTENDANCE: Record<Contest["format"]["venue"], string> = {
+  online: "https://schema.org/OnlineEventAttendanceMode",
+  onsite: "https://schema.org/OfflineEventAttendanceMode",
+  hybrid: "https://schema.org/MixedEventAttendanceMode",
+};
+
+/**
+ * JSON-LD graph for a contest page: the page itself plus one `Event` per
+ * season phase.
+ *
+ * Each phase is its own `Event` rather than one event with sub-events because
+ * that is the shape search engines render as a date in the result — a
+ * registration window and a final three months apart are not one occurrence.
+ */
+export function contestJsonLd(contest: Contest, lang: Lang, today: string): unknown {
+  const page = absoluteUrl(`/contest/${contest.slug}`);
+  const name = (zh: string, en: string) => (lang === "zh" ? zh : en);
+
+  const events = [...contest.season]
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .map((phase) => ({
+      "@type": "Event",
+      "@id": `${page}#${phase.start}-${phase.phase}`,
+      name: `${name(contest.short_zh, contest.short_en)} · ${phase.phase}`,
+      startDate: phase.start,
+      // schema.org endDate is inclusive, same convention as the season data.
+      endDate: phase.end,
+      description: name(phase.note_zh, phase.note_en),
+      url: page,
+      eventStatus:
+        phase.end < today
+          ? "https://schema.org/EventCompleted"
+          : "https://schema.org/EventScheduled",
+      eventAttendanceMode: ATTENDANCE[contest.format.venue],
+      isAccessibleForFree: true,
+      organizer: { "@type": "Organization", name: name(contest.organizer_zh, contest.organizer_en) },
+      superEvent: { "@id": page },
+    }));
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": page,
+        name: name(contest.name_zh, contest.name_en),
+        description: name(contest.summary_zh, contest.summary_en),
+        url: page,
+        inLanguage: lang === "zh" ? "zh-CN" : "en",
+        isPartOf: { "@id": absoluteUrl("/contest") },
+      },
+      ...events,
+    ],
+  };
+}

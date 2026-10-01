@@ -1,13 +1,18 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
+import { SavedExportBar } from "@/components/saved-export";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
+import { langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
 
 export const Route = createFileRoute("/saved")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
+  loader: seoOriginLoader,
+  head: ({ match, loaderData }) => seoHead({ page: "saved", lang: langOf(match.search), path: "/saved", origin: loaderData?.origin }),
   component: SavedPage,
 });
 
@@ -40,6 +45,7 @@ function SavedPage() {
           {items.length} {t.results}
         </p>
       </div>
+      <SavedExportBar />
       {items.length === 0 ? (
         <div className="rounded-card border border-dashed border-fg/15 px-4 py-12 text-center">
           <h2 className="text-lg font-semibold">{t.savedEmpty}</h2>

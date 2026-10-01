@@ -6,8 +6,17 @@ import type {
   PhaseKey,
   SeasonPhase,
 } from "@/data/types";
+// Relative, not `@/lib/search`: this module is reached by `node --test` through
+// `contest.test.ts`, and bare node cannot resolve the `@/` alias. Same reason
+// `client.server.ts` and `db.ts` use relative paths.
+import { relevance, tokenize } from "./search.ts";
 
 const LIVE = new Set<PhaseKey>(["prelim", "regional", "final", "contest", "workshop"]);
+
+/** True for phases where the contest is actually being run (not just sign-up). */
+export function isLivePhase(phase: SeasonPhase): boolean {
+  return LIVE.has(phase.phase);
+}
 
 /** Default calendar day for contest status — Asia/Shanghai (UTC+8). */
 export const DEFAULT_CONTEST_TZ = "Asia/Shanghai";
@@ -23,6 +32,74 @@ export function todayISO(date = new Date(), timeZone = DEFAULT_CONTEST_TZ): stri
     month: "2-digit",
     day: "2-digit",
   }).format(date);
+}
+
+/** Human "last updated" line, or null when the stamp is missing/unparseable. */
+export type Freshness = { date: string; iso: string; staleDays: number } | null;
+
+const POSTGRES_STAMP = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+-]\d{2})(?::?(\d{2}))?$/;
+
+/**
+ * Parse `contests.updated_at` into an absolute instant.
+ *
+ * The two backends hand back different text for the same `timestamptz`, which
+ * is exactly the divergence `db.ts` normalizes elsewhere:
+ *   - `pg`      → `2026-10-01 04:34:56.789+00`   (from `::text`)
+ *   - `PGLite`  → the default `Date` stringified by the store
+ *
+ * The Postgres shape is matched first on purpose: handing it straight to
+ * `new Date()` makes V8 read it as LOCAL time and silently drops the offset,
+ * which can land on the wrong calendar day. `+00` is also not valid ISO, so
+ * the offset gets a `:00` before parsing.
+ */
+function parseUpdatedAt(value: string): Date | null {
+  const pg = POSTGRES_STAMP.exec(value.trim());
+  if (pg) {
+    const [, date, time, sign, hours] = pg;
+    const offset = `${sign}:${hours ?? "00"}`;
+    const parsed = new Date(`${date}T${time}${offset}`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const fallback = new Date(value);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+/**
+ * How fresh a contest record is, in the site's Asia/Shanghai calendar day.
+ *
+ * This is the time the RECORD was written (an admin-console or Agent API
+ * write), not a claim that a human re-checked the dates against the official
+ * site — `staleDays` counts days since the write, so a freshly seeded row
+ * reads as fresh even though nobody verified it. Returns null when there is no
+ * usable stamp, so the UI can say "unknown" instead of inventing a date.
+ */
+export function freshnessOf(contest: Pick<Contest, "updatedAt">, today = todayISO()): Freshness {
+  if (!contest.updatedAt) return null;
+  const when = parseUpdatedAt(contest.updatedAt);
+  if (!when) return null;
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: DEFAULT_CONTEST_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(when);
+  const days = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000,
+  );
+  return {
+    date: formatDay(day, "zh"),
+    iso: day,
+    staleDays: Number.isFinite(days) ? days : 0,
+  };
+}
+
+function formatDay(day: string, lang: Lang): string {
+  const [y, m, d] = day.split("-").map(Number);
+  if (lang === "zh") return `${y}年${m}月${d}日`;
+  const month = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y!, (m ?? 1) - 1, d ?? 1)),
+  );
+  return `${month} ${d}, ${y}`;
 }
 
 export function statusOf(contest: Contest, today = todayISO()): ContestStatus {
@@ -83,24 +160,11 @@ function nextDeadline(contest: Contest, today: string): number {
 }
 
 export function filterContests(list: Contest[], query: ContestQuery, today = todayISO()): Contest[] {
-  const q = query.q?.trim().toLowerCase();
+  // `tokenize` never returns an empty array for a non-blank query, so a stray
+  // space or a lone "（）" degrades to a single token instead of matching all.
+  const tokens = tokenize(query.q ?? "");
   const filtered = list.filter((contest) => {
-    if (q) {
-      const blob = [
-        contest.name_zh,
-        contest.name_en,
-        contest.short_zh,
-        contest.short_en,
-        contest.organizer_zh,
-        contest.organizer_en,
-        contest.summary_zh,
-        contest.summary_en,
-        ...contest.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!blob.includes(q)) return false;
-    }
+    if (tokens.length > 0 && relevance(contest, tokens) === 0) return false;
     if (query.category && query.category !== "all" && contest.category !== query.category) return false;
     if (query.audience && query.audience !== "all" && contest.audience !== query.audience) return false;
     if (query.team && query.team !== "all" && contest.format.team !== "both" && contest.format.team !== query.team) {
@@ -123,7 +187,14 @@ export function filterContests(list: Contest[], query: ContestQuery, today = tod
     return true;
   });
 
-  const sort = query.sort ?? "start";
+  // A search is a relevance question, so relevance wins by default while one is
+  // active — but an explicit choice from the dropdown still gets its way.
+  const sort = query.sort ?? (tokens.length > 0 ? "relevance" : "start");
+  if (sort === "relevance" && tokens.length > 0) {
+    return filtered.sort(
+      (a, b) => relevance(b, tokens) - relevance(a, tokens) || b.popularity - a.popularity,
+    );
+  }
   return filtered.sort((a, b) => {
     if (sort === "hot") return b.popularity - a.popularity || a.id.localeCompare(b.id);
     if (sort === "deadline") return nextDeadline(a, today) - nextDeadline(b, today) || b.popularity - a.popularity;
@@ -172,31 +243,91 @@ export function addDays(iso: string, days: number): string {
   return `${year}-${month}-${day}`;
 }
 
-function icsEscape(value: string): string {
-  return value.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll(",", "\\,").replaceAll(";", "\\;");
-}
+/** One VEVENT. `end` is inclusive; ICS DTEND is exclusive, so it gets +1 day. */
+export type IcsEvent = {
+  uid: string;
+  start: string;
+  end: string;
+  title: string;
+  description: string;
+  url: string;
+};
 
-export function downloadIcs(
-  filename: string,
-  events: { uid: string; start: string; end: string; title: string; description: string; url: string }[],
-): void {
+const fold = (value: string): string =>
+  value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("\n", "\\n")
+    .replaceAll(",", "\\,")
+    .replaceAll(";", "\\;");
+
+/** RFC 5545 wants CRLF line endings; some clients are strict about it. */
+const CRLF = "\r\n";
+
+/**
+ * Build a VCALENDAR document as text.
+ *
+ * Pure and DOM-free so the same builder serves the in-page download and the
+ * subscribable `/api/ics` endpoint — a feed that drifted from the download
+ * would be worse than no feed.
+ */
+export function buildIcs(events: IcsEvent[], opts: { name?: string; refresh?: string } = {}): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Contest Atlas//ZH", "CALSCALE:GREGORIAN"];
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    `PRODID:-//Contest Atlas//${opts.name ?? "ZH"}`,
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+  ];
+  if (opts.refresh) lines.push(`X-PUBLISHED-TTL:${opts.refresh}`, `REFRESH-INTERVAL;VALUE=DURATION:${opts.refresh}`);
   for (const event of events) {
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${icsEscape(event.uid)}`,
+      `UID:${fold(event.uid)}`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${event.start.replaceAll("-", "")}`,
       `DTEND;VALUE=DATE:${addDays(event.end, 1).replaceAll("-", "")}`,
-      `SUMMARY:${icsEscape(event.title)}`,
-      `DESCRIPTION:${icsEscape(event.description)}`,
-      `URL:${event.url}`,
+      `SUMMARY:${fold(event.title)}`,
+      `DESCRIPTION:${fold(event.description)}`,
+      `URL:${fold(event.url)}`,
       "END:VEVENT",
     );
   }
   lines.push("END:VCALENDAR");
-  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  return lines.join(CRLF) + CRLF;
+}
+
+/** The VEVENTs for one contest's whole season. */
+export function contestIcsEvents(
+  contest: Contest,
+  lang: Lang,
+  phaseLabel: (phase: PhaseKey) => string,
+): IcsEvent[] {
+  return [...contest.season]
+    .sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase))
+    .map((phase) => ({
+      uid: `${contest.slug}-${phase.start}-${phase.phase}@contest-atlas`,
+      start: phase.start,
+      end: phase.end,
+      title: `${lang === "zh" ? contest.short_zh : contest.short_en} · ${phaseLabel(phase.phase)}`,
+      description: lang === "zh" ? phase.note_zh : phase.note_en,
+      url: contest.official_url,
+    }));
+}
+
+/** Every phase of every contest that has a schedule, ordered by start date. */
+export function catalogIcsEvents(
+  contests: Contest[],
+  lang: Lang,
+  phaseLabel: (phase: PhaseKey) => string,
+): IcsEvent[] {
+  return contests
+    .flatMap((contest) => contestIcsEvents(contest, lang, phaseLabel))
+    .sort((a, b) => a.start.localeCompare(b.start) || a.uid.localeCompare(b.uid));
+}
+
+export function downloadIcs(filename: string, events: IcsEvent[]): void {
+  const blob = new Blob([buildIcs(events)], { type: "text/calendar;charset=utf-8" });
   const href = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = href;

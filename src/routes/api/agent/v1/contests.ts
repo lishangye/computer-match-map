@@ -12,11 +12,12 @@ import {
   toPublicContest,
   validateContestInput,
 } from "@/lib/contests-store.server";
+import { dispatchAgentWebhook } from "@/lib/agent/webhook.server";
 
 export const Route = createFileRoute("/api/agent/v1/contests")({
   server: {
     handlers: {
-      OPTIONS: async () => corsPreflight(),
+      OPTIONS: async ({ request }) => corsPreflight(request),
       GET: async ({ request }) => {
         const gate = await requireAgentAuth(request, "contests:read");
         if ("response" in gate) return gate.response;
@@ -26,16 +27,19 @@ export const Route = createFileRoute("/api/agent/v1/contests")({
         const includeHidden = url.searchParams.get("include_hidden") === "1" ||
           url.searchParams.get("include_hidden") === "true";
         const rows = await listAll({ q, category, includeHidden });
-        return jsonOk({
-          items: rows.map((row) => ({
-            ...toPublicContest(row),
-            hidden: row.hidden,
-            note_zh: row.note_zh,
-            note_en: row.note_en,
-            updated_at: row.updated_at,
-          })),
-          count: rows.length,
-        });
+        return jsonOk(
+          {
+            items: rows.map((row) => ({
+              ...toPublicContest(row),
+              hidden: row.hidden,
+              note_zh: row.note_zh,
+              note_en: row.note_en,
+              updated_at: row.updated_at,
+            })),
+            count: rows.length,
+          },
+          { request },
+        );
       },
       POST: async ({ request }) => {
         const gate = await requireAgentAuth(request, "contests:write");
@@ -50,14 +54,24 @@ export const Route = createFileRoute("/api/agent/v1/contests")({
           const input = validateContestInput(body);
           const created = await create(input, gate.auth.actorId);
           await auditAgent(gate.auth, "agent.contests.create", created.slug, { id: created.id }, request);
+          // Awaited, but a failure here is reported, not propagated: the row is
+          // already committed and a 500 would invite the client to retry a create.
+          const hook = await dispatchAgentWebhook({
+            url: gate.auth.webhookUrl,
+            tokenId: gate.auth.tokenId,
+            event: "contest.created",
+            slug: created.slug,
+            payload: { ...toPublicContest(created) },
+          });
           return jsonOk(
             {
               ...toPublicContest(created),
               hidden: created.hidden,
               note_zh: created.note_zh,
               note_en: created.note_en,
+              webhook: hook,
             },
-            { status: 201 },
+            { status: 201, request },
           );
         } catch (err) {
           const message = err instanceof Error ? err.message : "Error";

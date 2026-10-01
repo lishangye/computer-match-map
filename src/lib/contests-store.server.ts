@@ -13,8 +13,13 @@ import type {
   VenueFormat,
 } from "@/data/types";
 import { getSql } from "@/lib/db";
+import { relevance, tokenize } from "@/lib/search";
 
-export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Canonical home is `slug.ts` (browser-safe). Imported for local use AND
+// re-exported so the existing `import { SLUG_RE } from
+// "@/lib/contests-store.server"` call sites keep resolving unchanged.
+import { SLUG_RE } from "@/lib/slug";
+export { SLUG_RE };
 
 export type StoredContest = Contest & {
   hidden: boolean;
@@ -462,25 +467,13 @@ export async function listAll(opts?: {
   if (opts?.category && opts.category !== "all") {
     list = list.filter((c) => c.category === opts.category);
   }
-  const q = opts?.q?.trim().toLowerCase();
-  if (q) {
-    list = list.filter((c) => {
-      const blob = [
-        c.name_zh,
-        c.name_en,
-        c.short_zh,
-        c.short_en,
-        c.organizer_zh,
-        c.organizer_en,
-        c.summary_zh,
-        c.summary_en,
-        c.slug,
-        ...c.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return blob.includes(q);
-    });
+  // Same tokenizer/scorer as the public list, so a query typed into the admin
+  // console and into /contest cannot rank the same catalog two different ways.
+  const tokens = tokenize(opts?.q ?? "");
+  if (tokens.length > 0) {
+    list = list
+      .filter((c) => relevance(c, tokens) > 0)
+      .sort((a, b) => relevance(b, tokens) - relevance(a, tokens) || b.popularity - a.popularity);
   }
   return list;
 }
@@ -625,5 +618,7 @@ export async function listHiddenSlugs(): Promise<string[]> {
 }
 
 export function toPublicContest(stored: StoredContest): Contest {
-  return contestPayload(stored);
+  // `contestPayload` whitelists the persisted document on purpose, so the
+  // freshness stamp rides alongside it instead of inside it.
+  return { ...contestPayload(stored), updatedAt: stored.updated_at };
 }

@@ -15,8 +15,12 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdminConsoleRouteImport } from './routes/admin-console'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SavedRouteImport } from './routes/saved'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AdminConsoleIndexRouteImport } from './routes/admin-console/index'
 import { Route as AdminConsoleApiTokensRouteImport } from './routes/admin-console/api-tokens'
 import { Route as AdminConsoleContestsRouteImport } from './routes/admin-console/contests'
@@ -24,6 +28,8 @@ import { Route as AdminConsoleLogsRouteImport } from './routes/admin-console/log
 import { Route as AdminConsoleNoticesRouteImport } from './routes/admin-console/notices'
 import { Route as AdminConsoleSessionsRouteImport } from './routes/admin-console/sessions'
 import { Route as AdminConsoleUsersRouteImport } from './routes/admin-console/users'
+import { Route as ApiIcsRouteImport } from './routes/api/ics'
+import { Route as ApiMailStatusRouteImport } from './routes/api/mail-status'
 import { Route as ContestIndexRouteImport } from './routes/contest/index'
 import { Route as ContestSlugRouteImport } from './routes/contest/$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -61,14 +67,34 @@ const CalendarRoute = CalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SavedRoute = SavedRouteImport.update({
   id: '/saved',
   path: '/saved',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminConsoleIndexRoute = AdminConsoleIndexRouteImport.update({
@@ -105,6 +131,16 @@ const AdminConsoleUsersRoute = AdminConsoleUsersRouteImport.update({
   id: '/users',
   path: '/users',
   getParentRoute: () => AdminConsoleRoute,
+} as any)
+const ApiIcsRoute = ApiIcsRouteImport.update({
+  id: '/api/ics',
+  path: '/api/ics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMailStatusRoute = ApiMailStatusRouteImport.update({
+  id: '/api/mail-status',
+  path: '/api/mail-status',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ContestIndexRoute = ContestIndexRouteImport.update({
   id: '/contest/',
@@ -144,14 +180,20 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
   '/calendar': typeof CalendarRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
   '/admin-console/users': typeof AdminConsoleUsersRoute
+  '/api/ics': typeof ApiIcsRoute
+  '/api/mail-status': typeof ApiMailStatusRoute
   '/contest/$slug': typeof ContestSlugRoute
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
@@ -166,14 +208,20 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
   '/admin-console/users': typeof AdminConsoleUsersRoute
+  '/api/ics': typeof ApiIcsRoute
+  '/api/mail-status': typeof ApiMailStatusRoute
   '/contest/$slug': typeof ContestSlugRoute
   '/admin-console': typeof AdminConsoleIndexRoute
   '/contest': typeof ContestIndexRoute
@@ -190,14 +238,20 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
   '/calendar': typeof CalendarRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
   '/admin-console/users': typeof AdminConsoleUsersRoute
+  '/api/ics': typeof ApiIcsRoute
+  '/api/mail-status': typeof ApiMailStatusRoute
   '/contest/$slug': typeof ContestSlugRoute
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
@@ -215,14 +269,20 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin-console'
     | '/calendar'
+    | '/forgot-password'
     | '/login'
+    | '/reset-password'
+    | '/robots.txt'
     | '/saved'
+    | '/sitemap.xml'
     | '/admin-console/api-tokens'
     | '/admin-console/contests'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
     | '/admin-console/users'
+    | '/api/ics'
+    | '/api/mail-status'
     | '/contest/$slug'
     | '/admin-console/'
     | '/contest/'
@@ -237,14 +297,20 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/calendar'
+    | '/forgot-password'
     | '/login'
+    | '/reset-password'
+    | '/robots.txt'
     | '/saved'
+    | '/sitemap.xml'
     | '/admin-console/api-tokens'
     | '/admin-console/contests'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
     | '/admin-console/users'
+    | '/api/ics'
+    | '/api/mail-status'
     | '/contest/$slug'
     | '/admin-console'
     | '/contest'
@@ -260,14 +326,20 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin-console'
     | '/calendar'
+    | '/forgot-password'
     | '/login'
+    | '/reset-password'
+    | '/robots.txt'
     | '/saved'
+    | '/sitemap.xml'
     | '/admin-console/api-tokens'
     | '/admin-console/contests'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
     | '/admin-console/users'
+    | '/api/ics'
+    | '/api/mail-status'
     | '/contest/$slug'
     | '/admin-console/'
     | '/contest/'
@@ -284,8 +356,14 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   AdminConsoleRoute: typeof AdminConsoleRouteWithChildren
   CalendarRoute: typeof CalendarRoute
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
   SavedRoute: typeof SavedRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ApiIcsRoute: typeof ApiIcsRoute
+  ApiMailStatusRoute: typeof ApiMailStatusRoute
   ContestSlugRoute: typeof ContestSlugRoute
   ContestIndexRoute: typeof ContestIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -337,6 +415,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -344,11 +429,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/saved': {
       id: '/saved'
       path: '/saved'
       fullPath: '/saved'
       preLoaderRoute: typeof SavedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin-console/': {
@@ -399,6 +505,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin-console/users'
       preLoaderRoute: typeof AdminConsoleUsersRouteImport
       parentRoute: typeof AdminConsoleRoute
+    }
+    '/api/ics': {
+      id: '/api/ics'
+      path: '/api/ics'
+      fullPath: '/api/ics'
+      preLoaderRoute: typeof ApiIcsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mail-status': {
+      id: '/api/mail-status'
+      path: '/api/mail-status'
+      fullPath: '/api/mail-status'
+      preLoaderRoute: typeof ApiMailStatusRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/contest/': {
       id: '/contest/'
@@ -487,8 +607,14 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   AdminConsoleRoute: AdminConsoleRouteWithChildren,
   CalendarRoute: CalendarRoute,
+  ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
   SavedRoute: SavedRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ApiIcsRoute: ApiIcsRoute,
+  ApiMailStatusRoute: ApiMailStatusRoute,
   ContestSlugRoute: ContestSlugRoute,
   ContestIndexRoute: ContestIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

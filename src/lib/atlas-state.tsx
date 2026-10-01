@@ -18,6 +18,8 @@ type AtlasValue = {
   catalog: Contest[];
   catalogReady: boolean;
   toggle: (slug: string) => void;
+  /** Idempotent bulk add, used by the saved-list import. */
+  addSaved: (slug: string) => void;
   refreshCatalog: () => void;
 };
 
@@ -87,6 +89,37 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
     };
   }, [isPending, userId]);
 
+  /**
+   * Idempotent add, for bulk operations like importing an exported saved list.
+   * `toggle` is the wrong primitive there: re-importing a file would flip every
+   * already-saved contest back off.
+   */
+  const addSaved = useCallback(
+    (slug: string) => {
+      if (!userId) return;
+      let changed = false;
+      setSlugs((current) => {
+        if (current.includes(slug)) return current;
+        changed = true;
+        return [slug, ...current];
+      });
+      // `changed` is read after the updater runs synchronously during this call,
+      // so the server write only fires for slugs that were genuinely new.
+      if (!changed) return;
+      void toggleFavorite({ data: slug })
+        .then((result) => {
+          if (!result.favorited) return;
+          setSlugs((current) => (current.includes(slug) ? current : [slug, ...current]));
+        })
+        .catch(() => {
+          void getMyAtlas()
+            .then((me) => setSlugs(me.slugs))
+            .catch(() => undefined);
+        });
+    },
+    [userId],
+  );
+
   const toggle = useCallback(
     (slug: string) => {
       if (!userId) return;
@@ -117,10 +150,11 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
       hiddenSlugs,
       catalog,
       catalogReady,
+      addSaved,
       toggle,
       refreshCatalog,
     }),
-    [catalog, catalogReady, hiddenSlugs, isPending, ready, refreshCatalog, role, slugs, toggle, user],
+    [addSaved, catalog, catalogReady, hiddenSlugs, isPending, ready, refreshCatalog, role, slugs, toggle, user],
   );
 
   return <AtlasContext.Provider value={value}>{children}</AtlasContext.Provider>;

@@ -8,13 +8,16 @@ import {
 export const Route = createFileRoute("/api/agent/v1/health")({
   server: {
     handlers: {
-      OPTIONS: async () => corsPreflight(),
-      GET: async () =>
-        jsonOk({
-          status: "ok",
-          version: AGENT_API_VERSION,
-          service: "contest-atlas-agent",
-        }),
+      OPTIONS: async ({ request }) => corsPreflight(request),
+      GET: async ({ request }) =>
+        jsonOk(
+          {
+            status: "ok",
+            version: AGENT_API_VERSION,
+            service: "contest-atlas-agent",
+          },
+          { request },
+        ),
     },
   },
 });

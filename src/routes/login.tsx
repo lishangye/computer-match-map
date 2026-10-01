@@ -4,11 +4,15 @@ import type { Lang } from "@/data/types";
 import { GROK_PROVIDERS, authClient, signIn } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useI18n } from "@/lib/i18n";
+import { langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
+  loader: seoOriginLoader,
+  head: ({ match, loaderData }) => seoHead({ page: "login", lang: langOf(match.search), path: "/login", origin: loaderData?.origin }),
   component: LoginPage,
 });
 
@@ -115,6 +119,15 @@ function LoginPage() {
         <button type="submit" disabled={busy} className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60">
           {busy ? t.working : mode === "up" ? t.signUp : t.signIn}
         </button>
+        {mode === "in" ? (
+          <Link
+            to="/forgot-password"
+            search={{ lang }}
+            className="inline-flex h-9 items-center justify-center text-sm text-muted hover:text-fg"
+          >
+            {t.forgotTitle}
+          </Link>
+        ) : null}
       </form>
       <div className="space-y-2">
         {GROK_PROVIDERS.map((provider) => (

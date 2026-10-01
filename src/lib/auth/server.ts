@@ -37,6 +37,7 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
+import { mailLogUrl, sendMail } from "./mailer";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { pgliteDialect } from "./pglite-dialect";
@@ -258,8 +259,39 @@ export const auth = betterAuth({
   // Local email/password — toggled only via `./email-password` (not a plugin).
   // minPasswordLength 5 is TEMPORARY so the bootstrap admin password `admin` works;
   // raise back to 8+ once that credential is rotated.
+  //
+  // `sendResetPassword` is what makes a forgotten password recoverable at all.
+  // Without it Better Auth has no way to hand a user a reset link, and the only
+  // way back into an account is an admin editing it in the console.
   ...(emailAndPasswordEnabled && !productionCredsMissing
-    ? { emailAndPassword: { enabled: true, minPasswordLength: 5 } }
+    ? {
+        emailAndPassword: {
+          enabled: true,
+          minPasswordLength: 5,
+          sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+            const result = await sendMail({
+              to: user.email,
+              subject: "重置你的赛图密码 / Reset your Contest Atlas password",
+              text: [
+                "有人（可能不是你）请求重置这个账号的密码。",
+                "打开下面的链接设置新密码，链接 1 小时内有效：",
+                "",
+                url,
+                "",
+                "如果不是你本人，无需任何操作，忽略这封信即可。",
+                "",
+                "Someone asked to reset the password for this account.",
+                "Open the link below to set a new one (valid for 1 hour):",
+                "",
+                url,
+              ].join("\n"),
+            });
+            console.info(
+              `[mail] password reset for ${user.email}: ${result.reason} (${mailLogUrl(url)})`,
+            );
+          },
+        },
+      }
     : {}),
 
   // Always-on rate limits (stricter on sign-up). Preview + production.

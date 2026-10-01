@@ -1,11 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
 import { useI18n } from "@/lib/i18n";
+import { langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
 
 export const Route = createFileRoute("/about")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
+  loader: seoOriginLoader,
+  head: ({ match, loaderData }) => seoHead({ page: "about", lang: langOf(match.search), path: "/about", origin: loaderData?.origin }),
   component: AboutPage,
 });
 

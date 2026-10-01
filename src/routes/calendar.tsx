@@ -1,15 +1,21 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Lang } from "@/data/types";
+import { MonthCalendar } from "@/components/month-calendar";
+import { SubscribeCard } from "@/components/subscribe-card";
 import { contestsInMonth, formatRange, overlapsMonth, todayISO } from "@/lib/contest";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
+import { langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/calendar")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
+  loader: seoOriginLoader,
+  head: ({ match, loaderData }) => seoHead({ page: "calendar", lang: langOf(match.search), path: "/calendar", origin: loaderData?.origin }),
   component: CalendarPage,
 });
 
@@ -68,6 +74,10 @@ function CalendarPage() {
           );
         })}
       </div>
+
+      <MonthCalendar year={year} month={month} contests={visible} />
+
+      <SubscribeCard year={year} month={month} />
 
       <section>
         <h2 className="text-xl font-semibold">

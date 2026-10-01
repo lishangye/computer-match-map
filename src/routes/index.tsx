@@ -4,6 +4,8 @@ import type { ContestStatus, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
 import { contestsInMonth, statusOf, todayISO } from "@/lib/contest";
+import { langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -12,13 +14,15 @@ export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
-  loader: async (): Promise<{ notices: NoticeRow[] }> => {
+  loader: async (): Promise<{ notices: NoticeRow[]; origin: string }> => {
     try {
-      return { notices: await listNotices() };
+      return { notices: await listNotices(), ...(await seoOriginLoader()) };
     } catch {
-      return { notices: [] };
+      return { notices: [], ...(await seoOriginLoader()) };
     }
   },
+  head: ({ match, loaderData }) =>
+    seoHead({ page: "home", lang: langOf(match.search), path: "/", origin: loaderData?.origin }),
   component: Home,
 });
 
@@ -26,7 +30,7 @@ const buckets: ContestStatus[] = ["open", "upcoming", "ongoing"];
 
 function Home() {
   const { lang, t } = useI18n();
-  const { catalog, catalogReady, hiddenSlugs } = useAtlas();
+  const { catalog, hiddenSlugs } = useAtlas();
   const publicCatalog = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
   const { notices } = Route.useLoaderData();
   const today = todayISO();

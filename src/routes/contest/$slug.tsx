@@ -2,16 +2,43 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import type { Contest, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { ContestNote } from "@/components/contest-note";
+import { SubscribeCard } from "@/components/subscribe-card";
 import { FavoriteButton } from "@/components/favorite-button";
 import { StatusChip } from "@/components/status-chip";
-import { downloadIcs, formatRange, relatedContests, statusOf } from "@/lib/contest";
+import { contestIcsEvents, downloadIcs, formatRange, freshnessOf, relatedContests, statusOf, todayISO } from "@/lib/contest";
+import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
+import { publicContestBySlug } from "@/lib/admin/console.functions";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
+import { dictionary } from "@/i18n/dictionary";
 
 export const Route = createFileRoute("/contest/$slug")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
+  // The body reads the catalog from `AtlasProvider`, which is client state
+  // seeded from the static file. `head()` gets neither that nor React context,
+  // so this loader is what makes a per-contest <title> and JSON-LD possible,
+  // and it means the head reflects admin edits rather than the seed file.
+  loader: async ({ params }): Promise<{ contest: Contest | null; origin: string }> => ({
+    contest: await publicContestBySlug({ data: params.slug }).catch(() => null),
+    ...(await seoOriginLoader()),
+  }),
+  head: ({ match, params, loaderData }) => {
+    const lang = langOf(match.search);
+    const contest = loaderData?.contest ?? null;
+    const brand = dictionary[lang].siteName;
+    return seoHead({
+      page: "contest",
+      lang,
+      path: `/contest/${params.slug}`,
+      title: contest ? `${lang === "zh" ? contest.name_zh : contest.name_en} - ${brand}` : brand,
+      description: contest ? (lang === "zh" ? contest.summary_zh : contest.summary_en) : undefined,
+      jsonLd: contest ? contestJsonLd(contest, lang, todayISO()) : undefined,
+      origin: loaderData?.origin,
+    });
+  },
   component: ContestDetail,
 });
 
@@ -19,10 +46,13 @@ function ContestDetail() {
   const { slug } = Route.useParams();
   const { lang, t } = useI18n();
   const { catalog, catalogReady, hiddenSlugs } = useAtlas();
-  const contest: Contest | undefined = catalogReady
-    ? catalog.find((item) => item.slug === slug)
-    : undefined;
-  if (!catalogReady) {
+  // `catalog` is seeded synchronously, so a seeded contest renders on the very
+  // first pass instead of waiting on `catalogReady` (which only flips inside an
+  // effect, leaving SSR a bare skeleton for every detail page).
+  const contest: Contest | undefined = catalog.find((item) => item.slug === slug);
+  // Not in the seed yet — most likely an admin-created contest. Hold the
+  // skeleton until the DB catalog settles rather than flashing "not found".
+  if (!contest && !catalogReady) {
     return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;
   }
 
@@ -55,18 +85,10 @@ function ContestDetail() {
   const related = relatedContests(catalog, contest);
   const phases = [...contest.season].sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase));
 
+  const fresh = freshnessOf(contest);
+
   const exportAll = () => {
-    downloadIcs(
-      `${contest.slug}.ics`,
-      phases.map((phase) => ({
-        uid: `${contest.slug}-${phase.start}-${phase.phase}@contest-atlas`,
-        start: phase.start,
-        end: phase.end,
-        title: `${pick(contest.short_zh, contest.short_en)} · ${t.phase[phase.phase]}`,
-        description: pick(phase.note_zh, phase.note_en),
-        url: contest.official_url,
-      })),
-    );
+    downloadIcs(`${contest.slug}.ics`, contestIcsEvents(contest, lang, (phase) => t.phase[phase] ?? phase));
   };
 
   return (
@@ -123,9 +145,12 @@ function ContestDetail() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">{t.timeline}</h2>
           {phases.length > 0 ? (
-            <button type="button" onClick={exportAll} className="h-11 rounded-lg border border-fg/15 px-3 text-sm">
-              {t.addAll}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <SubscribeCard slug={contest.slug} compact />
+              <button type="button" onClick={exportAll} className="h-11 rounded-lg border border-fg/15 px-3 text-sm">
+                {t.addAll}
+              </button>
+            </div>
           ) : null}
         </div>
         {contest.periodic ? <p className="mt-3 text-sm text-muted">{t.noIcs}</p> : null}
@@ -171,6 +196,10 @@ function ContestDetail() {
           ))}
         </ul>
       </section>
+
+      <p className="text-xs text-muted">
+        {t.lastUpdated}：{fresh ? fresh.date : t.updatedUnknown}
+      </p>
 
       {related.length > 0 ? (
         <section>
