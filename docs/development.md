@@ -37,8 +37,13 @@ Open `http://localhost:8080`. Avoid killing a healthy `:8080` process unnecessar
 | `npm run db:migrate` | Apply `migrations/*.sql` once each |
 | `npm run preview` | Preview built app (also via with-app-env) |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Script + selected `src/lib` tests |
+| `npm test` | Unit, data-integrity and i18n-parity tests (no server needed) |
+| `npm run e2e` | End-to-end suite against a running server — see [testing.md](./testing.md) |
 | `npm run lint` / `format` | ESLint / Prettier |
+
+Before calling a change done: `npm run typecheck && npm test && npm run lint`, then
+`npm run e2e` with a dev server up. The e2e suite is where SSR HTML, hydration and
+API-contract defects show up; unit tests cannot see them.
 
 ## Database in dev
 
