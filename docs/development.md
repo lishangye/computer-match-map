@@ -35,11 +35,22 @@ Open `http://localhost:8080`. Avoid killing a healthy `:8080` process unnecessar
 | `npm run dev` | Local SSR/dev server on `:8080` |
 | `npm run build` | Production build + `db:migrate` |
 | `npm run db:migrate` | Apply `migrations/*.sql` once each |
-| `npm run preview` | Preview built app (also via with-app-env) |
+| `npm run preview` | Preview built app (also via with-app-env). Serves `.vercel/output` on `:8081` |
+| `npm run preview:restart` / `preview:stop` | Port-owner wrapper for the preview. **Linux sandbox only** — it enumerates port owners through `/proc`, so it exits with `no /proc` on Windows. Off Linux, start `npm run preview` directly. |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit, data-integrity and i18n-parity tests (no server needed) |
 | `npm run e2e` | End-to-end suite against a running server — see [testing.md](./testing.md) |
 | `npm run lint` / `format` | ESLint / Prettier |
+
+### Previewing the production build
+
+`npm run preview` needs a database. Without `DATABASE_URL` it falls back to PGLite, whose WASM assets are
+not in the Nitro bundle — `.vercel/output/functions/__server.func/_libs/` holds only the `.mjs` — so the
+first request that touches the DB ends the process. The SSR shell still serves (`GET /` returns 200 with
+real HTML), so a working home page is **not** evidence the build is sound.
+
+To verify the built output for real, point `DATABASE_URL` at a reachable Postgres first.
+The full explanation, with the measured evidence, is in [test-report.md](./test-report.md).
 
 Before calling a change done: `npm run typecheck && npm test && npm run lint`, then
 `npm run e2e` with a dev server up. The e2e suite is where SSR HTML, hydration and

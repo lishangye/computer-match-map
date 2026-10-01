@@ -295,8 +295,31 @@ Vary: Origin      Access-Control-Allow-Origin: null
 | --- | --- |
 | `multiplayer/p2p.ts`（21KB WebRTC 信令） | 依赖 `RTCPeerConnection`，裸 Node 无法测；需要真实浏览器多端环境 |
 | 通知栏 `notices` 的增删改 | 同上，属控制台 |
-| 生产构建产物的浏览器渲染 | `npm run preview` 在 Windows 上崩溃（既有缺陷：构建产物缺 PGLite 的 wasm 资源，Nitro asset tracing 没跟到）。Vercel 上有 `DATABASE_URL` 走 Neon，不受影响 |
 | `webcal://` 的 https 分支 | 本地是 http，无法触发 |
-| 邮件真实投递 | 无 SMTP/provider。应用侧逻辑已用本地接收端验证，投载本身未验证 |
-| **生产构建产物的浏览器渲染** | `npm run preview` 在 Windows 上崩溃（既有缺陷：Nitro asset tracing 没跟到 PGLite 的 wasm 资源；本地无 `DATABASE_URL` 才会走 PGLite）。`npm run build` 本身通过，但**这一轮的改动没有在构建产物上跑过浏览器验证**——只验过 dev server。Vercel 上有 `DATABASE_URL` 走 Neon，预期不受影响，但这是推断不是实测 |
+| 邮件真实投递 | 无 SMTP/provider。应用侧逻辑已用本地接收端验证，投递本身未验证 |
+| **生产构建产物的浏览器渲染** | 见下方「生产构建为什么在本机起不来」（本轮实测，已修正此前不准确的归因） |
 | 限流的跨实例一致性 | DB 计数按设计跨实例有效，但只在一台机器上验证过 |
+
+### 生产构建为什么在本机起不来（本轮实测，修正此前的归因）
+
+此前记的是「`npm run preview` 在 Windows 上崩溃，Nitro asset tracing 没跟到 wasm 资源」。前半句对、
+归因错，而且中间还有一层被漏掉的。实测过程与结论：
+
+1. **`npm run preview:restart` 在本机根本跑不起来**，但不是 Vite 的问题：`scripts/preview.mjs` 第 338 行
+   硬性检查 `/proc/self`，用来枚举端口占用进程。这是 Linux 沙箱专用脚本。**要验产物必须直接 `npm run preview`**，
+   绕开这个包装脚本。
+2. **直接起 `vite preview` 是能服务的**：Nitro vercel preset 从 `.vercel/output` 提供服务，`GET /` 返回
+   **200 / text/html / 23.6KB**，内容是真实的 SSR 首页（含 `<h1>` 与 feed 的 `rel=alternate`）。**产物本身没有坏。**
+3. **第一个碰数据库的请求会打死进程。** 本机没有 `DATABASE_URL`，于是走 PGLite 回退；PGLite 的 WASM 资源
+   没有进 Nitro 产物——`.vercel/output/functions/__server.func/_libs/` 里**只有 `electric-sql__pglite.mjs`，
+   没有任何 `.wasm`**，而该 bundle 的 `loadFile` 在 Node 下直接 `fs.readFile`，第一次读 `pglite.data` 就是 ENOENT。
+4. **失败形态比「报错页面」更糟**：`db.ts` 底部的 eager bootstrap 捕获后**再抛出**，
+   而那个 promise 没有任何 `.catch`，于是变成 unhandled rejection，**Node 直接结束进程**——
+   不是 fail-closed 提示，是一个死掉的服务。
+
+**净结论：缺的是数据库，不是构建。** 部署目标上 `DATABASE_URL` 一定存在（走 Neon），PGLite 根本不会被加载，
+所以这条推断对生产是有依据的——**但仍然是推断，本机无法端到端验证**。要把这一项真正关掉，
+需要一个能连的 Postgres（设置 `DATABASE_URL` 后重启产物），本机没有。
+
+第 4 点是独立于上面任何前提的行为问题：它把「配置错了」变成「服务没了」。
+**未改动**——是否要把它改成显式报错页属于生产 fail-closed 语义的取舍，留给决策。
