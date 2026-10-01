@@ -3,9 +3,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   consoleCreateApiToken,
   consoleListApiTokens,
+  consoleListWebhookDeliveries,
   consoleRevokeApiToken,
   type ConsoleApiToken,
+  type ConsoleWebhookDelivery,
 } from "@/lib/admin/console.functions";
+import { PageMeta, Pager, Panel } from "@/lib/admin/ui";
+import { usePaging } from "@/lib/admin/paging-ui";
 
 export const Route = createFileRoute("/admin-console/api-tokens")({
   component: ConsoleApiTokens,
@@ -13,6 +17,12 @@ export const Route = createFileRoute("/admin-console/api-tokens")({
 
 function ConsoleApiTokens() {
   const [rows, setRows] = useState<ConsoleApiToken[]>([]);
+  const [total, setTotal] = useState(0);
+  const paging = usePaging(20);
+  const [deliveries, setDeliveries] = useState<ConsoleWebhookDelivery[]>([]);
+  const [deliveryTotal, setDeliveryTotal] = useState(0);
+  const deliveryPaging = usePaging(20);
+  const [scopeToken, setScopeToken] = useState("");
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState("contests:read,contests:write");
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -20,14 +30,31 @@ function ConsoleApiTokens() {
   const [busy, setBusy] = useState(false);
   const [freshToken, setFreshToken] = useState<string | null>(null);
 
-  const reload = () =>
-    consoleListApiTokens()
-      .then(setRows)
+  const reload = (page = paging) =>
+    consoleListApiTokens({ data: { limit: page.limit, offset: page.offset } })
+      .then((result) => {
+        setRows(result.rows);
+        setTotal(result.total);
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+
+  const reloadDeliveries = (page = deliveryPaging, token = scopeToken) =>
+    consoleListWebhookDeliveries({ data: { limit: page.limit, offset: page.offset, tokenId: token } })
+      .then((result) => {
+        setDeliveries(result.rows);
+        setDeliveryTotal(result.total);
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
 
   useEffect(() => {
-    void reload();
-  }, []);
+    void reload(paging);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paging.limit, paging.offset]);
+
+  useEffect(() => {
+    void reloadDeliveries(deliveryPaging, scopeToken);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliveryPaging.limit, deliveryPaging.offset, scopeToken]);
 
   const onCreate = (event: FormEvent) => {
     event.preventDefault();
@@ -101,13 +128,21 @@ function ConsoleApiTokens() {
           />
         </label>
         <label className="block text-xs text-slate-400 sm:col-span-2">
-          webhook_url（预留，可选）
+          {/* Was labelled 「预留，可选」 while dispatch was already live on every
+              agent mutation. A label that understates what a field does is worse
+              than no field: an operator reads "reserved", saves a URL, and
+              concludes a broken endpoint means the feature is not implemented. */}
+          webhook_url（赛事变更后用 HMAC-SHA256 签名回调，可选）
           <input
             value={webhookUrl}
             onChange={(e) => setWebhookUrl(e.target.value)}
             className="mt-1 h-11 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
             placeholder="https://example.com/hooks/atlas"
           />
+          <span className="mt-1 block text-[11px] text-slate-500">
+            仅接受 http/https 公网地址；内网、回环与云元数据地址会在保存时直接拒绝。
+            回调失败不会让写入失败，投递结果见下方「Webhook 投递记录」。
+          </span>
         </label>
         <button
           type="submit"
@@ -117,6 +152,16 @@ function ConsoleApiTokens() {
           {busy ? "创建中…" : "创建 Token"}
         </button>
       </form>
+      <PageMeta shown={rows.length} total={total} offset={paging.offset} label="令牌" />
+      <Pager
+        total={total}
+        limit={paging.limit}
+        offset={paging.offset}
+        onChange={(next) => {
+          paging.setLimit(next.limit);
+          paging.setOffset(next.offset);
+        }}
+      />
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row.id} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
@@ -166,6 +211,95 @@ function ConsoleApiTokens() {
           </li>
         ))}
       </ul>
+      <Panel title="Webhook 投递记录">
+        {/*
+          The delivery log was written by every agent mutation and had no
+          reader: the table, the insert, and the `listWebhookDeliveries` query
+          all existed while nothing in the console could show them. A callback
+          that has been 404ing for a month looked identical to one that works.
+        */}
+        <p className="text-xs text-slate-500">
+          Agent API 每次改动赛事后的回调结果。投递失败不会影响写入本身，但会在这里留痕。
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={scopeToken}
+            onChange={(event) => {
+              deliveryPaging.reset();
+              setScopeToken(event.target.value.trim());
+            }}
+            placeholder="按 token_id 过滤（留空看全部）"
+            className="h-10 min-w-[16rem] flex-1 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
+          />
+          {scopeToken ? (
+            <button
+              type="button"
+              className="h-10 rounded-lg border border-white/15 px-3 text-sm"
+              onClick={() => {
+                deliveryPaging.reset();
+                setScopeToken("");
+              }}
+            >
+              清除
+            </button>
+          ) : null}
+        </div>
+        <PageMeta
+          shown={deliveries.length}
+          total={deliveryTotal}
+          offset={deliveryPaging.offset}
+          label="投递"
+        />
+        <Pager
+          total={deliveryTotal}
+          limit={deliveryPaging.limit}
+          offset={deliveryPaging.offset}
+          onChange={(next) => {
+            deliveryPaging.setLimit(next.limit);
+            deliveryPaging.setOffset(next.offset);
+          }}
+        />
+        {deliveries.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            暂无投递记录。若某个令牌配了 webhook_url 却一直没有记录，说明 Agent API 从未通过该令牌写入过内容。
+          </p>
+        ) : null}
+        <ul className="space-y-2">
+          {deliveries.map((row) => (
+            <li
+              key={row.id}
+              className={`rounded-xl border px-4 py-3 text-sm ${
+                row.ok
+                  ? "border-emerald-500/20 bg-emerald-500/[0.04]"
+                  : "border-rose-500/30 bg-rose-500/[0.05]"
+              }`}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-mono text-cyan-200">
+                  {row.event}
+                  {row.slug ? ` · ${row.slug}` : ""}
+                </p>
+                <p className="text-xs text-slate-500">{row.createdAt.slice(0, 19)}</p>
+              </div>
+              <p className="mt-1 break-all text-xs text-slate-400">{row.url}</p>
+              <p className="mt-1 text-xs">
+                <span className={row.ok ? "text-emerald-300" : "text-rose-300"}>
+                  {row.ok ? "成功" : "失败"}
+                </span>
+                <span className="text-slate-500">
+                  {row.status === null ? "" : ` · HTTP ${row.status}`} · {row.durationMs}ms
+                </span>
+                {row.tokenId ? (
+                  <span className="ml-2 text-slate-600">{row.tokenId}</span>
+                ) : null}
+              </p>
+              {row.error ? (
+                <p className="mt-1 break-all text-[11px] text-rose-300/80">{row.error}</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Panel>
     </div>
   );
 }

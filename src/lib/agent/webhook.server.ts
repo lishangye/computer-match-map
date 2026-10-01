@@ -20,6 +20,7 @@
  */
 import { getSql } from "@/lib/db";
 import { signPayload, validateWebhookUrl } from "@/lib/agent/webhook-url";
+import { whereBody } from "@/lib/admin/sql-where";
 import { env } from "@/lib/env.server";
 
 export type WebhookResult = {
@@ -134,9 +135,25 @@ export type WebhookDeliveryRow = {
   createdAt: string;
 };
 
-export async function listWebhookDeliveries(limit = 50): Promise<WebhookDeliveryRow[]> {
+/**
+ * Delivery attempts, newest first.
+ *
+ * `offset` exists so the admin console can page; the total comes from
+ * `countWebhookDeliveries` alongside it. A fixed `limit 50` with no count
+ * renders a list that looks complete when it is not, and for a log whose whole
+ * job is "did my callback fire" that is the difference between a two-second
+ * check and an afternoon of guessing.
+ */
+export async function listWebhookDeliveries(
+  limit = 50,
+  offset = 0,
+  tokenId?: string | null,
+): Promise<WebhookDeliveryRow[]> {
   const sql = await getSql();
-  const rows = await sql<{
+  const filter = whereBody([
+    tokenId ? { text: "token_id = $1", params: [tokenId] } : null,
+  ]);
+  const rows = await sql.query<{
     id: number;
     token_id: string | null;
     event: string;
@@ -147,23 +164,36 @@ export async function listWebhookDeliveries(limit = 50): Promise<WebhookDelivery
     error: string | null;
     duration_ms: number;
     created_at: string;
-  }>`
-    select id, token_id, event, target_slug, url, status_code, ok, error, duration_ms,
-           created_at::text as created_at
-    from agent_webhook_deliveries
-    order by created_at desc
-    limit ${limit}
-  `;
+  }>(
+    `select id, token_id, event, target_slug, url, status_code, ok, error, duration_ms,
+            created_at::text as created_at
+     from agent_webhook_deliveries${filter.text}
+     order by id desc
+     limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+    [...filter.params, limit, offset],
+  );
   return rows.map((row) => ({
     id: Number(row.id),
     tokenId: row.token_id,
     event: row.event,
     slug: row.target_slug,
     url: row.url,
-    status: row.status_code,
+    status: row.status_code === null ? null : Number(row.status_code),
     ok: row.ok,
     error: row.error,
     durationMs: Number(row.duration_ms),
     createdAt: String(row.created_at),
   }));
+}
+
+export async function countWebhookDeliveries(tokenId?: string | null): Promise<number> {
+  const sql = await getSql();
+  const filter = whereBody([
+    tokenId ? { text: "token_id = $1", params: [tokenId] } : null,
+  ]);
+  const rows = await sql.query<{ n: number }>(
+    `select count(*)::int as n from agent_webhook_deliveries${filter.text}`,
+    filter.params,
+  );
+  return Number(rows[0]?.n ?? 0);
 }

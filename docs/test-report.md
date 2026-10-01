@@ -6,11 +6,71 @@
 
 | 层 | 数量 | 结果 |
 | --- | --- | --- |
-| 单元 / 数据 / i18n | 210 | 全过 |
-| E2E（8 个套件，全部启用） | 225 | 全过，0 跳过 || `tsc --noEmit` | — | 干净 |
+| 单元 / 数据 / i18n | 271 | 全过 |
+| E2E（9 个套件） | 263 | 全过 0 失败，未配凭据的 3 个套件按设计 skip |
+| `tsc --noEmit` | — | 干净 |
 | `eslint .` | — | 0 error，3 条既有 warning |
 
-测试建设过程中**发现并修复 1 个安全漏洞**，另有 8 处属于「我的假设错了」或「脚手架自己的问题」而非产品缺陷。逐条列在下面，因为「差点被当成 bug 上报」和「真的是 bug」同样值得记录。
+两轮下来一共**发现并修复 4 个真问题**：1 个高危安全漏洞（canonical 注入）、1 个公开页面泄露管理员密码、1 处收藏导入不落库（数据丢失）、1 处批量操作因形状被校验两次而永远失败。另有若干属于「我的假设错了」或「脚手架自己的问题」而非产品缺陷。逐条列在下面，因为「差点被当成 bug 上报」和「真的是 bug」同样值得记录。
+
+---
+
+## 一之二、第二轮：后台管理审计与补齐
+
+第一轮把前台与安全补完后，这一轮先**审计后台**（哪些数据管不了、哪些内容缺失），再把审计出的每一项都实现掉并测掉。
+
+### 审计结论 → 实现
+
+| 审计发现 | 处置 |
+| --- | --- |
+| `agent_webhook_deliveries` 有表、有写入、有查询函数，**没有任何页面**（本项目自己上一轮造的缺口），而表单标签还写着「预留」 | 加「Webhook 投递记录」面板（分页、按 token 过滤、成功/失败/HTTP 状态/耗时/错误），并把文案改成它实际的行为 |
+| `favorites` 只有每场赛事的聚合计数，**没有收藏记录**，仪表盘卡片却跳去赛事页 | 新建 `/admin-console/favorites`，按用户聚合（姓名、邮箱、场次、slug、最近时间），修正卡片跳转 |
+| `contest_notes` 无后台视图 | **有意不暴露**：那是用户写给自己的私人内容。在收藏页明写这一条，避免下一个人当成漏做 |
+| 公告只有增删，**无编辑**；英文正文查出来了但从不显示 | 加 `consoleUpdateNotice`（保留原作者与 `created_at`，新增 `notices.updated_at`，审计记 before/after），中英正文并排显示 |
+| 审计日志只读、只有 action 精确匹配、`user_agent` 存了不显示、上限 200 且无分页无总数 | 改为真分页 + 真实总数 + 五个筛选（action **前缀**、actor、target_type、target_id、日期区间）；渲染 UA；导出覆盖**整个筛选集**（页大小是阅读辅助，不是回溯上限） |
+| 四处列表上限口径不一（200/200/100/**用户表完全无上限**）且都无截断提示 | 统一走 `clampPage` + `Paged<T>{rows,total,limit,offset}`，页面固定渲染「第 21–40 条 / 共 137 条」和「还有 N 条未显示」 |
+| `season` / `extra_links` 是裸 JSON textarea | 换成逐行结构化编辑器，错误点名**行号与字段**；外链只收 http/https（`javascript:` = 存储型 XSS） |
+| `popularity` 手工填，却决定全站默认排序，且和旁边真实的收藏数并排显示得像有联动 | 加「热度排序预览」，与前台 `hot` 排序同规则，并明写「不是由收藏数算出来的」 |
+| 赛事无批量操作、无备份 | 加多选批量（hidden / featured / popularity，空改动被拒，坏 slug 整批失败）+ `/admin-console/backup` 一键导出 |
+| 死代码 `consoleListContests`；`contest_overrides` 是事实上的死表 | 删除前者；迁移 `0006` 删后者，`ensureSeeded` 不再读它 |
+| 后台页脚与总览**常驻打印明文密码 `admin / admin`** | 移除 |
+
+### 又发现两个真问题（不在原审计清单里）
+
+**2. 公开页面在打印管理员密码**（与第 1 条同源，但更严重）
+
+修掉后台页脚之后顺手全仓搜 `admin / admin`，发现 `i18n/dictionary.ts` 里的 `passwordHint` 与 `firstAdmin` 也带着明文凭据，而它们渲染在 **`/login` 和 `/forgot-password`——公开页面**，以及 `login.tsx` 的「邮箱格式不对」错误提示里。任何访问站点的人都能读到管理员登录凭据。已改为只说规则、不说凭据，并加 E2E 断言（含匿名 context 访问这两个页面）。
+
+**3. 导入的收藏从不落库**（数据丢失，E2E 断言方式直接漏掉）
+
+`addSaved` 通过在 `setSlugs` 的 updater 里置一个 flag 来决定「要不要写服务器」：
+
+```ts
+let changed = false;
+setSlugs((current) => { if (current.includes(slug)) return current; changed = true; … });
+if (!changed) return;          // 永远为 true —— updater 还没跑
+void toggleFavorite({ data: slug })
+```
+
+**React 不保证 updater 在 `setState` 调用中同步执行**（它在随后的 render 阶段被调用）。所以 `changed` 读到 `false`，服务器写入从不发生：导入一份收藏文件，界面立刻显示「已导入」并列出全部赛事，**数据库一行没写**，刷新即空。
+
+E2E 之前为什么没抓到：`import restores the list` 断言的是**成功提示文案**（`已导入`），不是结果。界面靠本地 state 更新，toast 照发，两条都成立。
+
+修复：新增幂等的 `addFavorite`（`on conflict do nothing`）——`toggleFavorite` 本来就是错的原语，批量导入用它会把已收藏的**翻回未收藏**，而且「库里有、本地 state 没有」的 slug 会被删而不是加。`addSaved` 现在无条件发写，由服务器决定。同时把 E2E 断言改成「**重新加载之后**数量仍等于文件里的数量」，只有服务器状态能满足它。
+
+### 4. 批量操作永远失败（形状被校验了两次）
+
+后台页面先用 `planBulk()` 校验请求，然后把**校验结果**当 payload 发给 server fn；而那个 server fn 的 validator 又是 `planBulk()`。输出把改动嵌在 `change` 里，于是第二次调用在顶层看不到 `hidden` / `featured` / `popularity`，每一次批量都返回「没有勾选任何要修改的属性」——**而操作者明明已经选了「全部隐藏」**。
+
+定位花了点功夫，因为第一直觉（onChange 没触发）也是错的：探针打出了 React state 是 `{"hidden":true,…}`，DOM 也是 `true`，只有错误是「没勾选」。也就是说**用户操作是对的，是接口形状错了**。
+
+修法：客户端发**原始请求**，由 server 端 `planBulk` 作为唯一权威校验；客户端那次只为即时提示。并补了一条单测钉住这个不对称——`planBulk(planBulk(x))` 必须抛错，这样「把结果再喂回去」这种错误会立刻炸出来，而不是悄悄改坏。
+
+> 教训：**同一段校验逻辑挂在客户端和 server 两边时，两边必须传同一种形状。** 一边传请求、一边传校验结果，是那种「两边单测都过、功能就是不通」的组合。
+
+---
+
+> 这条是本项目第 8 次「全绿但没测到」，前 7 次是判据形状在现场不存在；这一次是**断言了「做了什么」而不是「产生了什么」**。同源教训追加一条：跨组件的乐观更新，E2E 必须在**重新加载后**断言，否则本地 state 会替服务器作证。
 
 ---
 
@@ -146,6 +206,7 @@ Vary: Origin      Access-Control-Allow-Origin: null
 
 | 套件 | 覆盖 |
 | --- | --- |
+| admin console | 9 个后台页面：明文口令不出现（含**匿名访问** /login 与 /forgot-password）、收藏/备份页可达、公告可编辑且英文正文可见、列表总数为真值、审计按前缀筛选并导出 CSV（带 BOM、表头正确）、批量拒绝空改动并可撤销、赛段编辑器拒绝假日期且**点名行号**、热度排序预览、备份 JSON 不含账号与会话 |
 | routes | 9 路由 × 桌面/移动：状态码、真实文本、h1、卡住的骨架屏、横向溢出、console 干净 |
 | seo head | 直读 SSR 原文：唯一 title、canonical 在本站且剥 query、三个 hreflang、JSON-LD 可解析且 `</` 已转义、**3 个 URL 注入用例**、sitemap 22 条、robots 屏蔽项 |
 | ics feed | content-type、CRLF、`METHOD:PUBLISH`、`REFRESH-INTERVAL`、按 contest 过滤、中英差异、空选择返回合法空日历、**无超 75 字节未折行** |
@@ -163,7 +224,6 @@ Vary: Origin      Access-Control-Allow-Origin: null
 
 | 缺口 | 原因 |
 | --- | --- |
-| 管理员控制台（用户/会话/公告/审计日志） | 需要构造多种角色与数据状态，本轮没做 |
 | `multiplayer/p2p.ts`（21KB WebRTC 信令） | 依赖 `RTCPeerConnection`，裸 Node 无法测；需要真实浏览器多端环境 |
 | 通知栏 `notices` 的增删改 | 同上，属控制台 |
 | 生产构建产物的浏览器渲染 | `npm run preview` 在 Windows 上崩溃（既有缺陷：构建产物缺 PGLite 的 wasm 资源，Nitro asset tracing 没跟到）。Vercel 上有 `DATABASE_URL` 走 Neon，不受影响 |

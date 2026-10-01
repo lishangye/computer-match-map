@@ -8,7 +8,13 @@ import {
   revokeApiToken,
   type ApiTokenRow,
 } from "@/lib/agent/auth.server";
+import { countWebhookDeliveries, listWebhookDeliveries, type WebhookDeliveryRow } from "@/lib/agent/webhook.server";
 import { writeAudit } from "@/lib/audit.server";
+import { CSV_BOM, toCsv } from "@/lib/admin/csv";
+import { planBulk } from "@/lib/admin/bulk";
+import { clampPage, type Paged } from "@/lib/admin/pagination";
+import { rankByPopularity, type RankedContest } from "@/lib/admin/popularity";
+import { whereBody } from "@/lib/admin/sql-where";
 import {
   BOOTSTRAP_ADMIN_USER_ID,
   ensureBootstrapAdmin,
@@ -101,6 +107,8 @@ export type ConsoleNotice = {
   bodyEn: string;
   authorId: string;
   createdAt: string;
+  /** Last edit, or `createdAt` when never edited. */
+  updatedAt: string;
 };
 
 export type ConsoleContest = {
@@ -128,6 +136,42 @@ export type ConsoleContestDetail = StoredContest & {
 
 export type ConsoleApiToken = ApiTokenRow;
 
+export type ConsoleWebhookDelivery = WebhookDeliveryRow;
+
+export type ConsoleRankedContest = RankedContest;
+
+/**
+ * One user, with the slugs they favorited.
+ *
+ * Aggregated per user rather than per favorite row because the question an
+ * operator actually asks is "who follows this site" and "what do they
+ * follow", not "what is the Nth favorite insert".
+ */
+export type ConsoleFavoriteRow = {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  count: number;
+  slugs: string[];
+  latestAt: string;
+};
+
+/** A generated file plus the metadata the page needs to be honest about it. */
+export type ConsoleExport = {
+  filename: string;
+  contentType: string;
+  /** Body including the CSV BOM where one applies. */
+  body: string;
+  /** Rows actually written to the file. */
+  written: number;
+  /** Rows present in the data before any cap. */
+  total: number;
+  /** Rows dropped by the cap; 0 when nothing was dropped. */
+  truncated: number;
+  /** Columns that are intentionally not included (e.g. password hashes). */
+  omitted: string[];
+};
+
 
 export const consoleStats = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -153,42 +197,76 @@ export const consoleStats = createServerFn({ method: "GET" })
     };
   });
 
+/**
+ * Paged user list.
+ *
+ * This one shipped with no `limit` at all, so the console pulled the entire
+ * `user` table into memory and rendered it. It is now paged like every other
+ * list, and the page shows the real total.
+ */
 export const consoleListUsers = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as {
+      limit?: unknown;
+      offset?: unknown;
+      q?: unknown;
+    };
+    const q = typeof raw.q === "string" ? raw.q.trim().slice(0, 80) : "";
+    return { page: clampPage(raw), q };
+  })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<ConsoleUser[]> => {
+  .handler(async ({ context, data }): Promise<Paged<ConsoleUser>> => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const rows = await sql<{
-      id: string;
-      name: string;
-      email: string;
-      role: string | null;
-      email_verified: boolean;
-      created_at: string;
-      session_count: number;
-    }>`
-      select
-        u.id,
-        u.name,
-        u.email,
-        p.role,
-        u."emailVerified" as email_verified,
-        u."createdAt"::text as created_at,
-        (select count(*)::int from "session" s where s."userId" = u.id and s."expiresAt" > now()) as session_count
-      from "user" u
-      left join profiles p on p.user_id = u.id
-      order by u."createdAt" asc
-    `;
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      role: row.role === "admin" ? "admin" : "user",
-      emailVerified: Boolean(row.email_verified),
-      createdAt: String(row.created_at),
-      sessionCount: Number(row.session_count),
-      isBootstrap: row.id === BOOTSTRAP_ADMIN_USER_ID || row.email === "admin",
-    }));
+    const where = whereBody([
+      data.q
+        ? { text: "(u.name ilike $1 or u.email ilike $2)", params: [`%${data.q}%`, `%${data.q}%`] }
+        : null,
+    ]);
+    const [rows, counted] = await Promise.all([
+      sql.query<{
+        id: string;
+        name: string;
+        email: string;
+        role: string | null;
+        email_verified: boolean;
+        created_at: string;
+        session_count: number;
+      }>(
+        `select
+           u.id,
+           u.name,
+           u.email,
+           p.role,
+           u."emailVerified" as email_verified,
+           u."createdAt"::text as created_at,
+           (select count(*)::int from "session" s where s."userId" = u.id and s."expiresAt" > now()) as session_count
+         from "user" u
+         left join profiles p on p.user_id = u.id${where.text}
+         order by u."createdAt" asc
+         limit $${where.params.length + 1} offset $${where.params.length + 2}`,
+        [...where.params, data.page.limit, data.page.offset],
+      ),
+      sql.query<{ n: number }>(
+        `select count(*)::int as n from "user" u${where.text}`,
+        where.params,
+      ),
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        role: row.role === "admin" ? "admin" : "user",
+        emailVerified: Boolean(row.email_verified),
+        createdAt: String(row.created_at),
+        sessionCount: Number(row.session_count),
+        isBootstrap: row.id === BOOTSTRAP_ADMIN_USER_ID || row.email === "admin",
+      })),
+      total: Number(counted[0]?.n ?? 0),
+      limit: data.page.limit,
+      offset: data.page.offset,
+    };
   });
 
 export const consoleSetRole = createServerFn({ method: "POST" })
@@ -331,45 +409,57 @@ export const consoleRevokeSessions = createServerFn({ method: "POST" })
   });
 
 export const consoleListSessions = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as { limit?: unknown; offset?: unknown };
+    return { page: clampPage(raw) };
+  })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<ConsoleSession[]> => {
+  .handler(async ({ context, data }): Promise<Paged<ConsoleSession>> => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const rows = await sql<{
-      id: string;
-      user_id: string;
-      email: string;
-      name: string;
-      ip: string | null;
-      ua: string | null;
-      created_at: string;
-      expires_at: string;
-    }>`
-      select
-        s.id,
-        s."userId" as user_id,
-        u.email,
-        u.name,
-        s."ipAddress" as ip,
-        s."userAgent" as ua,
-        s."createdAt"::text as created_at,
-        s."expiresAt"::text as expires_at
-      from "session" s
-      join "user" u on u.id = s."userId"
-      where s."expiresAt" > now()
-      order by s."createdAt" desc
-      limit 200
-    `;
-    return rows.map((row) => ({
-      id: row.id,
-      userId: row.user_id,
-      userEmail: row.email,
-      userName: row.name,
-      ipAddress: row.ip,
-      userAgent: row.ua,
-      createdAt: String(row.created_at),
-      expiresAt: String(row.expires_at),
-    }));
+    const [rows, counted] = await Promise.all([
+      sql<{
+        id: string;
+        user_id: string;
+        email: string;
+        name: string;
+        ip: string | null;
+        ua: string | null;
+        created_at: string;
+        expires_at: string;
+      }>`
+        select
+          s.id,
+          s."userId" as user_id,
+          u.email,
+          u.name,
+          s."ipAddress" as ip,
+          s."userAgent" as ua,
+          s."createdAt"::text as created_at,
+          s."expiresAt"::text as expires_at
+        from "session" s
+        join "user" u on u.id = s."userId"
+        where s."expiresAt" > now()
+        order by s."createdAt" desc
+        limit ${data.page.limit} offset ${data.page.offset}
+      `,
+      sql<{ n: number }>`select count(*)::int as n from "session" where "expiresAt" > now()`,
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        id: row.id,
+        userId: row.user_id,
+        userEmail: row.email,
+        userName: row.name,
+        ipAddress: row.ip,
+        userAgent: row.ua,
+        createdAt: String(row.created_at),
+        expiresAt: String(row.expires_at),
+      })),
+      total: Number(counted[0]?.n ?? 0),
+      limit: data.page.limit,
+      offset: data.page.offset,
+    };
   });
 
 export const consoleDeleteSession = createServerFn({ method: "POST" })
@@ -391,54 +481,172 @@ export const consoleDeleteSession = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+/**
+ * Paged, filterable audit log.
+ *
+ * Previously capped at 200 rows with no offset and no total, so once the table
+ * passed 200 entries the console silently showed only the newest 200 and
+ * looked complete. For the one table whose whole purpose is reconstructing
+ * what happened, a list that lies about its own length is the worst kind of
+ * truncation: it cannot be detected from the UI.
+ *
+ * Now every filter is AND-combined, the unfiltered-under-filters total comes
+ * back with the rows, and `consoleExportAudits` below can dump the whole
+ * filtered set rather than one page of it.
+ */
+export type ConsoleAuditFilter = {
+  action?: string;
+  actor?: string;
+  targetType?: string;
+  targetId?: string;
+  /** `YYYY-MM-DD`; rows with `created_at >= from` are kept. */
+  from?: string;
+  /** `YYYY-MM-DD`; rows with `created_at < to + 1 day` are kept. */
+  to?: string;
+};
+
+function auditFilter(input: unknown): ConsoleAuditFilter {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const str = (key: keyof ConsoleAuditFilter) =>
+    typeof raw[key] === "string" ? (raw[key] as string).trim().slice(0, 120) : "";
+  // `action` accepts a prefix, not just an exact match. Knowing the exact
+  // action string to type was the old filter's only real affordance, and it
+  // made "who touched contests" unanswerable without reading the source.
+  return {
+    action: str("action"),
+    actor: str("actor"),
+    targetType: str("targetType"),
+    targetId: str("targetId"),
+    from: /^\d{4}-\d{2}-\d{2}$/.test(str("from")) ? str("from") : "",
+    to: /^\d{4}-\d{2}-\d{2}$/.test(str("to")) ? str("to") : "",
+  };
+}
+
+/** `to` is inclusive of the whole day, so widen it to the next midnight. */
+function auditBounds(filter: ConsoleAuditFilter): { from: string; to: string } {
+  let to = filter.to ?? "";
+  if (to) {
+    const next = new Date(`${to}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    to = next.toISOString().slice(0, 10);
+  }
+  return { from: filter.from ?? "", to };
+}
+
 export const consoleListAudits = createServerFn({ method: "GET" })
   .validator((input: unknown) => {
-    const raw = (input && typeof input === "object" ? input : {}) as { limit?: unknown; action?: unknown };
-    const limit = typeof raw.limit === "number" ? Math.min(Math.max(raw.limit, 1), 200) : 80;
-    const action = typeof raw.action === "string" ? raw.action.trim().slice(0, 80) : "";
-    return { limit, action };
+    const raw = (input && typeof input === "object" ? input : {}) as {
+      limit?: unknown;
+      offset?: unknown;
+    };
+    return { page: clampPage(raw), filter: auditFilter(input) };
   })
   .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<ConsoleAudit[]> => {
+  .handler(async ({ context, data }): Promise<Paged<ConsoleAudit> & { filter: ConsoleAuditFilter }> => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const rows = data.action
-      ? await sql<{
-          id: number;
-          actor_id: string | null;
-          action: string;
-          target_type: string | null;
-          target_id: string | null;
-          detail: unknown;
-          ip_address: string | null;
-          user_agent: string | null;
-          created_at: string;
-        }>`
-          select id, actor_id, action, target_type, target_id, detail,
-                 ip_address, user_agent, created_at::text as created_at
-          from audit_logs
-          where action = ${data.action}
-          order by id desc
-          limit ${data.limit}
-        `
-      : await sql<{
-          id: number;
-          actor_id: string | null;
-          action: string;
-          target_type: string | null;
-          target_id: string | null;
-          detail: unknown;
-          ip_address: string | null;
-          user_agent: string | null;
-          created_at: string;
-        }>`
-          select id, actor_id, action, target_type, target_id, detail,
-                 ip_address, user_agent, created_at::text as created_at
-          from audit_logs
-          order by id desc
-          limit ${data.limit}
-        `;
-    return rows.map((row) => ({
+    const f = data.filter;
+    const { from, to } = auditBounds(f);
+    const where = whereBody([
+      f.action ? { text: "action ilike $1", params: [`${f.action}%`] } : null,
+      f.actor ? { text: "coalesce(actor_id, '') ilike $1", params: [`%${f.actor}%`] } : null,
+      f.targetType ? { text: "coalesce(target_type, '') = $1", params: [f.targetType] } : null,
+      f.targetId ? { text: "coalesce(target_id, '') ilike $1", params: [`%${f.targetId}%`] } : null,
+      from ? { text: "created_at >= $1", params: [from] } : null,
+      to ? { text: "created_at < $1", params: [to] } : null,
+    ]);
+    const [rows, counted] = await Promise.all([
+      sql.query<{
+        id: number;
+        actor_id: string | null;
+        action: string;
+        target_type: string | null;
+        target_id: string | null;
+        detail: unknown;
+        ip_address: string | null;
+        user_agent: string | null;
+        created_at: string;
+      }>(
+        `select id, actor_id, action, target_type, target_id, detail,
+                ip_address, user_agent, created_at::text as created_at
+         from audit_logs${where.text}
+         order by id desc
+         limit $${where.params.length + 1} offset $${where.params.length + 2}`,
+        [...where.params, data.page.limit, data.page.offset],
+      ),
+      sql.query<{ n: number }>(`select count(*)::int as n from audit_logs${where.text}`, where.params),
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        id: Number(row.id),
+        actorId: row.actor_id,
+        action: row.action,
+        targetType: row.target_type,
+        targetId: row.target_id,
+        detail:
+          row.detail == null
+            ? null
+            : typeof row.detail === "string"
+              ? row.detail
+              : JSON.stringify(row.detail),
+        ipAddress: row.ip_address,
+        userAgent: row.user_agent,
+        createdAt: String(row.created_at),
+      })),
+      total: Number(counted[0]?.n ?? 0),
+      limit: data.page.limit,
+      offset: data.page.offset,
+      filter: f,
+    };
+  });
+
+/** Cap on a single export. Large, but a whole-table dump is not the point. */
+const AUDIT_EXPORT_MAX = 50_000;
+
+/**
+ * Full audit log for the current filter as CSV.
+ *
+ * Exports the filtered set, not the visible page — the page size is a reading
+ * aid, and an incident reconstruction that stops at page 1 of 7 is not a
+ * reconstruction. `truncated` is reported so a capped export says so.
+ */
+export const consoleExportAudits = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    return { filter: auditFilter(input) };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ConsoleExport> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const f = data.filter;
+    const { from, to } = auditBounds(f);
+    const where = whereBody([
+      f.action ? { text: "action ilike $1", params: [`${f.action}%`] } : null,
+      f.actor ? { text: "coalesce(actor_id, '') ilike $1", params: [`%${f.actor}%`] } : null,
+      f.targetType ? { text: "coalesce(target_type, '') = $1", params: [f.targetType] } : null,
+      f.targetId ? { text: "coalesce(target_id, '') ilike $1", params: [`%${f.targetId}%`] } : null,
+      from ? { text: "created_at >= $1", params: [from] } : null,
+      to ? { text: "created_at < $1", params: [to] } : null,
+    ]);
+    const rows = await sql.query<{
+      id: number;
+      actor_id: string | null;
+      action: string;
+      target_type: string | null;
+      target_id: string | null;
+      detail: unknown;
+      ip_address: string | null;
+      user_agent: string | null;
+      created_at: string;
+    }>(
+      `select id, actor_id, action, target_type, target_id, detail,
+              ip_address, user_agent, created_at::text as created_at
+       from audit_logs${where.text}
+       order by id desc
+       limit $${where.params.length + 1}`,
+      [...where.params, AUDIT_EXPORT_MAX + 1],
+    );
+    const all = rows.map((row) => ({
       id: Number(row.id),
       actorId: row.actor_id,
       action: row.action,
@@ -454,52 +662,103 @@ export const consoleListAudits = createServerFn({ method: "GET" })
       userAgent: row.user_agent,
       createdAt: String(row.created_at),
     }));
+    const { csv, written, truncated } = toCsv(all, AUDIT_COLUMNS, { maxRows: AUDIT_EXPORT_MAX });
+    return {
+      filename: `audit-log-${new Date().toISOString().slice(0, 10)}.csv`,
+      contentType: "text/csv;charset=utf-8",
+      body: CSV_BOM + csv,
+      written,
+      total: all.length,
+      truncated,
+      omitted: [],
+    };
   });
 
+/**
+ * Export columns. `user_agent` is included because it was already stored and
+ * already typed but never rendered — a log you cannot attribute is a log you
+ * cannot act on. `csv.ts` neutralises formula-leading values, which matters
+ * here because a user agent is attacker-controlled.
+ */
+const AUDIT_COLUMNS = [
+  { header: "id", value: (row: ConsoleAudit) => row.id },
+  { header: "created_at", value: (row: ConsoleAudit) => row.createdAt },
+  { header: "action", value: (row: ConsoleAudit) => row.action },
+  { header: "actor_id", value: (row: ConsoleAudit) => row.actorId ?? "" },
+  { header: "target_type", value: (row: ConsoleAudit) => row.targetType ?? "" },
+  { header: "target_id", value: (row: ConsoleAudit) => row.targetId ?? "" },
+  { header: "ip_address", value: (row: ConsoleAudit) => row.ipAddress ?? "" },
+  { header: "user_agent", value: (row: ConsoleAudit) => row.userAgent ?? "" },
+  { header: "detail", value: (row: ConsoleAudit) => row.detail ?? "" },
+];
+
 export const consoleListNotices = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as {
+      limit?: unknown;
+      offset?: unknown;
+    };
+    return { page: clampPage(raw) };
+  })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<ConsoleNotice[]> => {
+  .handler(async ({ context, data }): Promise<Paged<ConsoleNotice>> => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const rows = await sql<{
-      id: number;
-      title_zh: string;
-      title_en: string;
-      body_zh: string;
-      body_en: string;
-      author_id: string;
-      created_at: string;
-    }>`
-      select id, title_zh, title_en, body_zh, body_en, author_id, created_at::text as created_at
-      from notices
-      order by id desc
-      limit 100
-    `;
-    return rows.map((row) => ({
-      id: Number(row.id),
-      titleZh: row.title_zh,
-      titleEn: row.title_en,
-      bodyZh: row.body_zh,
-      bodyEn: row.body_en,
-      authorId: row.author_id,
-      createdAt: String(row.created_at),
-    }));
+    const [rows, counted] = await Promise.all([
+      sql<{
+        id: number;
+        title_zh: string;
+        title_en: string;
+        body_zh: string;
+        body_en: string;
+        author_id: string;
+        created_at: string;
+        updated_at: string;
+      }>`
+        select id, title_zh, title_en, body_zh, body_en, author_id,
+               created_at::text as created_at,
+               coalesce(updated_at, created_at)::text as updated_at
+        from notices
+        order by id desc
+        limit ${data.page.limit} offset ${data.page.offset}
+      `,
+      sql<{ n: number }>`select count(*)::int as n from notices`,
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        id: Number(row.id),
+        titleZh: row.title_zh,
+        titleEn: row.title_en,
+        bodyZh: row.body_zh,
+        bodyEn: row.body_en,
+        authorId: row.author_id,
+        createdAt: String(row.created_at),
+        updatedAt: String(row.updated_at),
+      })),
+      total: Number(counted[0]?.n ?? 0),
+      limit: data.page.limit,
+      offset: data.page.offset,
+    };
   });
+
+/** Shared shape check for create and update, so the two cannot drift. */
+function noticeFields(raw: Record<string, unknown>) {
+  const notice = {
+    titleZh: clip(raw.titleZh, 80),
+    titleEn: clip(raw.titleEn, 80),
+    bodyZh: clip(raw.bodyZh, 600),
+    bodyEn: clip(raw.bodyEn, 600),
+  };
+  if (!notice.titleZh || !notice.titleEn || !notice.bodyZh || !notice.bodyEn) {
+    throw new Error("Missing fields");
+  }
+  return notice;
+}
 
 export const consoleCreateNotice = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Bad input");
-    const raw = input as Record<string, unknown>;
-    const notice = {
-      titleZh: clip(raw.titleZh, 80),
-      titleEn: clip(raw.titleEn, 80),
-      bodyZh: clip(raw.bodyZh, 600),
-      bodyEn: clip(raw.bodyEn, 600),
-    };
-    if (!notice.titleZh || !notice.titleEn || !notice.bodyZh || !notice.bodyEn) {
-      throw new Error("Missing fields");
-    }
-    return notice;
+    return noticeFields(input as Record<string, unknown>);
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -514,6 +773,52 @@ export const consoleCreateNotice = createServerFn({ method: "POST" })
       action: "admin.notice_create",
       targetType: "notice",
       detail: { titleZh: data.titleZh },
+    });
+    return { ok: true as const };
+  });
+
+/**
+ * Edit an existing notice.
+ *
+ * The console could only create and delete, so fixing a typo meant deleting the
+ * notice and republishing it — which reset `created_at` and `author_id` and
+ * left `admin.notice_delete` as the only trace of what happened. An edit keeps
+ * the original authorship and records what changed.
+ */
+export const consoleUpdateNotice = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as Record<string, unknown>;
+    const id = typeof raw.id === "number" ? raw.id : Number(raw.id);
+    if (!Number.isInteger(id) || id < 1) throw new Error("Bad input");
+    return { id, ...noticeFields(raw) };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const before = await sql<{ title_zh: string; body_zh: string }>`
+      select title_zh, body_zh from notices where id = ${data.id}
+    `;
+    if (!before[0]) throw new Error("Unknown notice");
+    await sql`
+      update notices
+      set title_zh = ${data.titleZh},
+          title_en = ${data.titleEn},
+          body_zh = ${data.bodyZh},
+          body_en = ${data.bodyEn},
+          updated_at = now()
+      where id = ${data.id}
+    `;
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.notice_update",
+      targetType: "notice",
+      targetId: String(data.id),
+      detail: {
+        before: { titleZh: before[0].title_zh, bodyZh: before[0].body_zh },
+        after: { titleZh: data.titleZh, bodyZh: data.bodyZh },
+      },
     });
     return { ok: true as const };
   });
@@ -536,39 +841,6 @@ export const consoleDeleteNotice = createServerFn({ method: "POST" })
       targetId: String(id),
     });
     return { ok: true as const };
-  });
-
-export const consoleListContests = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<ConsoleContest[]> => {
-    await assertAdmin(context.userId);
-    await ensureSeeded();
-    const sql = await getSql();
-    const rows = await listAll({ includeHidden: true });
-    const ranks = await sql<{ slug: string; count: number }>`
-      select contest_slug as slug, count(*)::int as count
-      from favorites
-      group by contest_slug
-    `;
-    const fav = new Map(ranks.map((row) => [row.slug, Number(row.count)]));
-    return rows.map((contest) => ({
-      id: contest.id,
-      slug: contest.slug,
-      nameZh: contest.name_zh,
-      nameEn: contest.name_en,
-      shortZh: contest.short_zh,
-      shortEn: contest.short_en,
-      category: contest.category,
-      audience: contest.audience,
-      featured: contest.featured,
-      popularity: contest.popularity,
-      periodic: contest.periodic,
-      hidden: contest.hidden,
-      noteZh: contest.note_zh,
-      noteEn: contest.note_en,
-      favoriteCount: fav.get(contest.slug) ?? 0,
-      updatedAt: contest.updated_at ?? null,
-    }));
   });
 
 export const consoleListContestsFull = createServerFn({ method: "GET" })
@@ -738,6 +1010,230 @@ export const consoleUpsertContestOverride = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+/**
+ * Batch update across many contests at once.
+ *
+ * Each row is merged through the same `update()` the single-row editor uses, so
+ * a batch cannot take a different code path and drift from it. Every row in the
+ * plan is resolved up front and the missing ones are reported rather than
+ * skipped: a batch that half-applies and reports success is the one failure
+ * mode worse than refusing outright.
+ */
+export const consoleBatchUpdateContests = createServerFn({ method: "POST" })
+  .validator((input: unknown) => planBulk(input))
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const changed: string[] = [];
+    const missing: string[] = [];
+    for (const slug of data.slugs) {
+      const current = await getBySlug(slug, { includeHidden: true });
+      if (!current) {
+        missing.push(slug);
+        continue;
+      }
+      await updateContest(slug, { ...current, ...data.change }, context.userId);
+      changed.push(slug);
+    }
+    if (changed.length > 0) {
+      await writeAudit({
+        actorId: context.userId,
+        action: "admin.contest_batch_update",
+        targetType: "contest",
+        targetId: `${changed.length} contests`,
+        detail: { slugs: changed, change: data.change },
+      });
+    }
+    return { ok: true as const, changed, missing };
+  });
+
+/**
+ * The catalog as the public `hot` sort would order it.
+ *
+ * Exists because `popularity` is hand-entered and silently drives the default
+ * order of every public list. The console previously showed the number next to
+ * a real favorite count with no indication of the consequence, which reads as
+ * "popularity is derived from favorites" — it is not, nothing derives it.
+ */
+export const consoleRankedContests = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<ConsoleRankedContest[]> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const rows = await listAll({ includeHidden: true });
+    const counts = await sql<{ slug: string; count: number }>`
+      select contest_slug as slug, count(*)::int as count from favorites group by contest_slug
+    `;
+    const fav = new Map(counts.map((row) => [row.slug, Number(row.count)]));
+    return rankByPopularity(
+      rows.map((contest) => ({
+        slug: contest.slug,
+        name: contest.short_zh || contest.name_zh,
+        popularity: contest.popularity,
+        favoriteCount: fav.get(contest.slug) ?? 0,
+      })),
+    );
+  });
+
+/**
+ * Webhook delivery attempts, newest first.
+ *
+ * The table and the writer both existed while nothing could read them, so a
+ * configured `webhook_url` that silently 404'd looked exactly like one that
+ * worked. This is the page that closes that gap; `tokenId` is optional so the
+ * same list can be scoped to one token.
+ */
+export const consoleListWebhookDeliveries = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as {
+      limit?: unknown;
+      offset?: unknown;
+      tokenId?: unknown;
+    };
+    const tokenId = typeof raw.tokenId === "string" ? raw.tokenId.trim().slice(0, 64) : "";
+    return { page: clampPage(raw), tokenId };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<Paged<ConsoleWebhookDelivery>> => {
+    await assertAdmin(context.userId);
+    const [rows, total] = await Promise.all([
+      listWebhookDeliveries(data.page.limit, data.page.offset, data.tokenId || null),
+      countWebhookDeliveries(data.tokenId || null),
+    ]);
+    return { rows, total, limit: data.page.limit, offset: data.page.offset };
+  });
+
+/**
+ * Who favorited what.
+ *
+ * Favorites are the only user-initiated data the site collects, and the
+ * console could only ever show a per-contest total. Grouped per user because
+ * that is the actionable question — who follows this, and what do they follow —
+ * while a flat row per favorite insert would be the same information in a
+ * shape nobody can read.
+ */
+export const consoleListFavorites = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as {
+      limit?: unknown;
+      offset?: unknown;
+      q?: unknown;
+    };
+    const q = typeof raw.q === "string" ? raw.q.trim().slice(0, 80) : "";
+    return { page: clampPage(raw), q };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<Paged<ConsoleFavoriteRow>> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const where = whereBody([
+      data.q
+        ? { text: "(u.name ilike $1 or u.email ilike $2)", params: [`%${data.q}%`, `%${data.q}%`] }
+        : null,
+    ]);
+    const [rows, counted] = await Promise.all([
+      sql.query<{
+        user_id: string;
+        user_name: string;
+        user_email: string;
+        count: number;
+        slugs: string[] | null;
+        latest_at: string;
+      }>(
+        `select f.user_id,
+                u.name as user_name,
+                u.email as user_email,
+                count(*)::int as count,
+                array_agg(f.contest_slug order by f.contest_slug asc) as slugs,
+                max(f.created_at)::text as latest_at
+         from favorites f
+         join "user" u on u.id = f.user_id${where.text}
+         group by f.user_id, u.name, u.email
+         order by count(*) desc, f.user_id asc
+         limit $${where.params.length + 1} offset $${where.params.length + 2}`,
+        [...where.params, data.page.limit, data.page.offset],
+      ),
+      sql.query<{ n: number }>(
+        `select count(distinct f.user_id)::int as n
+         from favorites f join "user" u on u.id = f.user_id${where.text}`,
+        where.params,
+      ),
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        userId: row.user_id,
+        userName: row.user_name,
+        userEmail: row.user_email,
+        count: Number(row.count),
+        slugs: row.slugs ?? [],
+        latestAt: String(row.latest_at),
+      })),
+      total: Number(counted[0]?.n ?? 0),
+      limit: data.page.limit,
+      offset: data.page.offset,
+    };
+  });
+
+/**
+ * Whole-site backup as JSON: the contest catalog and the notices.
+ *
+ * This is the operator's only escape hatch — the front-end content is
+ * otherwise only reachable one record at a time through the console, and
+ * without it a mistake is corrected by retyping. Accounts are deliberately
+ * excluded: the export is a file that leaves the console, and shipping password
+ * hashes, session rows and IP addresses in a download would turn a convenience
+ * feature into the site's worst data-exfiltration path.
+ */
+export const consoleExportBackup = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<ConsoleExport> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const contests = await listAll({ includeHidden: true });
+    const notices = await sql<{
+      id: number;
+      title_zh: string;
+      title_en: string;
+      body_zh: string;
+      body_en: string;
+      author_id: string;
+      created_at: string;
+    }>`
+      select id, title_zh, title_en, body_zh, body_en, author_id, created_at::text as created_at
+      from notices order by id asc
+    `;
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      exportedBy: context.userId,
+      contests: contests.map(toPublicContest),
+      notices: notices.map((row) => ({
+        id: Number(row.id),
+        titleZh: row.title_zh,
+        titleEn: row.title_en,
+        bodyZh: row.body_zh,
+        bodyEn: row.body_en,
+        authorId: row.author_id,
+        createdAt: String(row.created_at),
+      })),
+    };
+    return {
+      filename: `atlas-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      contentType: "application/json;charset=utf-8",
+      body: JSON.stringify(payload, null, 2),
+      written: contests.length + notices.length,
+      total: contests.length + notices.length,
+      truncated: 0,
+      omitted: [
+        "user accounts (name/email)",
+        "password hashes",
+        "sessions and IPs",
+        "audit logs (use the CSV export on the Logs page)",
+        "API tokens and webhook deliveries",
+      ],
+    };
+  });
+
 /** Public helper: hidden contest slugs (no auth). */
 export const listHiddenContestSlugs = createServerFn({ method: "GET" }).handler(async () => {
   return listHiddenSlugs();
@@ -768,10 +1264,27 @@ export const publicContestBySlug = createServerFn({ method: "GET" })
   });
 
 export const consoleListApiTokens = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as {
+      limit?: unknown;
+      offset?: unknown;
+    };
+    return { page: clampPage(raw) };
+  })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<ConsoleApiToken[]> => {
+  .handler(async ({ context, data }): Promise<Paged<ConsoleApiToken>> => {
     await assertAdmin(context.userId);
-    return listApiTokens();
+    const sql = await getSql();
+    const [rows, counted] = await Promise.all([
+      listApiTokens(data.page.limit, data.page.offset),
+      sql<{ n: number }>`select count(*)::int as n from admin_api_tokens`,
+    ]);
+    return {
+      rows,
+      total: Number(counted[0]?.n ?? 0),
+      limit: data.page.limit,
+      offset: data.page.offset,
+    };
   });
 
 export const consoleCreateApiToken = createServerFn({ method: "POST" })

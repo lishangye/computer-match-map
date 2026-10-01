@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { contests as seedContests } from "@/data/contests";
 import type { Contest } from "@/data/types";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { getMyAtlas, toggleFavorite } from "@/lib/atlas.functions";
+import { addFavorite, getMyAtlas, toggleFavorite } from "@/lib/atlas.functions";
 import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
 
 type Role = "admin" | "user" | null;
@@ -91,27 +91,29 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
 
   /**
    * Idempotent add, for bulk operations like importing an exported saved list.
-   * `toggle` is the wrong primitive there: re-importing a file would flip every
-   * already-saved contest back off.
+   *
+   * `toggle` is the wrong primitive there for two reasons: re-importing a file
+   * would flip every already-saved contest back off, and a slug present in the
+   * database but missing from local state would be removed rather than added.
+   * `addFavorite` is `on conflict do nothing`, so it is safe to repeat.
+   *
+   * The write is fired **unconditionally**. An earlier version decided whether
+   * to write by setting a flag from inside the `setSlugs` updater, on the
+   * assumption that the updater runs synchronously during the `setState` call.
+   * That is not a React guarantee — updaters are invoked during the subsequent
+   * render — so the flag was still `false` on the line after, the write never
+   * fired, and importing a file silently updated the UI without persisting a
+   * single row. Deriving intent from an updater's side effect is the bug; the
+   * write now always goes out and the server decides.
    */
   const addSaved = useCallback(
     (slug: string) => {
       if (!userId) return;
-      let changed = false;
-      setSlugs((current) => {
-        if (current.includes(slug)) return current;
-        changed = true;
-        return [slug, ...current];
-      });
-      // `changed` is read after the updater runs synchronously during this call,
-      // so the server write only fires for slugs that were genuinely new.
-      if (!changed) return;
-      void toggleFavorite({ data: slug })
-        .then((result) => {
-          if (!result.favorited) return;
-          setSlugs((current) => (current.includes(slug) ? current : [slug, ...current]));
-        })
+      setSlugs((current) => (current.includes(slug) ? current : [slug, ...current]));
+      void addFavorite({ data: slug })
+        .then(() => setSlugs((current) => (current.includes(slug) ? current : [slug, ...current])))
         .catch(() => {
+          // Roll the optimistic update back to whatever the server actually has.
           void getMyAtlas()
             .then((me) => setSlugs(me.slugs))
             .catch(() => undefined);

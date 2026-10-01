@@ -21,30 +21,89 @@ Seeded by `src/lib/auth/bootstrap-admin.server.ts` (idempotent, not “first reg
 
 **These credentials are temporary.** Rotate or change the password before any shared or production deployment. Ordinary registration only creates `user` role accounts. Password policy currently allows length ≥ 5 so this seed works — raise `minPasswordLength` after rotation.
 
+**The password is never rendered in the UI.** It used to be printed in the console footer and on the overview page — meaning any screen share, screenshot or bug report leaked the admin login. The account is named in the interface; the password is only ever known to whoever set it.
+
 ## Navigation
 
 | Route | Purpose |
 |-------|---------|
-| `/admin-console` | Overview counts (users, sessions, notices, favorites, audits, …) |
-| `/admin-console/users` | List users; edit name, email, and password; promote/demote role; revoke sessions. Password changes sign that user out. Cannot demote the bootstrap admin; cannot remove the last admin. The seed does not overwrite a password that was already set. |
+| `/admin-console` | Overview counts (users, admins, sessions, notices, favorites, audits, hidden contests) |
+| `/admin-console/contests` | Full contests CRUD, batch edits, season/link editors, popularity-order preview |
+| `/admin-console/notices` | Create / **edit** / delete bilingual site notices |
+| `/admin-console/favorites` | Who favorited what, grouped per user |
+| `/admin-console/users` | List users; edit name, email, and password; promote/demote role; revoke sessions |
 | `/admin-console/sessions` | Active Better Auth sessions (IP / UA); delete one |
-| `/admin-console/notices` | Create / delete bilingual site notices |
-| `/admin-console/contests` | Full contests CRUD (create, edit, hide, notes, delete) |
-| `/admin-console/api-tokens` | Mint / revoke Agent API tokens |
-| `/admin-console/logs` | `audit_logs` viewer |
+| `/admin-console/api-tokens` | Mint / revoke Agent API tokens; webhook delivery log |
+| `/admin-console/logs` | `audit_logs` viewer, filters and CSV export |
+| `/admin-console/backup` | Whole-site export (contests + notices) and full audit CSV |
 
-Server entry points live in `src/lib/admin/console.functions.ts` (and some legacy helpers in `src/lib/atlas.functions.ts`).
+Server entry points live in `src/lib/admin/console.functions.ts`. Client-side helpers are split by concern:
+
+| Module | Role |
+|---|---|
+| `pagination.ts` | Pure page clamping and the `Paged<T>` envelope |
+| `csv.ts` | CSV building, formula-injection guard, truncation reporting |
+| `sql-where.ts` | Parameterized dynamic filters (see “Dynamic SQL” below) |
+| `season-editor.ts` | `season` / `extra_links` encode-decode-validate |
+| `bulk.ts` | Batch-edit payload validation |
+| `popularity.ts` | Rank preview, matching the public `hot` sort |
+| `ui.tsx` / `paging-ui.ts` | Components vs. hooks/download helper (Fast Refresh) |
+
+## Every list is paged and says so
+
+Each list takes `{limit, offset}`, clamps both, and returns `{rows, total, limit, offset}`. The page renders “第 21–40 条 / 共 137 条” and, when rows remain, “（还有 N 条未显示，请翻页或导出）”.
+
+This is a rule, not a preference. The lists previously capped themselves at 100 or 200 rows with no offset and no total, so past that size the console showed a prefix and **looked complete**. For an audit log that is the worst possible failure: it cannot be detected from the UI, and it removes exactly the history you opened the page to find.
 
 ## Contests CRUD
 
 UI: `/admin-console/contests`.
 
 - List + search
-- **Create / edit** full `Contest` fields (including season / `extra_links` JSON)
+- **Create / edit** full `Contest` fields
 - **Hide** toggle and operator notes (`note_zh` / `note_en`)
 - **Delete** (with confirmation)
+- **Batch** hide / feature / re-rank up to 100 contests at once
+- **Popularity order preview** (see below)
 
-Persistence: table `contests` via `src/lib/contests-store.server.ts`. Static `src/data/contests.ts` is only the empty-table seed. Older `contest_overrides` rows remain for compatibility; new UI writes `contests.hidden` / `note_*`.
+Persistence: table `contests` via `src/lib/contests-store.server.ts`. Static `src/data/contests.ts` is only the empty-table seed.
+
+### Season and extra-links editors
+
+`season` and `extra_links` are **structured row editors**, not raw JSON textareas. The textareas were replaced because a malformed array produced one message — “season JSON 无效” — naming neither the phase nor the character, and a stray bracket could drop every phase while still reading as a successful save.
+
+Each row validates on its own and errors name the row and the field: `第 2 行 · 结束日期：早于开始日期 2026-10-05`. Rules:
+
+- dates must be real calendar days (`2026-02-30` and `2025-02-29` are rejected, not silently rolled over)
+- `end` must not precede `start`
+- `phase` must be one of `PHASE_KEYS`
+- extra links must be `http:` / `https:` — the detail page renders them as anchors, so a `javascript:` href editable from the console is stored XSS
+
+The rules live in `src/lib/admin/season-editor.ts` as pure functions and are unit-tested; the component only renders.
+
+### Batch edits
+
+Select rows, then choose *hidden*, *featured* and/or *popularity`. Each field is tri-state: an untouched checkbox means **leave alone**, which is different from `false` (set to false). A request that changes nothing is refused rather than reported as success, and a malformed slug aborts the whole batch — half-applying is worse than refusing.
+
+### `popularity` is manual, and load-bearing
+
+`popularity` (0–100) is hand-entered and is the default order of the public list, the `hot` sort key, and the tie-break for the `start` / `deadline` / `relevance` sorts. Nothing derives it from favorites; the two are unrelated, and the console now labels the preview accordingly instead of sitting an unexplained `hot 78` next to a real `favorites 3`.
+
+`consoleRankedContests` returns the catalog in the order the public `hot` sort would produce it, with ties marked, so the consequence of an edit is visible before saving.
+
+## Notices
+
+Create, **edit**, and delete. Editing was the missing operation: correcting a typo previously meant delete-and-republish, which reset `created_at` and `author_id` and left `admin.notice_delete` as the only trace. An edit keeps the original authorship, sets `notices.updated_at`, and writes `admin.notice_update` with the before/after values.
+
+Both language bodies render in the list. The English body was selected and typed but never displayed, so an operator could not proof what English readers actually see.
+
+## Favorites
+
+`/admin-console/favorites` lists favorites grouped per user: name, email, count, the slugs, and when they were last added. The dashboard’s “收藏 Favorites” card points here.
+
+Before this, favorites existed only as a per-contest total on the contest list — you could see that three people favorited `noip` and not who, when, or what else they had favorited. Favorites are the only user-initiated data the site collects.
+
+`contest_notes` is deliberately **not** exposed. It is keyed by user and holds notes users write for themselves.
 
 ## API tokens
 
@@ -57,6 +116,43 @@ UI: `/admin-console/api-tokens`.
 
 Optional env fallback (no DB row): `ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN` — see [agent-api.md](./agent-api.md).
 
+### Webhooks
+
+`webhook_url` is validated at mint time (http/https public addresses only; private ranges, loopback and the cloud metadata address are refused immediately) and is dispatched on every agent mutation with an HMAC-SHA256 signature. Delivery failure never fails the mutation — the write is already committed, and a 500 would invite the client to retry a create.
+
+The **投递记录** panel on the same page lists every attempt: event, target slug, URL, status, duration, and error, paged and filterable by `token_id`. The table, the writer and the query function all existed while nothing could read them, and the form field was labelled “预留” — so a callback that had been 404ing for a month was indistinguishable from one that worked.
+
 ## Audit
 
-Mutating admin and agent actions append to `audit_logs` (login-related, role changes, notices, contest overrides/CRUD, `agent.contests.*`, etc.).
+Mutating admin and agent actions append to `audit_logs` (login-related, role changes, notices, contest CRUD/batch, `agent.contests.*`, etc.).
+
+`/admin-console/logs` filters on `action` **prefix**, `actor`, `target_type`, `target_id` and a date range, all AND-combined, with a real total and working pagination. `user_agent` renders on every row — it was stored and typed but never shown, even though the sessions page displays the same field, and a log entry you cannot attribute is one you cannot act on.
+
+**Export** writes CSV for the whole filtered set (not the visible page — a page size is a reading aid, and an incident reconstruction that stops at page 1 of 7 is not a reconstruction). The file carries a UTF-8 BOM so Excel reads Chinese correctly, and `csv.ts` prefixes any cell starting with `=`, `+`, `@`, TAB or CR with `'`. This is reachable, not theoretical: `user_agent` is whatever the client sent.
+
+## Backup
+
+`/admin-console/backup` exports the whole catalog and all notices as one JSON file. Before this, everything editable was only reachable one record at a time and there was no way to take a copy — a bad bulk edit was corrected by retyping.
+
+**What is not in it, stated on the page:** user accounts, password hashes, sessions and IPs, API tokens, audit logs (exported separately as CSV). A convenience export that quietly carried credentials would be the site’s worst data-exfiltration path.
+
+## Dynamic SQL
+
+`src/lib/db.ts` exposes a deliberately minimal `Sql` surface: a tagged template that concatenates string parts and binds each interpolated value as a `$N` parameter. It does **not** support postgres.js-style nested fragments, so
+
+```ts
+const where = q ? sql`and name ilike ${q}` : sql``;
+const rows = await sql`select … where true ${where}`;   // binds the fragment as a value
+```
+
+does not compose a condition — it fails at the database. Dynamic filters are built as text plus params by `whereBody()` in `src/lib/admin/sql-where.ts` and passed to `sql.query(text, params)`. Each part is written with local `$1…$n` numbering and renumbered into place, so a caller never tracks a global parameter counter. The renumbering is unit-tested, including the two-digit `$10` case.
+
+## What is deliberately not administered
+
+| Table | Why |
+|-------|-----|
+| `signup_rate_limits`, `agent_rate_limits` | Self-managing window counters. A management surface would invite edits that break the limit's semantics. The cost is that a throttled IP can only be released by waiting out the window. |
+| `system_meta` | One key, `bootstrap_admin_user_id`. No UI warranted. |
+| `contest_overrides` | **Dropped** in `migrations/0006_admin_completion.sql`. The admin write path moved `hidden` / `note_zh` / `note_en` onto `contests`; the only remaining read was the one-time legacy merge inside `ensureSeeded`. Keeping a table whose name implies an override mechanism that no longer exists is worse than removing it — the next reader assumes two sources of truth and looks for the one that is not wired up. `contests` is authoritative, so no data was copied forward. |
+
+Site-wide configuration (name, domain, navigation, social) is **not** in the database — it lives in `src/lib/site.json` and ships with the code, so changing it means a deploy. That is a deliberate trade: the operational surface an admin can change is contests, notices, and accounts, and nothing else.

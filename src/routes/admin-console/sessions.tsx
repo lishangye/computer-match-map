@@ -5,6 +5,8 @@ import {
   consoleListSessions,
   type ConsoleSession,
 } from "@/lib/admin/console.functions";
+import { PageMeta, Pager } from "@/lib/admin/ui";
+import { usePaging } from "@/lib/admin/paging-ui";
 
 export const Route = createFileRoute("/admin-console/sessions")({
   component: ConsoleSessions,
@@ -12,16 +14,22 @@ export const Route = createFileRoute("/admin-console/sessions")({
 
 function ConsoleSessions() {
   const [rows, setRows] = useState<ConsoleSession[]>([]);
+  const [total, setTotal] = useState(0);
+  const paging = usePaging(20);
   const [error, setError] = useState("");
 
-  const reload = () =>
-    consoleListSessions()
-      .then(setRows)
+  const reload = (page = paging) =>
+    consoleListSessions({ data: { limit: page.limit, offset: page.offset } })
+      .then((result) => {
+        setRows(result.rows);
+        setTotal(result.total);
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
 
   useEffect(() => {
-    void reload();
-  }, []);
+    void reload(paging);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paging.limit, paging.offset]);
 
   return (
     <div className="space-y-4">
@@ -30,6 +38,16 @@ function ConsoleSessions() {
         <p className="mt-1 text-sm text-slate-400">当前未过期的 Better Auth 会话（含 IP / UA）。</p>
       </div>
       {error ? <p className="text-sm text-rose-400">{error}</p> : null}
+      <PageMeta shown={rows.length} total={total} offset={paging.offset} label="会话" />
+      <Pager
+        total={total}
+        limit={paging.limit}
+        offset={paging.offset}
+        onChange={(next) => {
+          paging.setLimit(next.limit);
+          paging.setOffset(next.offset);
+        }}
+      />
       {rows.length === 0 ? <p className="text-sm text-slate-500">暂无活跃会话。</p> : null}
       <ul className="space-y-2">
         {rows.map((row) => (

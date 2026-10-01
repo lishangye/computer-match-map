@@ -21,7 +21,11 @@ function ConsoleOverview() {
     { label: "管理员 Admins", value: stats?.adminCount, to: "/admin-console/users" },
     { label: "活跃会话 Sessions", value: stats?.sessionCount, to: "/admin-console/sessions" },
     { label: "公告 Notices", value: stats?.noticeCount, to: "/admin-console/notices" },
-    { label: "收藏 Favorites", value: stats?.favoriteCount, to: "/admin-console/contests" },
+    // Favorites gets its own page: the dashboard card used to link to the
+    // contest list, which shows per-contest counts but not the favorites
+    // themselves — so clicking it answered a different question than the one
+    // the card name implies.
+    { label: "收藏 Favorites", value: stats?.favoriteCount, to: "/admin-console/favorites" },
     { label: "审计日志 Audits", value: stats?.auditCount, to: "/admin-console/logs" },
     { label: "隐藏赛事 Hidden", value: stats?.hiddenContestCount, to: "/admin-console/contests" },
   ] as const;
@@ -31,7 +35,7 @@ function ConsoleOverview() {
       <div>
         <h2 className="text-2xl font-semibold">系统总览</h2>
         <p className="mt-1 text-sm text-slate-400">
-          与前台站点分离的管理面：用户、会话、公告、赛事覆盖与审计日志。
+          与前台站点分离的管理面：赛事、公告、收藏、用户、会话、API 令牌与审计日志。
         </p>
       </div>
       {error ? <p className="text-sm text-rose-400">{error}</p> : null}
@@ -49,12 +53,19 @@ function ConsoleOverview() {
           </Link>
         ))}
       </div>
+      {/*
+        No credential is printed here. This box used to render the bootstrap
+        account's username and password in plain text, on every page load, in
+        the most screenshot-able part of the console — a screen share or a bug
+        report leaked the admin login. The account is named; the password is
+        only ever known to whoever set it.
+      */}
       <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-100/90">
-        <p className="font-medium">临时引导管理员</p>
+        <p className="font-medium">引导管理员账号</p>
         <p className="mt-1 text-amber-100/70">
-          登录邮箱/用户名 <code className="rounded bg-black/30 px-1">admin</code>，密码{" "}
-          <code className="rounded bg-black/30 px-1">admin</code>。这是种子账号，不是「第一个注册的人」。
-          共享或部署环境请立刻改密或禁用。
+          系统会内置一个引导管理员账号（<code className="rounded bg-black/30 px-1">admin@example.com</code>
+          ），用于首次登录，不是「第一个注册的人」。它与管理员密码在用户页修改，密码不会显示在任何界面里。
+          部署到公网前请确认已改密。
         </p>
       </section>
     </div>

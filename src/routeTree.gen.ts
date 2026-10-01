@@ -23,7 +23,9 @@ import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AdminConsoleIndexRouteImport } from './routes/admin-console/index'
 import { Route as AdminConsoleApiTokensRouteImport } from './routes/admin-console/api-tokens'
+import { Route as AdminConsoleBackupRouteImport } from './routes/admin-console/backup'
 import { Route as AdminConsoleContestsRouteImport } from './routes/admin-console/contests'
+import { Route as AdminConsoleFavoritesRouteImport } from './routes/admin-console/favorites'
 import { Route as AdminConsoleLogsRouteImport } from './routes/admin-console/logs'
 import { Route as AdminConsoleNoticesRouteImport } from './routes/admin-console/notices'
 import { Route as AdminConsoleSessionsRouteImport } from './routes/admin-console/sessions'
@@ -107,9 +109,19 @@ const AdminConsoleApiTokensRoute = AdminConsoleApiTokensRouteImport.update({
   path: '/api-tokens',
   getParentRoute: () => AdminConsoleRoute,
 } as any)
+const AdminConsoleBackupRoute = AdminConsoleBackupRouteImport.update({
+  id: '/backup',
+  path: '/backup',
+  getParentRoute: () => AdminConsoleRoute,
+} as any)
 const AdminConsoleContestsRoute = AdminConsoleContestsRouteImport.update({
   id: '/contests',
   path: '/contests',
+  getParentRoute: () => AdminConsoleRoute,
+} as any)
+const AdminConsoleFavoritesRoute = AdminConsoleFavoritesRouteImport.update({
+  id: '/favorites',
+  path: '/favorites',
   getParentRoute: () => AdminConsoleRoute,
 } as any)
 const AdminConsoleLogsRoute = AdminConsoleLogsRouteImport.update({
@@ -187,7 +199,9 @@ export interface FileRoutesByFullPath {
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
+  '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
+  '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
@@ -215,7 +229,9 @@ export interface FileRoutesByTo {
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
+  '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
+  '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
@@ -245,7 +261,9 @@ export interface FileRoutesById {
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
+  '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
+  '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
@@ -276,7 +294,9 @@ export interface FileRouteTypes {
     | '/saved'
     | '/sitemap.xml'
     | '/admin-console/api-tokens'
+    | '/admin-console/backup'
     | '/admin-console/contests'
+    | '/admin-console/favorites'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
@@ -304,7 +324,9 @@ export interface FileRouteTypes {
     | '/saved'
     | '/sitemap.xml'
     | '/admin-console/api-tokens'
+    | '/admin-console/backup'
     | '/admin-console/contests'
+    | '/admin-console/favorites'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
@@ -333,7 +355,9 @@ export interface FileRouteTypes {
     | '/saved'
     | '/sitemap.xml'
     | '/admin-console/api-tokens'
+    | '/admin-console/backup'
     | '/admin-console/contests'
+    | '/admin-console/favorites'
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
@@ -471,11 +495,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConsoleApiTokensRouteImport
       parentRoute: typeof AdminConsoleRoute
     }
+    '/admin-console/backup': {
+      id: '/admin-console/backup'
+      path: '/backup'
+      fullPath: '/admin-console/backup'
+      preLoaderRoute: typeof AdminConsoleBackupRouteImport
+      parentRoute: typeof AdminConsoleRoute
+    }
     '/admin-console/contests': {
       id: '/admin-console/contests'
       path: '/contests'
       fullPath: '/admin-console/contests'
       preLoaderRoute: typeof AdminConsoleContestsRouteImport
+      parentRoute: typeof AdminConsoleRoute
+    }
+    '/admin-console/favorites': {
+      id: '/admin-console/favorites'
+      path: '/favorites'
+      fullPath: '/admin-console/favorites'
+      preLoaderRoute: typeof AdminConsoleFavoritesRouteImport
       parentRoute: typeof AdminConsoleRoute
     }
     '/admin-console/logs': {
@@ -567,7 +605,9 @@ declare module '@tanstack/react-router' {
 
 interface AdminConsoleRouteChildren {
   AdminConsoleApiTokensRoute: typeof AdminConsoleApiTokensRoute
+  AdminConsoleBackupRoute: typeof AdminConsoleBackupRoute
   AdminConsoleContestsRoute: typeof AdminConsoleContestsRoute
+  AdminConsoleFavoritesRoute: typeof AdminConsoleFavoritesRoute
   AdminConsoleLogsRoute: typeof AdminConsoleLogsRoute
   AdminConsoleNoticesRoute: typeof AdminConsoleNoticesRoute
   AdminConsoleSessionsRoute: typeof AdminConsoleSessionsRoute
@@ -577,7 +617,9 @@ interface AdminConsoleRouteChildren {
 
 const AdminConsoleRouteChildren: AdminConsoleRouteChildren = {
   AdminConsoleApiTokensRoute: AdminConsoleApiTokensRoute,
+  AdminConsoleBackupRoute: AdminConsoleBackupRoute,
   AdminConsoleContestsRoute: AdminConsoleContestsRoute,
+  AdminConsoleFavoritesRoute: AdminConsoleFavoritesRoute,
   AdminConsoleLogsRoute: AdminConsoleLogsRoute,
   AdminConsoleNoticesRoute: AdminConsoleNoticesRoute,
   AdminConsoleSessionsRoute: AdminConsoleSessionsRoute,

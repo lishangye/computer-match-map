@@ -322,7 +322,10 @@ export const dictionary: Record<Lang, Dict> = {
     resetDoneBody: "用新密码登录吧。",
     newPassword: "新密码",
     confirmPassword: "再输一次",
-    passwordHint: "密码至少 5 位（引导账号 admin@example.com / admin；临时例外；正式环境请用更长密码）。",
+    // No credential in this string. It renders on the public /login and
+    // /forgot-password pages, so printing "admin@example.com / admin" there
+    // handed the admin login to every anonymous visitor.
+    passwordHint: "密码至少 5 位（为引导账号临时放宽的下限，正式环境请改用更长密码）。",
     savedTitle: "我的收藏",
     savedEmpty: "还没有收藏",
     savedEmptyBody: "在比赛卡片上点收藏，之后从这里回来。",
@@ -360,7 +363,7 @@ export const dictionary: Record<Lang, Dict> = {
     noNotices: "还没有公告。",
     favoriteRank: "收藏次数",
     noFavoritesYet: "还没有人收藏。",
-    firstAdmin: "管理员使用引导账号 admin / admin（临时）。普通注册不会自动升管理员。",
+    firstAdmin: "管理员是系统内置的引导账号，不是普通注册升上来的；普通注册只会得到普通用户。",
     lastAdmin: "至少留一个管理员。",
     missingFields: "中英文标题和正文都要填。",
     working: "处理中",
@@ -551,7 +554,7 @@ export const dictionary: Record<Lang, Dict> = {
     resetDoneBody: "Sign in with your new password.",
     newPassword: "New password",
     confirmPassword: "Confirm password",
-    passwordHint: "Password at least 5 chars (bootstrap: admin@example.com / admin; use longer passwords in production).",
+    passwordHint: "Password at least 5 chars — temporarily relaxed for the seeded account; use a longer one in production.",
     savedTitle: "Saved contests",
     savedEmpty: "Nothing saved yet",
     savedEmptyBody: "Save a contest from its card, then come back here.",
@@ -590,7 +593,7 @@ export const dictionary: Record<Lang, Dict> = {
     noNotices: "No notices yet.",
     favoriteRank: "Times saved",
     noFavoritesYet: "Nobody has saved a contest yet.",
-    firstAdmin: "Bootstrap admin is admin / admin (temporary). New sign-ups are regular users.",
+    firstAdmin: "The admin account is seeded by the system, not created by ordinary sign-up.",
     lastAdmin: "Keep at least one admin.",
     missingFields: "Titles and bodies in both languages are required.",
     working: "Working",

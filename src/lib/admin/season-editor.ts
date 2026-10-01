@@ -1,0 +1,185 @@
+/**
+ * Form <-> data conversion for the season-phase and extra-link editors.
+ *
+ * The admin console used to expose `season` and `extra_links` as raw JSON
+ * textareas. That is a bad editor for the two fields an operator actually
+ * edits: a typo in a hand-typed array surfaced as the single message "season
+ * JSON 无效" with no indication of which phase or which character was wrong,
+ * and a missing bracket could silently drop every phase.
+ *
+ * So the JSON textareas are replaced by row-based editors, and all of the
+ * encode/decode/validate logic lives here as pure functions. That keeps the
+ * component thin and, more importantly, makes the validation unit-testable
+ * without rendering anything.
+ */
+// Relative imports: this module is exercised by `node --test`, which cannot
+// resolve the `@/` alias.
+import { PHASE_KEYS } from "../../data/enums.ts";
+import type { ExtraLink, PhaseKey, SeasonPhase } from "../../data/types.ts";
+
+export type SeasonRow = {
+  year: string;
+  phase: string;
+  start: string;
+  end: string;
+  noteZh: string;
+  noteEn: string;
+};
+
+export type LinkRow = {
+  labelZh: string;
+  labelEn: string;
+  href: string;
+};
+
+/** `YYYY-MM-DD`, and a real calendar date (so 2026-02-30 is rejected). */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isIsoDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  // `new Date("2026-02-30")` rolls over to March 2 instead of failing, so the
+  // round-trip has to be compared rather than trusted.
+  const [y, m, d] = value.split("-").map(Number);
+  const probe = new Date(Date.UTC(y, m - 1, d));
+  return (
+    probe.getUTCFullYear() === y && probe.getUTCMonth() === m - 1 && probe.getUTCDate() === d
+  );
+}
+
+export function isPhaseKey(value: string): value is PhaseKey {
+  return (PHASE_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * Flatten stored phases into editable rows, earliest first.
+ *
+ * Sorting on the way in means the operator always sees them in the order the
+ * front-end draws them, instead of in whatever order they were last saved.
+ */
+export function seasonToRows(season: SeasonPhase[] | null | undefined): SeasonRow[] {
+  const rows = (season ?? []).map((phase) => ({
+    year: String(phase.year ?? ""),
+    phase: String(phase.phase ?? ""),
+    start: String(phase.start ?? ""),
+    end: String(phase.end ?? ""),
+    noteZh: phase.note_zh ?? "",
+    noteEn: phase.note_en ?? "",
+  }));
+  return rows.sort((a, b) => a.start.localeCompare(b.start) || a.year.localeCompare(b.year));
+}
+
+export function linkToRows(links: ExtraLink[] | null | undefined): LinkRow[] {
+  return (links ?? []).map((link) => ({
+    labelZh: link.label_zh ?? "",
+    labelEn: link.label_en ?? "",
+    href: link.href ?? "",
+  }));
+}
+
+/** Error carries the row index so the form can point at the offending phase. */
+export class SeasonRowError extends Error {
+  readonly index: number;
+  readonly field: string;
+  constructor(index: number, field: string, message: string) {
+    super(`第 ${index + 1} 行 · ${field}：${message}`);
+    this.name = "SeasonRowError";
+    this.index = index;
+    this.field = field;
+  }
+}
+
+function clip(value: string, max: number): string {
+  return value.trim().slice(0, max);
+}
+
+export function rowsToSeason(rows: SeasonRow[]): SeasonPhase[] {
+  const out: SeasonPhase[] = [];
+  rows.forEach((row, index) => {
+    // An all-blank row is a row the operator added and did not fill in yet.
+    // Skipping it is friendlier than failing the whole save on an empty form.
+    if (!row.year && !row.phase && !row.start && !row.end && !row.noteZh && !row.noteEn) return;
+
+    const year = Number(row.year);
+    if (!Number.isInteger(year) || year < 1970 || year > 2999) {
+      throw new SeasonRowError(index, "年份", "必须是 1970–2999 之间的整数");
+    }
+    if (!isPhaseKey(row.phase)) {
+      throw new SeasonRowError(index, "阶段", `必须是 ${PHASE_KEYS.join(" / ")} 之一`);
+    }
+    if (!isIsoDate(row.start)) {
+      throw new SeasonRowError(index, "开始日期", "必须是 YYYY-MM-DD 格式的真实日期");
+    }
+    if (!isIsoDate(row.end)) {
+      throw new SeasonRowError(index, "结束日期", "必须是 YYYY-MM-DD 格式的真实日期");
+    }
+    if (row.end < row.start) {
+      throw new SeasonRowError(index, "结束日期", `早于开始日期 ${row.start}`);
+    }
+    out.push({
+      year,
+      phase: row.phase as PhaseKey,
+      start: row.start,
+      end: row.end,
+      note_zh: clip(row.noteZh, 400),
+      note_en: clip(row.noteEn, 400),
+    });
+  });
+  return out.sort((a, b) => a.start.localeCompare(b.start) || a.year - b.year);
+}
+
+export class LinkRowError extends Error {
+  readonly index: number;
+  readonly field: string;
+  constructor(index: number, field: string, message: string) {
+    super(`第 ${index + 1} 行 · ${field}：${message}`);
+    this.name = "LinkRowError";
+    this.index = index;
+    this.field = field;
+  }
+}
+
+/**
+ * Only http(s) links are accepted.
+ *
+ * The contest page renders these as anchors, so a `javascript:` href would be
+ * a stored-XSS vector editable from the console. Rejecting the scheme here
+ * means the check cannot be forgotten by a caller.
+ */
+export function isSafeHref(href: string): boolean {
+  const trimmed = href.trim();
+  if (!trimmed) return false;
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function rowsToLinks(rows: LinkRow[]): ExtraLink[] {
+  const out: ExtraLink[] = [];
+  rows.forEach((row, index) => {
+    if (!row.labelZh && !row.labelEn && !row.href) return;
+    if (!isSafeHref(row.href)) {
+      throw new LinkRowError(index, "链接", "必须是以 http:// 或 https:// 开头的完整网址");
+    }
+    out.push({
+      label_zh: clip(row.labelZh, 120),
+      label_en: clip(row.labelEn, 120),
+      href: clip(row.href, 500),
+    });
+  });
+  return out;
+}
+
+export const emptySeasonRow = (): SeasonRow => ({
+  year: String(new Date().getUTCFullYear()),
+  phase: "contest",
+  start: "",
+  end: "",
+  noteZh: "",
+  noteEn: "",
+});
+
+export const emptyLinkRow = (): LinkRow => ({ labelZh: "", labelEn: "", href: "" });

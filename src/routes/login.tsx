@@ -44,7 +44,7 @@ function LoginPage() {
         if (result.error) {
           const raw = result.error.message ?? t.authError;
           setError(/invalid email/i.test(raw)
-            ? "请使用完整邮箱，引导账号：admin@example.com / admin"
+            ? "请使用完整邮箱（引导管理员邮箱见项目文档，不在页面上公开）"
             : raw);
           return;
         }

@@ -280,7 +280,18 @@ export type ApiTokenRow = {
   revokedAt: string | null;
 };
 
-export async function listApiTokens(): Promise<ApiTokenRow[]> {
+/**
+ * Token rows, newest first.
+ *
+ * `limit`/`offset` are explicit rather than a fixed `limit 200` so the admin
+ * console can page and report the true total instead of silently showing a
+ * prefix of the list. The defaults keep the old single-page behaviour for any
+ * caller that does not ask for a page.
+ */
+export async function listApiTokens(
+  limit = 200,
+  offset = 0,
+): Promise<ApiTokenRow[]> {
   const sql = await getSql();
   const rows = await sql<{
     id: string;
@@ -298,8 +309,8 @@ export async function listApiTokens(): Promise<ApiTokenRow[]> {
            last_used_at::text as last_used_at,
            revoked_at::text as revoked_at
     from admin_api_tokens
-    order by created_at desc
-    limit 200
+    order by created_at desc, id desc
+    limit ${limit} offset ${offset}
   `;
   return rows.map((row) => ({
     id: row.id,
@@ -341,10 +352,44 @@ export async function createApiToken(input: {
       ${scopes}, ${webhook}, ${input.createdBy ?? null}
     )
   `;
-  const rows = await listApiTokens();
-  const row = rows.find((r) => r.id === id);
+  // Read the row back by id rather than scanning a page of tokens for it:
+  // `order by created_at desc` puts it first today, but that is a coincidence
+  // of the sort, not a guarantee, and a miss here reports a successful mint as
+  // a failure.
+  const found = await sql<{
+    id: string;
+    name: string;
+    token_prefix: string;
+    scopes: string;
+    webhook_url: string | null;
+    created_by: string | null;
+    created_at: string;
+    last_used_at: string | null;
+    revoked_at: string | null;
+  }>`
+    select id, name, token_prefix, scopes, webhook_url, created_by,
+           created_at::text as created_at,
+           last_used_at::text as last_used_at,
+           revoked_at::text as revoked_at
+    from admin_api_tokens
+    where id = ${id}
+  `;
+  const row = found[0];
   if (!row) throw new Error("Token create failed");
-  return { row, token: minted.token };
+  return {
+    row: {
+      id: row.id,
+      name: row.name,
+      tokenPrefix: row.token_prefix,
+      scopes: row.scopes,
+      webhookUrl: row.webhook_url,
+      createdBy: row.created_by,
+      createdAt: String(row.created_at),
+      lastUsedAt: row.last_used_at ? String(row.last_used_at) : null,
+      revokedAt: row.revoked_at ? String(row.revoked_at) : null,
+    },
+    token: minted.token,
+  };
 }
 
 export async function revokeApiToken(id: string): Promise<boolean> {

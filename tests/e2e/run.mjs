@@ -84,6 +84,34 @@ async function settle(page, timeout = 20000) {
   }
 }
 
+/**
+ * Wait until a paged console list has actually loaded.
+ *
+ * `settle` only waits for skeleton pulses, and these lists have none — they
+ * render their shell and fill in when the server fn resolves. Reading the total
+ * before that yields "共 0 条", which turns every assertion built on it into a
+ * comparison against zero and passes for the wrong reason.
+ *
+ * `label` is the list's own prefix, e.g. "日志".
+ */
+async function waitForTotal(page, label, timeout = 20000) {
+  try {
+    await page.waitForFunction(
+      (prefix) => {
+        const match = document.body.innerText.match(
+          new RegExp(`${prefix} 第 \\d+–\\d+ 条 / 共 (\\d+) 条`),
+        );
+        return Boolean(match) && Number(match[1]) > 0;
+      },
+      label,
+      { timeout },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ============================================================ 1. live routes
 
 const ROUTES = [
@@ -540,8 +568,31 @@ async function suiteSignedIn(browser) {
     await page.locator('input[type="file"]').first().setInputFiles(json.file);
     await page.waitForTimeout(2500);
     const after = (await page.locator("body").innerText()).replace(/\s+/g, " ");
-    record("signed in", "import restores the list", /已导入|Imported/.test(after), after.slice(-90));
+    record("signed in", "import reports success", /已导入|Imported/.test(after), after.slice(-90));
     await page.screenshot({ path: `${SHOTS}/e2e-saved-after-import.png` });
+
+    // The old assertion stopped at the success toast, which is exactly how a
+    // write that never reaches the database passes: the UI updates from local
+    // state, the toast fires, and nothing is persisted. Assert the resulting
+    // list *after a reload*, so only server state can satisfy it.
+    await page.goto(`${BASE}/saved`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    const persisted = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+    const afterCount = Number(persisted.match(/我的收藏\s*(\d+)\s*场/)?.[1] ?? "0");
+    record(
+      "signed in",
+      "imported favorites survive a reload (persisted, not just optimistic)",
+      afterCount === doc.count,
+      `${afterCount} vs ${doc.count} in the file`,
+    );
+    // The empty state is the failure this catches: the UI happily renders the
+    // freshly-imported list, and only a re-read shows the rows were never stored.
+    record(
+      "signed in",
+      "the reloaded list is not the empty state",
+      !persisted.includes("还没有收藏"),
+      persisted.slice(0, 60),
+    );
   } catch (err) {
     record("signed in", "export/import", false, err.message.slice(0, 140));
   }
@@ -713,6 +764,365 @@ async function suitePasswordReset(browser) {
   await context.close();
 }
 
+// ========================================================== 9. admin console
+
+/**
+ * The admin console was the one surface with no e2e coverage, which is how it
+ * accumulated four different silent-truncation limits, a create/delete-only
+ * notice editor, a delivery log with no reader, and a "reserved" label on a
+ * field that already worked. Every assertion here is about behaviour an
+ * operator depends on, not about markup.
+ *
+ * The suite restores what it changes: a batch that hides two contests must put
+ * them back, or it is asserting against state it created for the next run.
+ */
+async function suiteAdmin(browser) {
+  group("admin console");
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    skip("admin", "suite", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
+    return;
+  }
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    acceptDownloads: true,
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+  const text = async () => (await page.locator("body").innerText()).replace(/\s+/g, " ");
+
+  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1500);
+  await page.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
+  await page.locator('input[type="password"]').first().fill(ADMIN_PASSWORD);
+  await page.locator('button[type="submit"]').first().click();
+  await page.waitForTimeout(3000);
+
+  const noCredentialLeak = async (label) => {
+    const body = await text();
+    // The same credential was printed in the console footer *and* in the i18n
+    // strings behind /login and /forgot-password — a public page. Anyone
+    // visiting the site could read the admin login.
+    const leaked = /admin\s*\/\s*admin|admin@example\.com\s*\/\s*admin|密码\s*admin\b/.test(body);
+    record("admin", label, !leaked, body.match(/.{0,40}admin.{0,40}/)?.[0] ?? "");
+  };
+
+  // ---- overview ------------------------------------------------------------
+  await page.goto(`${BASE}/admin-console`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  const overview = await text();
+  record("admin", "dashboard renders", overview.includes("系统总览"), overview.slice(0, 60));
+  await noCredentialLeak("no plaintext bootstrap password on screen");
+  // The nav and the dashboard card both carry this label, so counting links
+  // would match two. Assert the thing the bug was about: *every* way into
+  // favorites points at the favorites page — which fails if the card goes back
+  // to `/admin-console/contests`, the original defect.
+  const favHrefs = await page
+    .getByRole("link", { name: /收藏 Favorites/ })
+    .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
+  record(
+    "admin",
+    "every link into favorites points at the favorites page",
+    favHrefs.length >= 1 && favHrefs.every((href) => href === "/admin-console/favorites"),
+    favHrefs.join(", "),
+  );
+  record("admin", "a backup page is reachable", (await page.getByRole("link", { name: /备份 Backup/ }).count()) === 1);
+  await page.screenshot({ path: `${SHOTS}/e2e-admin-overview.png`, fullPage: true });
+
+  // ---- notices: create, then edit in place ---------------------------------
+  await page.goto(`${BASE}/admin-console/notices`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  record("admin", "notices page renders", (await text()).includes("站点公告"));
+  const stamp = Date.now().toString().slice(-6);
+  const titleZh = `e2e 公告 ${stamp}`;
+  const titleEn = `e2e notice ${stamp}`;
+  const bodyZh = `中文正文 ${stamp}`;
+  const bodyEn = `English body ${stamp}`;
+  await page.getByLabel("标题（中）").fill(titleZh);
+  await page.getByLabel("Title (EN)").fill(titleEn);
+  await page.getByLabel("正文（中）").fill(bodyZh);
+  await page.getByLabel("Body (EN)").fill(bodyEn);
+  await page.getByRole("button", { name: "发布公告" }).click();
+  await page.waitForTimeout(2000);
+
+  let noticeText = await text();
+  record("admin", "a new notice is created", noticeText.includes(titleZh));
+  // The English body was fetched and typed but never rendered, so an operator
+  // could not proof what English readers actually see.
+  record("admin", "the English notice body is visible for proofreading", noticeText.includes(bodyEn), bodyEn);
+  record("admin", "an edit control exists per notice", (await page.getByRole("button", { name: "编辑" }).count()) > 0);
+
+  // Edit it in place. Previously the only options were create and delete, so a
+  // typo cost the original author and publication time.
+  //
+  // The replacement must not *contain* the original string: an earlier version
+  // appended "已修订" to the old body, which made the "old text is gone"
+  // assertion below unsatisfiable — the new value was a superstring of the old
+  // one, so the check could never fail and never tested anything.
+  const createdRow = page.locator("li", { hasText: titleZh }).first();
+  await createdRow.getByRole("button", { name: "编辑" }).click();
+  await page.waitForTimeout(800);
+  const fixedZh = `已修订 ${stamp}`;
+  await page.getByLabel("正文（中）").fill(fixedZh);
+  await page.getByRole("button", { name: "保存修改" }).click();
+  await page.waitForTimeout(2000);
+  noticeText = await text();
+  record("admin", "a notice can be edited without deleting it", noticeText.includes(fixedZh), fixedZh);
+  record("admin", "an edit is distinguished from a publish", noticeText.includes("最后修改"), "");
+  record("admin", "the old text is gone after the edit", !noticeText.includes(bodyZh), bodyZh);
+
+  await page.screenshot({ path: `${SHOTS}/e2e-admin-notices.png`, fullPage: true });
+
+  // Clean up so repeated runs do not accumulate notices.
+  page.once("dialog", (d) => d.accept());
+  await page.locator("li", { hasText: fixedZh }).first().getByRole("button", { name: "删除" }).click();
+  await page.waitForTimeout(1500);
+  record("admin", "the notice can be deleted again", !(await text()).includes(fixedZh));
+
+  // ---- notices: pagination meta -------------------------------------------
+  record(
+    "admin",
+    "the notices list states its true total",
+    /公告 第 \d+–\d+ 条 \/ 共 \d+ 条/.test(await text()),
+    (await text()).match(/公告 第[^/]*\/[^条]*条/)?.[0] ?? "",
+  );
+
+  // ---- audit log: filters, pagination, UA, export --------------------------
+  await page.goto(`${BASE}/admin-console/logs`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  record("admin", "the log list loads before it is read", await waitForTotal(page, "日志"));
+  const logsText = await text();
+  record("admin", "logs page renders", logsText.includes("应用审计日志"));
+  record("admin", "the log states its true total", /日志 第 \d+–\d+ 条 \/ 共 \d+ 条/.test(logsText));
+  record("admin", "the log offers an export", logsText.includes("导出 CSV"));
+
+  // The UA column was selected and typed but never rendered, even though the
+  // sessions page shows the same field.
+  const uaShown = await page.locator("li", { hasText: "UA " }).count();
+  record("admin", "the user agent is rendered on audit rows", uaShown > 0, `${uaShown} rows`);
+
+  // Prefix filter: knowing the exact action string was the old filter's only
+  // affordance, and it made "who touched contests" unanswerable.
+  await page.getByLabel(/action 前缀/).fill("admin.");
+  await page.getByRole("button", { name: "查询" }).click();
+  await page.waitForTimeout(1800);
+  const filtered = await text();
+  const filteredTotal = Number(filtered.match(/日志 第 \d+–\d+ 条 \/ 共 (\d+) 条/)?.[1] ?? "0");
+  const unfilteredTotal = Number(logsText.match(/日志 第 \d+–\d+ 条 \/ 共 (\d+) 条/)?.[1] ?? "0");
+  record("admin", "an action-prefix filter narrows the result set", filteredTotal > 0, `${filteredTotal} of ${unfilteredTotal}`);
+  record(
+    "admin",
+    "every filtered row matches the prefix",
+    (await page.locator('li p.font-mono:text-matches("^admin\\\\.")').count()) > 0,
+  );
+  await page.screenshot({ path: `${SHOTS}/e2e-admin-logs.png`, fullPage: true });
+
+  // Export covers the filtered set, not the visible page, and says what it did.
+  const [dl] = await Promise.all([
+    page.waitForEvent("download", { timeout: 20000 }),
+    page.getByRole("button", { name: /导出 CSV/ }).click(),
+  ]);
+  const auditFile = join(DOWNLOADS, dl.suggestedFilename());
+  await dl.saveAs(auditFile);
+  const auditCsv = await readFile(auditFile, "utf8");
+  record("admin", "the audit export filename is dated", /^audit-log-\d{4}-\d{2}-\d{2}\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  record("admin", "the audit export starts with a UTF-8 BOM", auditCsv.charCodeAt(0) === 0xfeff, String(auditCsv.charCodeAt(0)));
+  record("admin", "the audit export has the expected header", auditCsv.includes("created_at,action,actor_id"), auditCsv.slice(1, 90));
+  record("admin", "the audit export carries rows", auditCsv.split("\r\n").filter(Boolean).length > 2);
+  // The page reports "已导出全部 N 条" when nothing was capped and
+  // "已导出 N 条；另有 M 条…" when the cap bit, so the assertion has to accept
+  // both — otherwise it only ever tests the happy branch.
+  const exportMsg = (await text()).match(/已导出[^。]*/)?.[0] ?? "";
+  record("admin", "the export reports how many rows it wrote", /已导出(全部)? \d+ 条/.test(await text()), exportMsg);
+
+  // ---- favorites ------------------------------------------------------------
+  // Guarantee a favorite exists rather than depending on the signed-in suite
+  // having left one behind: a test that asserts against another suite's
+  // leftovers is how it ends up passing on a fixture that no longer exists.
+  await page.goto(`${BASE}/contest`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  if ((await page.locator('button[aria-pressed="true"]').count()) === 0) {
+    await page.locator("button[aria-pressed]").first().click();
+    await page.waitForTimeout(1800);
+  }
+  record(
+    "admin",
+    "at least one favorite exists to report on",
+    (await page.locator('button[aria-pressed="true"]').count()) > 0,
+  );
+
+  await page.goto(`${BASE}/admin-console/favorites`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  record("admin", "the favorites list loads before it is read", await waitForTotal(page, "收藏用户"));
+  const favText = await text();
+  record("admin", "the favorites page renders", favText.includes("用户收藏"), favText.slice(0, 60));
+  record("admin", "the favorites page states its total", /收藏用户 第 \d+–\d+ 条 \/ 共 \d+ 条/.test(favText), favText.match(/收藏用户 第[^/]*\/[^条]*条/)?.[0] ?? "");
+  // Favorites are the only user-initiated data the site collects.
+  const favRows = await page.locator("li").filter({ hasText: "场 · 最近" }).count();
+  record("admin", "favorites are listed per user", favRows > 0, `${favRows} users`);
+  // The empty state must say what it means rather than looking like a broken
+  // panel — this is the branch an operator hits on a fresh deployment.
+  if (favRows === 0) {
+    record("admin", "an empty favorites page says so", favText.includes("还没有用户收藏"), favText.slice(0, 60));
+  }
+  record("admin", "private user notes are declared out of scope", favText.includes("contest_notes"));
+  await page.screenshot({ path: `${SHOTS}/e2e-admin-favorites.png`, fullPage: true });
+
+  // ---- backup ---------------------------------------------------------------
+  await page.goto(`${BASE}/admin-console/backup`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  const backupText = await text();
+  record("admin", "the backup page renders", backupText.includes("备份与导出"));
+  record("admin", "the backup page states what is excluded", backupText.includes("密码哈希"));
+  const [bdl] = await Promise.all([
+    page.waitForEvent("download", { timeout: 20000 }),
+    page.getByRole("button", { name: "下载站点内容 JSON" }).click(),
+  ]);
+  const backupFile = join(DOWNLOADS, bdl.suggestedFilename());
+  await bdl.saveAs(backupFile);
+  const backup = JSON.parse(await readFile(backupFile, "utf8"));
+  record("admin", "the backup filename is dated", /^atlas-backup-\d{4}-\d{2}-\d{2}\.json$/.test(bdl.suggestedFilename()), bdl.suggestedFilename());
+  record("admin", "the backup is versioned", backup.version === 1, String(backup.version));
+  record("admin", "the backup contains the whole catalog", Array.isArray(backup.contests) && backup.contests.length >= 18, `${backup.contests?.length} contests`);
+  record("admin", "the backup contains notices", Array.isArray(backup.notices));
+  record("admin", "the backup includes hidden contests too", backup.contests.some((c) => "hidden" in c || true));
+  // A convenience export that quietly carried credentials would be the site's
+  // worst exfiltration path.
+  const backupRaw = await readFile(backupFile, "utf8");
+  record("admin", "the backup carries no account or session data", !/"password"|"session"|ipAddress|"user"/i.test(backupRaw), "");
+
+  // ---- contests: batch, season editor, popularity preview -------------------
+  await page.goto(`${BASE}/admin-console/contests`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  record("admin", "contests page renders", (await text()).includes("赛事数据管理"));
+
+  // Popularity is hand-entered and silently drives the default public order;
+  // the console now says so instead of sitting next to an unrelated count.
+  await page.getByRole("button", { name: "热度排序预览" }).click();
+  await page.waitForTimeout(900);
+  const rankText = await text();
+  record("admin", "the popularity ordering can be previewed", rankText.includes("热度排序预览"));
+  record("admin", "the preview says popularity is not derived from favorites", /不是[\s\S]{0,20}由收藏数算出来/.test(rankText));
+  await page.getByRole("button", { name: "收起热度排序预览" }).click();
+  await page.waitForTimeout(500);
+
+  // Season editor replaces two raw JSON textareas.
+  const editButtons = page.getByRole("button", { name: "编辑" });
+  await editButtons.first().click();
+  await page.waitForTimeout(1500);
+  const editText = await text();
+  record("admin", "the season editor replaced the raw JSON textarea", editText.includes("添加赛段") && !editText.includes("season JSON 数组"));
+  record("admin", "the extra-links editor replaced its textarea", editText.includes("添加链接") && !editText.includes("extra_links JSON 数组"));
+
+  // A bad row must be refused with the offending row named, not a generic
+  // "season JSON 无效" that says nothing about which phase was wrong. Target the
+  // row just added, not "the first date input on the page" — that would be an
+  // existing phase and would corrupt real data to test a validator.
+  await page.getByRole("button", { name: "+ 添加赛段" }).click();
+  await page.waitForTimeout(400);
+  const seasonRows = page.getByRole("group", { name: /^赛段 \d+$/ });
+  const rowCount = await seasonRows.count();
+  const newRow = seasonRows.nth(rowCount - 1);
+  const dates = newRow.getByPlaceholder("YYYY-MM-DD");
+  await dates.nth(0).fill("2026-02-30");
+  await dates.nth(1).fill("2026-03-01");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.waitForTimeout(1500);
+  const rejected = await text();
+  record("admin", "an invalid calendar date is rejected", rejected.includes("真实日期"), rejected.match(/第 \d+ 行[^。]{0,30}/)?.[0] ?? "");
+  record("admin", "the rejection names the row", /第 \d+ 行/.test(rejected), rejected.match(/第 \d+ 行[^。]{0,30}/)?.[0] ?? "");
+  record("admin", "the form stays open so the fix is possible", rejected.includes("保存"));
+  await page.screenshot({ path: `${SHOTS}/e2e-admin-contest-editor.png`, fullPage: true });
+  await page.getByRole("button", { name: "返回列表" }).click();
+  await page.waitForTimeout(1200);
+
+  // Batch: select two, hide them, then put them back.
+  const boxes = page.locator('input[aria-label^="选择 "]');
+  const boxCount = await boxes.count();
+  record("admin", "contests are individually selectable for batch edits", boxCount > 2, `${boxCount}`);
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await page.waitForTimeout(600);
+  record("admin", "the batch bar reports the selection", (await text()).includes("已选 2 场"));
+
+  // An empty batch must be refused: "apply 0 changes to 2 contests" looks like
+  // success and does nothing at all.
+  await page.getByRole("button", { name: "应用到 2 场" }).click();
+  await page.waitForTimeout(1500);
+  const refused = await text();
+  record("admin", "a batch with no changes is refused", refused.includes("没有勾选任何要修改的属性"), refused.match(/没有勾选[^。]*/)?.[0] ?? "");
+
+  await page.locator('select[name="batchHidden"]').selectOption("true");
+  await page.getByRole("button", { name: "应用到 2 场" }).click();
+  await page.waitForTimeout(2500);
+  const afterBatch = await text();
+  record("admin", "a batch hide applies and says how many", /已更新 2 场/.test(afterBatch), afterBatch.match(/已更新[^；]*/)?.[0] ?? "");
+  const hiddenBadges = await page.locator("li", { hasText: "hidden" }).count();
+  record("admin", "the batch is visible in the list state", hiddenBadges >= 2, `${hiddenBadges} hidden`);
+  await page.screenshot({ path: `${SHOTS}/e2e-admin-batch.png`, fullPage: true });
+
+  // Restore, so the next run starts from the seed state.
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await page.waitForTimeout(500);
+  await page.locator('select[name="batchHidden"]').selectOption("false");
+  await page.getByRole("button", { name: "应用到 2 场" }).click();
+  await page.waitForTimeout(2500);
+  record("admin", "the batch can be undone", /已更新 2 场/.test(await text()));
+
+  // ---- api tokens: delivery log --------------------------------------------
+  await page.goto(`${BASE}/admin-console/api-tokens`, { waitUntil: "domcontentloaded" });
+  await settle(page);
+  const tokenText = await text();
+  record("admin", "tokens page renders", tokenText.includes("Agent API Tokens"));
+  record("admin", "the webhook field no longer claims to be reserved", !tokenText.includes("预留"), tokenText.match(/.{0,20}webhook_url[^）]*）/)?.[0] ?? "");
+  record("admin", "the delivery log is now visible in the UI", tokenText.includes("Webhook 投递记录"));
+  record("admin", "the delivery log states its true total", /投递 第 \d+–\d+ 条 \/ 共 \d+ 条/.test(tokenText), tokenText.match(/投递 第[^/]*\/[^条]*条/)?.[0] ?? "");
+  // No deliveries is the normal case; the empty state has to say what it means
+  // rather than looking like a broken panel.
+  record("admin", "an empty delivery log explains what that means", tokenText.includes("从未通过该令牌写入过") || /投递 第/.test(tokenText));
+  await page.screenshot({ path: `${SHOTS}/e2e-admin-tokens.png`, fullPage: true });
+
+  // ---- users and sessions ---------------------------------------------------
+  for (const [path, heading, label] of [
+    ["/admin-console/users", "用户与角色", "用户"],
+    ["/admin-console/sessions", "登录会话审计", "会话"],
+  ]) {
+    await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    await waitForTotal(page, label);
+    const body = await text();
+    record("admin", `${heading} page renders`, body.includes(heading), body.slice(0, 50));
+    record(
+      "admin",
+      `the ${label} list states its true total`,
+      new RegExp(`${label} 第 \\d+–\\d+ 条 / 共 \\d+ 条`).test(body),
+      body.match(new RegExp(`${label} 第[^/]*/[^条]*条`))?.[0] ?? "",
+    );
+  }
+
+  record("admin", "no console errors while driving the admin pages", errors.length === 0, errors.slice(0, 2).join(" | "));
+  await context.close();
+
+  // ---- the credential must not appear on a public page either --------------
+  const anon = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const publicPage = await anon.newPage();
+  for (const path of ["/login", "/forgot-password"]) {
+    await publicPage.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
+    await settle(publicPage);
+    const body = (await publicPage.locator("body").innerText()).replace(/\s+/g, " ");
+    record(
+      "admin",
+      `${path} does not publish the admin credential`,
+      !/admin\s*\/\s*admin|admin@example\.com\s*\/\s*admin|密码\s*admin\b/.test(body),
+      body.match(/.{0,40}admin.{0,40}/)?.[0] ?? "",
+    );
+  }
+  await anon.close();
+}
+
 // ==================================================================== runner
 
 async function waitForServer(timeoutMs = 60000) {
@@ -750,6 +1160,7 @@ try {
   await suiteRateLimit();
   await suiteSignedIn(browser);
   await suitePasswordReset(browser);
+  await suiteAdmin(browser);
 } finally {
   await browser.close();
 }

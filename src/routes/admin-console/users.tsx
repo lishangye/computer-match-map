@@ -7,6 +7,8 @@ import {
   consoleUpdateUser,
   type ConsoleUser,
 } from "@/lib/admin/console.functions";
+import { PageMeta, Pager } from "@/lib/admin/ui";
+import { usePaging } from "@/lib/admin/paging-ui";
 
 export const Route = createFileRoute("/admin-console/users")({
   component: ConsoleUsers,
@@ -29,20 +31,28 @@ function errorText(err: unknown): string {
 
 function ConsoleUsers() {
   const [rows, setRows] = useState<ConsoleUser[]>([]);
+  const [total, setTotal] = useState(0);
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  const paging = usePaging(20);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", email: "", password: "" });
 
-  const reload = () =>
-    consoleListUsers()
-      .then(setRows)
+  const reload = (page = paging, search = query) =>
+    consoleListUsers({ data: { limit: page.limit, offset: page.offset, q: search } })
+      .then((result) => {
+        setRows(result.rows);
+        setTotal(result.total);
+      })
       .catch((err: unknown) => setError(errorText(err)));
 
   useEffect(() => {
-    void reload();
-  }, []);
+    void reload(paging, query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paging.limit, paging.offset, query]);
 
   const openEdit = (row: ConsoleUser) => {
     setError("");
@@ -74,6 +84,14 @@ function ConsoleUsers() {
       .finally(() => setBusy(null));
   };
 
+  const onSearch = (event: FormEvent) => {
+    event.preventDefault();
+    // A narrower filter must return to the first page, or a search on page 3
+    // of the unfiltered list renders an empty page that reads as "no users".
+    paging.reset();
+    setQuery(q.trim());
+  };
+
   return (
     <div className="space-y-4">
       <div>
@@ -84,6 +102,40 @@ function ConsoleUsers() {
       </div>
       {error ? <p className="text-sm text-rose-400">{error}</p> : null}
       {notice ? <p className="text-sm text-cyan-300">{notice}</p> : null}
+      <form onSubmit={onSearch} className="flex flex-wrap gap-2">
+        <input
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+          placeholder="按姓名或邮箱搜索…"
+          className="h-10 min-w-[16rem] flex-1 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
+        />
+        <button type="submit" className="h-10 rounded-lg border border-white/15 px-3 text-sm">
+          搜索
+        </button>
+        {query ? (
+          <button
+            type="button"
+            className="h-10 rounded-lg border border-white/15 px-3 text-sm"
+            onClick={() => {
+              setQ("");
+              paging.reset();
+              setQuery("");
+            }}
+          >
+            清除
+          </button>
+        ) : null}
+      </form>
+      <PageMeta shown={rows.length} total={total} offset={paging.offset} label="用户" />
+      <Pager
+        total={total}
+        limit={paging.limit}
+        offset={paging.offset}
+        onChange={(next) => {
+          paging.setLimit(next.limit);
+          paging.setOffset(next.offset);
+        }}
+      />
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row.id} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">

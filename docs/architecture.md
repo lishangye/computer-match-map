@@ -34,7 +34,7 @@ Nitro / Vite SSR server
 | App roles | `profiles.role` (`user` \| `admin`) |
 | Favorites / notes | `favorites`, `contest_notes` |
 | Notices | `notices` |
-| Contest hide/notes (legacy) | `contest_overrides` — kept for compatibility; new writes use `contests.hidden` / `note_*` |
+| Contest hide/notes | `contests.hidden` / `note_zh` / `note_en` — the legacy `contest_overrides` table was dropped in `0006_admin_completion.sql` |
 | Agent tokens | `admin_api_tokens` (SHA-256 hash + prefix) or env `ATLAS_AGENT_TOKEN` / `ADMIN_API_TOKEN` |
 | Audit | `audit_logs` |
 

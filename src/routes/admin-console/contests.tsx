@@ -1,14 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  consoleBatchUpdateContests,
   consoleCreateContest,
   consoleDeleteContest,
   consoleGetContest,
   consoleListContestsFull,
+  consoleRankedContests,
   consoleUpdateContest,
   consoleUpsertContestOverride,
   type ConsoleContest,
+  type ConsoleRankedContest,
 } from "@/lib/admin/console.functions";
+import { MAX_BATCH_SIZE, planBulk } from "@/lib/admin/bulk";
+import {
+  linkToRows,
+  rowsToLinks,
+  rowsToSeason,
+  seasonToRows,
+  type LinkRow,
+  type SeasonRow,
+} from "@/lib/admin/season-editor";
+import { LinkEditor, SeasonEditor } from "@/lib/admin/season-editor-ui";
 import type { Audience, Category, Contest, TeamFormat, VenueFormat } from "@/data/types";
 
 export const Route = createFileRoute("/admin-console/contests")({
@@ -42,8 +55,8 @@ type FormState = {
   tags: string;
   sites_zh: string;
   sites_en: string;
-  seasonJson: string;
-  extraLinksJson: string;
+  seasonRows: SeasonRow[];
+  linkRows: LinkRow[];
   popularity: string;
   featured: boolean;
   periodic: boolean;
@@ -79,8 +92,8 @@ const emptyForm = (): FormState => ({
   tags: "",
   sites_zh: "",
   sites_en: "",
-  seasonJson: "[]",
-  extraLinksJson: "[]",
+  seasonRows: [],
+  linkRows: [],
   popularity: "50",
   featured: false,
   periodic: false,
@@ -117,8 +130,8 @@ function fromContest(c: Contest & { hidden?: boolean; note_zh?: string; note_en?
     tags: (c.tags ?? []).join(", "),
     sites_zh: (c.sites_zh ?? []).join("\n"),
     sites_en: (c.sites_en ?? []).join("\n"),
-    seasonJson: JSON.stringify(c.season ?? [], null, 2),
-    extraLinksJson: JSON.stringify(c.extra_links ?? [], null, 2),
+    seasonRows: seasonToRows(c.season),
+    linkRows: linkToRows(c.extra_links),
     popularity: String(c.popularity ?? 50),
     featured: Boolean(c.featured),
     periodic: Boolean(c.periodic),
@@ -128,21 +141,14 @@ function fromContest(c: Contest & { hidden?: boolean; note_zh?: string; note_en?
   };
 }
 
+/**
+ * Build the save payload.
+ *
+ * `season` and `extra_links` are validated here rather than on the server so the
+ * message can name the offending row and field. The server still validates
+ * independently — this is a better error message, not the only check.
+ */
 function toPayload(form: FormState) {
-  let season: unknown = [];
-  let extra_links: unknown = [];
-  try {
-    season = JSON.parse(form.seasonJson || "[]");
-  } catch {
-    throw new Error("season JSON 无效");
-  }
-  try {
-    extra_links = JSON.parse(form.extraLinksJson || "[]");
-  } catch {
-    throw new Error("extra_links JSON 无效");
-  }
-  if (!Array.isArray(season)) throw new Error("season 必须是数组");
-  if (!Array.isArray(extra_links)) throw new Error("extra_links 必须是数组");
   const slug = form.slug.trim().toLowerCase();
   return {
     id: form.id.trim() || slug,
@@ -170,8 +176,8 @@ function toPayload(form: FormState) {
     tags: form.tags,
     sites_zh: form.sites_zh,
     sites_en: form.sites_en,
-    season,
-    extra_links,
+    season: rowsToSeason(form.seasonRows),
+    extra_links: rowsToLinks(form.linkRows),
     popularity: Number(form.popularity) || 0,
     featured: form.featured,
     periodic: form.periodic,
@@ -184,24 +190,37 @@ function toPayload(form: FormState) {
 const fieldClass =
   "mt-1 h-11 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm text-slate-100";
 const areaClass =
-  "mt-1 min-h-24 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 py-2 text-sm text-slate-100 font-mono";
+  "mt-1 min-h-24 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 py-2 text-sm text-slate-100";
+
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return "Error";
+}
 
 function ConsoleContests() {
   const [rows, setRows] = useState<ConsoleContest[]>([]);
+  const [ranked, setRanked] = useState<ConsoleRankedContest[]>([]);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"list" | "create" | "edit">("list");
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [showRank, setShowRank] = useState(false);
+  const [batch, setBatch] = useState<{ hidden: "" | boolean; featured: "" | boolean; popularity: string }>(
+    { hidden: "", featured: "", popularity: "" },
+  );
 
-  const reload = () =>
-    consoleListContestsFull({ data: { q } })
-      .then(setRows)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+  const reload = (search = q) =>
+    Promise.all([
+      consoleListContestsFull({ data: { q: search } }).then(setRows),
+      consoleRankedContests().then(setRanked),
+    ]).catch((err: unknown) => setError(errorText(err)));
 
   useEffect(() => {
-    void reload();
+    void reload("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -212,18 +231,20 @@ function ConsoleContests() {
     setEditingSlug(null);
     setMode("create");
     setError("");
+    setNotice("");
   };
 
   const openEdit = (slug: string) => {
     setBusy(true);
     setError("");
+    setNotice("");
     void consoleGetContest({ data: slug })
       .then((contest) => {
         setForm(fromContest(contest));
         setEditingSlug(contest.slug);
         setMode("edit");
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   };
 
@@ -231,11 +252,12 @@ function ConsoleContests() {
     event.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     let payload: ReturnType<typeof toPayload>;
     try {
       payload = toPayload(form);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
+      setError(errorText(err));
       setBusy(false);
       return;
     }
@@ -249,7 +271,7 @@ function ConsoleContests() {
         setEditingSlug(null);
         return reload();
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   };
 
@@ -258,7 +280,47 @@ function ConsoleContests() {
     setBusy(true);
     void consoleDeleteContest({ data: slug })
       .then(() => reload())
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(errorText(err)))
+      .finally(() => setBusy(false));
+  };
+
+  const toggleSelect = (slug: string) =>
+    setSelected((current) =>
+      current.includes(slug) ? current.filter((item) => item !== slug) : [...current, slug],
+    );
+
+  const onBatch = (event: FormEvent) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    // Send the *raw* request, not the validated plan. The server fn's own
+    // validator is `planBulk`, and `planBulk`'s output has a different shape
+    // (`{slugs, change}`) than its input (`{slugs, hidden, …}`) — feeding the
+    // result back in makes the server see no changes and refuse, while the
+    // client has already shown a selection.
+    const raw = {
+      slugs: selected,
+      hidden: batch.hidden === "" ? undefined : batch.hidden,
+      featured: batch.featured === "" ? undefined : batch.featured,
+      popularity: batch.popularity === "" ? undefined : batch.popularity,
+    };
+    // Validated here too, purely for the immediate message. The server is the
+    // authority; this is not a second rule set.
+    try {
+      planBulk(raw);
+    } catch (err) {
+      setError(errorText(err));
+      return;
+    }
+    setBusy(true);
+    void consoleBatchUpdateContests({ data: raw })
+      .then((result) => {
+        const missing = result.missing.length ? `；${result.missing.length} 场不存在已跳过` : "";
+        setNotice(`已更新 ${result.changed.length} 场${missing}`);
+        setSelected([]);
+        return reload();
+      })
+      .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   };
 
@@ -276,12 +338,14 @@ function ConsoleContests() {
             onClick={() => {
               setMode("list");
               setError("");
+              setNotice("");
             }}
           >
             返回列表
           </button>
         </div>
         {error ? <p className="text-sm text-rose-400">{error}</p> : null}
+        {notice ? <p className="text-sm text-cyan-300">{notice}</p> : null}
         <form onSubmit={onSave} className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 sm:grid-cols-2">
           {(
             [
@@ -378,8 +442,6 @@ function ConsoleContests() {
               ["tags", "标签（逗号分隔）"],
               ["sites_zh", "赛点（中，换行）", true],
               ["sites_en", "Sites (EN, newline)", true],
-              ["seasonJson", "season JSON 数组", true],
-              ["extraLinksJson", "extra_links JSON 数组", true],
               ["note_zh", "运营备注（中）"],
               ["note_en", "Ops note (EN)"],
             ] as const
@@ -401,6 +463,15 @@ function ConsoleContests() {
               )}
             </label>
           ))}
+          <div className="sm:col-span-2">
+            <SeasonEditor
+              rows={form.seasonRows}
+              onChange={(seasonRows) => setForm({ ...form, seasonRows })}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <LinkEditor rows={form.linkRows} onChange={(linkRows) => setForm({ ...form, linkRows })} />
+          </div>
           <div className="flex flex-wrap gap-4 sm:col-span-2 text-sm">
             {(
               [
@@ -441,15 +512,48 @@ function ConsoleContests() {
             仅作种子。{filteredHint}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="h-10 rounded-lg bg-cyan-500 px-4 text-sm font-medium text-[#0a0e14]"
-        >
-          新建
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowRank((current) => !current)}
+            className="h-10 rounded-lg border border-white/15 px-3 text-sm"
+          >
+            {showRank ? "收起热度排序预览" : "热度排序预览"}
+          </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="h-10 rounded-lg bg-cyan-500 px-4 text-sm font-medium text-[#0a0e14]"
+          >
+            新建
+          </button>
+        </div>
       </div>
       {error ? <p className="text-sm text-rose-400">{error}</p> : null}
+      {notice ? <p className="text-sm text-cyan-300">{notice}</p> : null}
+
+      {showRank ? (
+        <section className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+          <h3 className="text-sm font-medium">热度排序预览</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            前台「最热」排序以及 start / deadline / 搜索结果并列打破时都按 <code>popularity</code> 降序。
+            这是<strong>手工填写</strong>的数字，<strong>不是</strong>由收藏数算出来的——两者没有任何联动。
+          </p>
+          <ol className="mt-3 space-y-1 text-sm">
+            {ranked.map((item) => (
+              <li key={item.slug} className="flex flex-wrap items-baseline gap-2">
+                <span className="w-8 shrink-0 text-right tabular-nums text-slate-500">{item.rank}</span>
+                <span className="font-medium">{item.name}</span>
+                <span className="text-xs text-slate-500">{item.slug}</span>
+                <span className="text-xs text-cyan-300">hot {item.popularity}</span>
+                <span className="text-xs text-slate-600">收藏 {item.favoriteCount}</span>
+                {item.tied ? <span className="text-[10px] text-amber-300/80">热度并列</span> : null}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
         <input
           value={q}
@@ -464,44 +568,136 @@ function ConsoleContests() {
         >
           搜索 / 刷新
         </button>
+        <button
+          type="button"
+          className="h-10 rounded-lg border border-white/15 px-3 text-sm disabled:opacity-40"
+          disabled={rows.length === 0}
+          onClick={() =>
+            setSelected(selected.length === rows.length ? [] : rows.map((row) => row.slug))
+          }
+        >
+          {selected.length === rows.length && rows.length > 0 ? "取消全选" : "全选本页"}
+        </button>
       </div>
+
+      {selected.length > 0 ? (
+        <form
+          onSubmit={onBatch}
+          className="flex flex-wrap items-end gap-3 rounded-xl border border-cyan-500/30 bg-cyan-500/[0.06] p-4"
+        >
+          <p className="text-sm text-cyan-100">已选 {selected.length} 场</p>
+          <label className="block text-xs text-slate-400">
+            隐藏
+            <select
+              name="batchHidden"
+              value={batch.hidden === "" ? "" : String(batch.hidden)}
+              onChange={(e) =>
+                setBatch({
+                  ...batch,
+                  hidden: e.target.value === "" ? "" : e.target.value === "true",
+                })
+              }
+              className={fieldClass}
+            >
+              <option value="">不修改</option>
+              <option value="true">全部隐藏</option>
+              <option value="false">全部取消隐藏</option>
+            </select>
+          </label>
+          <label className="block text-xs text-slate-400">
+            精选
+            <select
+              name="batchFeatured"
+              value={batch.featured === "" ? "" : String(batch.featured)}
+              onChange={(e) =>
+                setBatch({
+                  ...batch,
+                  featured: e.target.value === "" ? "" : e.target.value === "true",
+                })
+              }
+              className={fieldClass}
+            >
+              <option value="">不修改</option>
+              <option value="true">设为精选</option>
+              <option value="false">取消精选</option>
+            </select>
+          </label>
+          <label className="block text-xs text-slate-400">
+            热度（留空不修改）
+            <input
+              value={batch.popularity}
+              inputMode="numeric"
+              onChange={(e) => setBatch({ ...batch, popularity: e.target.value })}
+              className={fieldClass}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy}
+            className="h-11 rounded-lg bg-cyan-500 px-4 text-sm font-medium text-[#0a0e14] disabled:opacity-60"
+          >
+            {busy ? "应用中…" : `应用到 ${selected.length} 场`}
+          </button>
+          <button
+            type="button"
+            className="h-11 rounded-lg border border-white/15 px-3 text-sm"
+            onClick={() => setSelected([])}
+          >
+            取消选择
+          </button>
+          <p className="w-full text-[11px] text-slate-500">
+            单次最多 {MAX_BATCH_SIZE} 场。不填任何一项会被拒绝——空操作看起来像成功，实际上什么都没做。
+          </p>
+        </form>
+      ) : null}
+
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row.slug} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {row.shortZh} / {row.shortEn}{" "}
-                  <span className="text-xs text-slate-500">{row.category}</span>
-                  {row.featured ? (
-                    <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase text-amber-100">
-                      featured
-                    </span>
-                  ) : null}
-                  {row.hidden ? (
-                    <span className="ml-2 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] uppercase text-rose-200">
-                      hidden
-                    </span>
-                  ) : null}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {row.slug} · favorites {row.favoriteCount} · hot {row.popularity}
-                </p>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  <input
-                    defaultValue={row.noteZh}
-                    placeholder="运营备注（中）"
-                    className="h-10 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
-                    id={`note-zh-${row.slug}`}
-                  />
-                  <input
-                    defaultValue={row.noteEn}
-                    placeholder="Ops note (EN)"
-                    className="h-10 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
-                    id={`note-en-${row.slug}`}
-                  />
-                </div>
-              </div>
+              <label className="flex min-w-0 flex-1 items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(row.slug)}
+                  onChange={() => toggleSelect(row.slug)}
+                  className="mt-1.5"
+                  aria-label={`选择 ${row.slug}`}
+                />
+                <span className="min-w-0">
+                  <span className="block font-medium">
+                    {row.shortZh} / {row.shortEn}{" "}
+                    <span className="text-xs text-slate-500">{row.category}</span>
+                    {row.featured ? (
+                      <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase text-amber-100">
+                        featured
+                      </span>
+                    ) : null}
+                    {row.hidden ? (
+                      <span className="ml-2 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] uppercase text-rose-200">
+                        hidden
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    {row.slug} · 收藏 {row.favoriteCount} · 热度 {row.popularity}
+                    {row.updatedAt ? ` · 更新于 ${row.updatedAt.slice(0, 10)}` : ""}
+                  </span>
+                  <span className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <input
+                      defaultValue={row.noteZh}
+                      placeholder="运营备注（中）"
+                      className="h-10 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
+                      id={`note-zh-${row.slug}`}
+                    />
+                    <input
+                      defaultValue={row.noteEn}
+                      placeholder="Ops note (EN)"
+                      className="h-10 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
+                      id={`note-en-${row.slug}`}
+                    />
+                  </span>
+                </span>
+              </label>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -527,7 +723,7 @@ function ConsoleContests() {
                       data: { slug: row.slug, hidden: !row.hidden, noteZh, noteEn },
                     })
                       .then(() => reload())
-                      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+                      .catch((err: unknown) => setError(errorText(err)))
                       .finally(() => setBusy(false));
                   }}
                 >

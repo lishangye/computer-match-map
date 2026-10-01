@@ -135,6 +135,30 @@ export const toggleFavorite = createServerFn({ method: "POST" })
     return { favorited: true };
   });
 
+/**
+ * Idempotent add — the write the saved-list import needs.
+ *
+ * `toggleFavorite` is the wrong primitive for a bulk import for two reasons:
+ * it *flips*, so re-importing a file would turn already-saved contests off;
+ * and a slug that is in the database but not in local state (a stale tab) would
+ * be removed rather than added. `on conflict do nothing` makes the operation
+ * safe to repeat and immune to both.
+ */
+export const addFavorite = createServerFn({ method: "POST" })
+  .validator(asSlug)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data: slug }) => {
+    await roleOf(context.userId);
+    await assertKnownSlug(slug);
+    const sql = await getSql();
+    await sql`
+      insert into favorites (user_id, contest_slug)
+      values (${context.userId}, ${slug})
+      on conflict (user_id, contest_slug) do nothing
+    `;
+    return { favorited: true };
+  });
+
 export const getMyNote = createServerFn({ method: "GET" })
   .validator(asSlug)
   .middleware([authMiddleware])

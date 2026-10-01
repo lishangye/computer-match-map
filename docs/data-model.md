@@ -10,6 +10,8 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0002_atlas.sql` | `profiles`, `favorites`, `contest_notes`, `notices` |
 | `0003_admin_console.sql` | `system_meta`, `audit_logs`, `contest_overrides`, `signup_rate_limits` |
 | `0004_contests_store.sql` | `contests`, `admin_api_tokens` |
+| `0005_agent_hardening.sql` | `agent_rate_limits`, `agent_webhook_deliveries` |
+| `0006_admin_completion.sql` | `notices.updated_at`, `favorites(contest_slug)` and webhook-log indexes, **drops `contest_overrides`** |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
@@ -50,10 +52,10 @@ Runtime reads/writes go through `src/lib/contests-store.server.ts`. Seed: when e
 
 `Contest` TypeScript shape: `src/data/types.ts` (`category`, `audience`, `format`, bilingual fields, `season`, `tags`, …). Stored rows may also expose `hidden`, `note_zh`, `note_en`, `updated_at`.
 
-### Overrides (legacy / compat)
+### Overrides (removed)
 
-- `contest_overrides` — per-slug `hidden`, `note_zh`, `note_en`
-- New admin UI prefers columns on `contests`; overrides remain for backward compatibility
+- `contest_overrides` is **dropped** by `0006_admin_completion.sql`.
+- `hidden` / `note_zh` / `note_en` live on `contests` as real columns, which is where the admin console has always written them. The old table's only remaining read was the one-time legacy merge inside `ensureSeeded`; keeping it would imply an override mechanism that no longer exists. `contests` is authoritative, so no data was copied forward.
 
 ### Agent tokens
 

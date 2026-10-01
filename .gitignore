@@ -11,3 +11,4 @@ dev*.log
 # E2E run artifacts
 tests/e2e/screenshots/
 .e2e-mail/
+e2e-full.log

@@ -418,27 +418,23 @@ async function seedOnce(): Promise<void> {
   const count = Number(countRow?.n ?? 0);
   if (count > 0) return;
 
-  const overrides = await sql<{
-    slug: string;
-    hidden: boolean;
-    note_zh: string;
-    note_en: string;
-  }>`select slug, hidden, note_zh, note_en from contest_overrides`.catch(() => []);
-
-  const bySlug = new Map(overrides.map((row) => [row.slug, row]));
-
+  // No legacy override merge. `contest_overrides` used to be folded in here, but
+  // the admin write path moved `hidden` / `note_zh` / `note_en` onto `contests`
+  // itself, and the table was dropped in migrations/0006_admin_completion.sql.
+  // `contests` is the single source of truth for those three fields.
   for (const contest of seedContests) {
-    const ov = bySlug.get(contest.slug);
     await upsertRow(contest, {
-      hidden: Boolean(ov?.hidden),
-      note_zh: ov?.note_zh ?? "",
-      note_en: ov?.note_en ?? "",
+      // `Contest` has no hidden/note fields: the seed ships contests visible and
+      // unannotated, and every later change to those lives in the database.
+      hidden: false,
+      note_zh: "",
+      note_en: "",
       updated_by: "seed",
     });
   }
 }
 
-/** Idempotent seed when `contests` is empty. Merges legacy contest_overrides once. */
+/** Idempotent seed when `contests` is empty. */
 export function ensureSeeded(): Promise<void> {
   globalRef.__atlasContestsSeedPromise__ ??= seedOnce().catch((err) => {
     globalRef.__atlasContestsSeedPromise__ = undefined;

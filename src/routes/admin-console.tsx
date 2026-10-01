@@ -10,12 +10,14 @@ export const Route = createFileRoute("/admin-console")({
 
 const nav = [
   { to: "/admin-console", label: "总览 Overview" },
+  { to: "/admin-console/contests", label: "赛事 Contests" },
+  { to: "/admin-console/notices", label: "公告 Notices" },
+  { to: "/admin-console/favorites", label: "收藏 Favorites" },
   { to: "/admin-console/users", label: "用户 Users" },
   { to: "/admin-console/sessions", label: "会话 Sessions" },
-  { to: "/admin-console/notices", label: "公告 Notices" },
-  { to: "/admin-console/contests", label: "赛事 Contests" },
   { to: "/admin-console/api-tokens", label: "API Tokens" },
   { to: "/admin-console/logs", label: "日志 Logs" },
+  { to: "/admin-console/backup", label: "备份 Backup" },
 ] as const;
 
 function AdminConsoleLayout() {
@@ -85,7 +87,7 @@ function AdminConsoleLayout() {
         <Outlet />
       </main>
       <footer className="border-t border-white/10 px-4 py-4 text-center text-xs text-slate-500">
-        临时管理员账号 admin / admin — 上线前务必改密。Temporary bootstrap credentials.
+        赛图管理后台 · 部署前请确认引导管理员已改密
       </footer>
     </div>
   );
