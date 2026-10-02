@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { clampLeadDays, type Reminder, type ReminderPref } from "@/lib/reminders";
-import { parseFeedbackInput, type FeedbackKind } from "@/lib/feedback";
+import { feedbackQuotaFor, feedbackRateBucket, parseFeedbackInput, type FeedbackKind } from "@/lib/feedback";
 
 /**
  * Reminders and corrections — the two features that make a reader a participant
@@ -142,13 +142,32 @@ export const sendMyDigest = createServerFn({ method: "POST" })
  * would tell a spammer their submission landed, and there is nothing else the
  * caller needs.
  */
+/**
+ * Best-effort client address. Only ever a rate-limit key, never trusted for authz.
+ */
+function submitterIp(request: Request | undefined): string {
+  const headers = request?.headers;
+  const forwarded = headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || headers?.get("x-real-ip")?.trim() || "unknown";
+}
+
 export const submitFeedback = createServerFn({ method: "POST" })
   .validator(parseFeedbackInput)
   .handler(async ({ data }): Promise<{ id: number; ok: true }> => {
     const { getSessionUser } = await import("@/lib/auth/verify.server");
     const { writeAudit } = await import("@/lib/audit.server");
+    const { consumeDbQuota } = await import("@/lib/agent/rate-limit.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
     const sql = await getSql();
     const user = await getSessionUser();
+
+    // The brake this endpoint's own docstring claimed it had. Anonymous by design, so
+    // the quota is per account when there is one and per address when there is not.
+    const bucket = feedbackRateBucket(user?.id, submitterIp(getRequest()));
+    const quota = await consumeDbQuota(bucket, feedbackQuotaFor(user?.id));
+    if (!quota.allowed) {
+      throw new Error("提交太频繁，请稍后再试 / Too many reports, please try again in a few minutes");
+    }
     const rows = await sql<{ id: number }>`
       insert into feedback (user_id, kind, contest_slug, body, contact)
       values (${user?.id ?? null}, ${data.kind}, ${data.contestSlug}, ${data.body}, ${data.contact || null})

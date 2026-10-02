@@ -313,6 +313,34 @@ export type ApiTokenRow = {
  * prefix of the list. The defaults keep the old single-page behaviour for any
  * caller that does not ask for a page.
  */
+/**
+ * Tokens that should receive a contest-change webhook.
+ *
+ * Filtered in SQL, not in JavaScript. The fan-out used to page
+ * `listApiTokens(50, 0)` and discard the ineligible rows in memory, which bounds
+ * the *page*, not the *subscribers*: with more than 50 tokens the eligible ones on
+ * page 2 were dropped with no signal, and the count the console reported
+ * understated the gap instead of admitting to it.
+ */
+export async function listWebhookTargets(
+  limit = 50,
+): Promise<{ id: string; webhookUrl: string }[]> {
+  const sql = await getSql();
+  // `scopes` is a comma-separated text column, so membership is a substring match
+  // on a *delimited* value: the commas in the haystack are what stop
+  // `contests:write` from matching a hypothetical `xcontests:write` scope.
+  const rows = await sql<{ id: string; webhook_url: string }>`
+    select id, webhook_url
+    from admin_api_tokens
+    where revoked_at is null
+      and webhook_url is not null
+      and (',' || scopes || ',') like ${"%," + "contests:write" + "%,"}
+    order by created_at desc, id desc
+    limit ${limit}
+  `;
+  return rows.map((row) => ({ id: row.id, webhookUrl: row.webhook_url }));
+}
+
 export async function listApiTokens(
   limit = 200,
   offset = 0,

@@ -15,6 +15,23 @@ import {
 } from "@/lib/feedback";
 
 /**
+ * What to write to `resolved_at`.
+ *
+ * Entering a terminal state stamps it, once. Staying in the same state does not:
+ * `canTransition` deliberately permits a no-op save so the resolution text can be
+ * corrected, and restamping on every such save made the completion time track the last
+ * edit rather than the decision.
+ */
+function resolvedStamp(
+  next: FeedbackStatus,
+  previous: FeedbackStatus,
+  previousStamp: string | null,
+): string | null {
+  if (!resolvedAtFor(next)) return null;
+  return next === previous ? previousStamp : new Date().toISOString();
+}
+
+/**
  * The admin gate.
  *
  * Duplicated rather than imported from `console.functions.ts` on purpose. That
@@ -191,19 +208,23 @@ export const consoleUpdateFeedback = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const before = await sql<{ status: string; resolution: string | null }>`
-      select status, resolution from feedback where id = ${data.id}
+    const before = await sql<{ status: string; resolution: string | null; resolved_at: string | null }>`
+      select status, resolution, resolved_at::text as resolved_at from feedback where id = ${data.id}
     `;
     if (!before[0]) throw new Error("Unknown report");
     // The legal moves live in `feedback.ts` so they are testable without a
     // database; a terminal item is never silently reopened.
     assertTransition(before[0].status as FeedbackStatus, data.status);
+    // `canTransition` allows a same-status save so an operator can edit the
+    // resolution text. That must not restamp the completion time: "how long has
+    // this been settled" stops being a fact the moment a typo in the note rewrites
+    // it, and the whole point of a terminal state is that it is a moment in time.
 
     await sql`
       update feedback
       set status = ${data.status},
           resolution = ${data.resolution || null},
-          resolved_at = ${resolvedAtFor(data.status) ? new Date().toISOString() : null}::timestamptz
+          resolved_at = ${resolvedStamp(data.status, before[0].status as FeedbackStatus, before[0].resolved_at)}::timestamptz
       where id = ${data.id}
     `;
     await writeAudit({
@@ -224,7 +245,10 @@ export const consoleExportFeedback = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const where = whereBody([partsOf(data)[0], partsOf(data)[1]]);
+    // All three parts, not the first two. Dropping the third meant an export taken
+    // with a contest filter selected contained EVERY report, including unrelated
+    // anonymous ones — which is the one thing a filtered export must never do.
+    const where = whereBody(partsOf(data));
     const rows = await sql.query<Omit<FeedbackDbRow, "from_member">>(
       `select${SELECT_COLUMNS} from feedback f${where.text} order by f.id`,
       where.params,

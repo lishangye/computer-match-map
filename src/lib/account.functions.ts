@@ -38,17 +38,22 @@ import type { ReminderPref } from "@/lib/reminders";
 type PrefRow = { enabled: boolean; lead_days: number; favorites_only: boolean; email_digest: boolean };
 
 /**
- * Read the reader's reminder preferences without going through the reminders
- * module, so this file does not need its `.server` import at the top level.
- * The row is seeded on first read; a missing row is not an error.
+ * Read the reminder preferences WITHOUT creating a row.
+ *
+ * `notify-prefs.server.ts` has `defaultReminderPrefFor`, which seeds on first read —
+ * correct for the home-page panel, which fires on every view. This copy existed to
+ * avoid a top-level `.server` import, which the justification for this module says it
+ * was: every other handler here reaches its `.server` dependency through a dynamic
+ * `await import`, so the copy bought nothing and cost a second implementation of a
+ * rule that must not drift.
+ *
+ * More to the point, this runs inside a **GET**. A download that writes a row is a
+ * write behind a safe verb: prefetchers, link scanners and a browser retry can all
+ * trigger it. An export should be a pure read of what already exists.
  */
 async function readPref(userId: string): Promise<ReminderPref> {
   const { DEFAULT_REMINDER_PREF } = await import("@/lib/reminders");
   const sql = await getSql();
-  await sql`
-    insert into reminder_preferences (user_id) values (${userId})
-    on conflict (user_id) do nothing
-  `;
   const rows = await sql<PrefRow>`
     select enabled, lead_days, favorites_only, email_digest
     from reminder_preferences where user_id = ${userId}
@@ -255,6 +260,9 @@ export type PersonalExport = {
 
 /**
  * Everything this site holds about the signed-in reader.
+ *
+ * A pure read: nothing here creates or updates a row, so the request can be repeated,
+ * prefetched or replayed without changing what is stored.
  *
  * Deliberately excludes password hashes, session tokens, IP addresses and
  * agent tokens: those are credentials or operator-only telemetry, not personal

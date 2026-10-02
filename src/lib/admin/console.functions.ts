@@ -12,6 +12,12 @@ import { countWebhookDeliveries, listWebhookDeliveries, type WebhookDeliveryRow 
 import { writeAudit } from "@/lib/audit.server";
 import { CSV_BOM, toCsv } from "@/lib/admin/csv";
 import { contestDiff } from "@/lib/admin/contest-diff";
+import { parseNoticeExpiry, resolveExpiry } from "@/lib/admin/notice-lifecycle";
+// `parseNoticeExpiry` and `resolveExpiry` live in their own module: pure, and therefore
+// unit-testable. They cannot be exported from here — this module is imported by client
+// components (`AtlasProvider` calls `listPublicContests`), and a plain runtime export
+// drags `bootstrap-admin.server` into the browser graph and fails the build's import
+// protection. That is the same trap `assertAdmin` is still module-private for.
 import { announceContestWrite } from "@/lib/admin/announce.server";
 import { planBulk } from "@/lib/admin/bulk";
 import { clampPage, type Paged } from "@/lib/admin/pagination";
@@ -813,18 +819,6 @@ function noticeLifecycleFields(raw: Record<string, unknown>) {
   };
 }
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseNoticeExpiry(value: unknown): string | null {
-  const text = clip(value, 40);
-  if (!text) return null;
-  if (DAY_RE.test(text)) {
-    const parsed = new Date(`${text}T23:59:59+08:00`);
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-  }
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
 
 export const consoleCreateNotice = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
@@ -884,7 +878,7 @@ export const consoleSetNoticeLifecycle = createServerFn({ method: "POST" })
       update notices
       set pinned = ${data.pinned ?? before[0].pinned},
           active = ${data.active ?? before[0].active},
-          expires_at = ${(data.expiresAt ?? before[0].expires_at) ?? null}::timestamptz,
+          expires_at = ${resolveExpiry(data.expiresAt, before[0].expires_at)}::timestamptz,
           updated_at = now()
       where id = ${data.id}
     `;

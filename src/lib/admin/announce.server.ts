@@ -1,8 +1,10 @@
 import { dispatchAgentWebhook } from "@/lib/agent/webhook.server";
-import { listApiTokens } from "@/lib/agent/auth.server";
+import { listWebhookTargets } from "@/lib/agent/auth.server";
+import { createDeadline } from "@/lib/deadline";
 import { toPublicContest, type StoredContest } from "@/lib/contests-store.server";
 import type { FieldChange } from "@/lib/admin/contest-diff";
 import { requestOrigin } from "@/lib/site.server";
+import { env } from "@/lib/env.server";
 
 /**
  * One write path → every downstream subscriber.
@@ -24,12 +26,27 @@ import { requestOrigin } from "@/lib/site.server";
  */
 
 export type AnnounceResult = {
-  webhooks: { attempted: number; delivered: number };
-  mail: { attempted: number; delivered: number; reason: string };
+  webhooks: { attempted: number; delivered: number; truncated: boolean };
+  mail: { attempted: number; delivered: number; reason: string; truncated: boolean };
 };
 
 /** Webhook fan-out is bounded: a write must not fan out unboundedly. */
 const MAX_WEBHOOK_TARGETS = 50;
+
+/**
+ * Wall-clock budget for the whole announcement, in milliseconds.
+ *
+ * The count caps above say how *many*; they say nothing about how *long*. Each
+ * webhook is a real fetch with its own 5s timeout, so 50 targets is up to 250s
+ * of awaiting inside a single serverless request. The write is already committed
+ * so nothing is lost, but the console returns 504 and an operator who retries
+ * cannot tell whether the first attempt partly succeeded.
+ *
+ * Both loops check this before each unit, and the shortfall is reported as
+ * `budget-exhausted` rather than being passed off as a clean sweep. Override with
+ * `ATLAS_ANNOUNCE_BUDGET_MS` when the platform's own request timeout is known.
+ */
+const ANNOUNCE_BUDGET_MS = Number(env("ATLAS_ANNOUNCE_BUDGET_MS") ?? 8000);
 
 export async function announceContestWrite(
   contest: StoredContest,
@@ -39,20 +56,25 @@ export async function announceContestWrite(
   onlyToken?: { id: string; webhookUrl: string | null } | null,
 ): Promise<AnnounceResult> {
   const empty: AnnounceResult = {
-    webhooks: { attempted: 0, delivered: 0 },
-    mail: { attempted: 0, delivered: 0, reason: "no-changes" },
+    webhooks: { attempted: 0, delivered: 0, truncated: false },
+    mail: { attempted: 0, delivered: 0, reason: "no-changes", truncated: false },
   };
+
+  const budget = createDeadline(ANNOUNCE_BUDGET_MS);
 
   // --- webhooks -------------------------------------------------------------
   let attempted = 0;
   let delivered = 0;
+  let webhookTruncated = false;
   try {
     const targets = onlyToken
       ? [onlyToken]
-      : (await listApiTokens(MAX_WEBHOOK_TARGETS, 0)).filter(
-          (row) => !row.revokedAt && row.webhookUrl && row.scopes.includes("contests:write"),
-        );
+      : await listWebhookTargets(MAX_WEBHOOK_TARGETS);
     for (const row of targets) {
+      if (budget.expired()) {
+        webhookTruncated = true;
+        break;
+      }
       if (!row.webhookUrl) continue;
       attempted += 1;
       const result = await dispatchAgentWebhook({
@@ -79,11 +101,14 @@ export async function announceContestWrite(
       changes,
       siteUrl: requestOrigin(),
     });
-    mail = { attempted: outcome.attempted, delivered: outcome.delivered, reason: outcome.reason };
+    mail = { attempted: outcome.attempted, delivered: outcome.delivered, reason: outcome.reason, truncated: outcome.truncated };
   } catch (err) {
     console.error("[announce] reader notification failed:", err);
-    mail = { attempted: 0, delivered: 0, reason: "error" };
+    mail = { attempted: 0, delivered: 0, reason: "error", truncated: false };
   }
 
-  return { webhooks: { attempted, delivered }, mail };
+  return {
+    webhooks: { attempted, delivered, truncated: webhookTruncated },
+    mail,
+  };
 }

@@ -230,9 +230,23 @@ const globalBoot = globalThis as typeof globalThis & {
   __pgBootstrapPromise__?: Promise<void>;
 };
 if (typeof window === "undefined" && dbSource === "pglite") {
+  // The rejection is **swallowed here on purpose**, and this used to be the reason a
+  // misconfigured build answered no requests at all.
+  //
+  // This promise is only ever awaited by `ensureDbReady`, and nothing ever attaches a
+  // `.catch` to it — so rethrowing produced an unhandled rejection, and Node's default
+  // is to **terminate the process** on one. A database that would not open therefore
+  // took the whole server down at import time, before a single request could be
+  // answered, and before anything could log a useful status. The visible result was a
+  // dead instance and no explanation, which is the hardest kind of failure to diagnose.
+  //
+  // Clearing the slot means the next `getSql()` retries from scratch, and that retry
+  // throws *inside* a request — a 500 with a message, while the process stays up. The
+  // real security posture is unchanged: the Neon path has its own explicit fail-closed
+  // checks in `auth/server.ts`, and this branch only ever runs on the local PGLite
+  // fallback, which has no credentials to protect.
   globalBoot.__pgBootstrapPromise__ ??= ensureDbReady().catch((err) => {
     globalBoot.__pgBootstrapPromise__ = undefined;
     console.error("[db] PGLite bootstrap failed:", err);
-    throw err;
   });
 }

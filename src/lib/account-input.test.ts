@@ -6,7 +6,6 @@ import {
   assertDeleteConfirmation,
   assertEmailChange,
   assertNewPassword,
-  DELETE_CONFIRM_PHRASE,
   isValidEmail,
   MAX_EMAIL_LENGTH,
   MAX_PASSWORD_LENGTH,
@@ -112,36 +111,61 @@ describe("assertCurrentPassword", () => {
 });
 
 describe("assertDeleteConfirmation", () => {
-  it("accepts the exact phrase", () => {
-    assert.doesNotThrow(() => assertDeleteConfirmation(`  ${DELETE_CONFIRM_PHRASE}  `, "a@b.co"));
+  const EMAIL = "reader@example.com";
+
+  it("accepts the account's own address, case and surrounding space aside", () => {
+    assert.doesNotThrow(() => assertDeleteConfirmation(EMAIL, EMAIL));
+    assert.doesNotThrow(() => assertDeleteConfirmation(`  ${EMAIL}  `, EMAIL));
+    assert.doesNotThrow(() => assertDeleteConfirmation(EMAIL.toUpperCase(), EMAIL));
   });
 
-  it("rejects everything one character away from the phrase", () => {
-    // A confirm button is not a confirmation for an irreversible delete. The
-    // negative fixtures sit right against the boundary rather than being
+  it("rejects another account's address, including near misses", () => {
+    // The negative fixtures sit right against the boundary rather than being
     // obviously-wrong strings, which would pass even with a prefix check.
     const nearMisses = [
-      DELETE_CONFIRM_PHRASE.slice(0, -1), // one character short
-      `${DELETE_CONFIRM_PHRASE}好`, // one character long
-      "删除我的帐号", // 帐/账 — visually near-identical, the realistic typo
-      ` ${DELETE_CONFIRM_PHRASE} `, // padded: must still be ACCEPTED
+      EMAIL.slice(0, -1), // one character short
+      `${EMAIL}.`, // one character long
+      "Reader@example.com ", // trailing space only — accepted, so use case instead
+      "reader@example.co", // a different (real) domain
+      "reader@evil-example.com", // the same local part at an attacker-controlled domain
     ];
-    for (const near of nearMisses.slice(0, 3)) {
+    for (const near of nearMisses.slice(0, 2).concat(nearMisses.slice(3))) {
       assert.throws(
-        () => assertDeleteConfirmation(near, "a@b.co"),
+        () => assertDeleteConfirmation(near, EMAIL),
         (err: unknown) => err instanceof AccountInputError && err.field === "confirm",
         JSON.stringify(near),
       );
     }
-    // The padded form is whitespace, not content, and must still pass.
-    assert.doesNotThrow(() => assertDeleteConfirmation(nearMisses[3], "a@b.co"));
+    // Case is not content: a reader who pasted their address with capitals meant it.
+    assert.doesNotThrow(() => assertDeleteConfirmation(nearMisses[2], EMAIL));
+  });
+
+  it("rejects a fixed phrase that used to be the answer", () => {
+    // The phrase this check originally required was a constant printed on the same
+    // page, so anyone who had read the form once could delete an account from
+    // memory. The check is now per-account; this pins that the old value no longer
+    // works, at zero distance from the trigger.
+    assert.throws(
+      () => assertDeleteConfirmation("删除我的账号", EMAIL),
+      (err: unknown) => err instanceof AccountInputError && err.field === "confirm",
+    );
+    // …and neither does a near-identical constant, which is the shape a future
+    // re-introduction would take.
+    assert.throws(
+      () => assertDeleteConfirmation("删除我的帐号", EMAIL),
+      (err: unknown) => err instanceof AccountInputError && err.field === "confirm",
+    );
   });
 
   it("rejects an empty confirmation", () => {
-    assert.equal(fieldOf(() => assertDeleteConfirmation("   ", "a@b.co")), "confirm");
+    assert.equal(fieldOf(() => assertDeleteConfirmation("   ", EMAIL)), "confirm");
   });
 
   it("refuses to proceed when the account has no email to confirm against", () => {
-    assert.equal(fieldOf(() => assertDeleteConfirmation(DELETE_CONFIRM_PHRASE, "")), "confirm");
+    assert.equal(fieldOf(() => assertDeleteConfirmation(EMAIL, "")), "confirm");
+    // The dangerous inversion: an account with no address plus an empty field would
+    // be two empty strings comparing equal, which is a delete button that is
+    // enabled before the reader has typed anything.
+    assert.equal(fieldOf(() => assertDeleteConfirmation("", "")), "confirm");
   });
 });

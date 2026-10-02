@@ -22,6 +22,7 @@ Target shape: Nitro on Vercel (`vercel.json`). Deployer typically injects projec
 | `GROK_AUTH_CLIENT_ID` | Broker OAuth client id. |
 | `GROK_AUTH_CLIENT_SECRET` | Broker OAuth client secret. |
 | `GROK_PROJECT_ID` | Marks deployed app (non-workspace-preview). |
+| `ATLAS_PUBLIC_ORIGIN` | **Set this in production.** The site's own origin, e.g. `https://contest-atlas.example`. See “Host header” below. |
 
 ### Optional / situational
 
@@ -31,6 +32,41 @@ Target shape: Nitro on Vercel (`vercel.json`). Deployer typically injects projec
 | `VITE_AUTH_ENABLED` | `"false"` disables auth UI at build time. Deployed builds usually force `"true"`. |
 | `ATLAS_AGENT_TOKEN` | Plain Bearer secret for Agent API (full contests scopes). Prefer DB-minted tokens for rotation. |
 | `ADMIN_API_TOKEN` | Alias accepted the same as `ATLAS_AGENT_TOKEN`. |
+
+### Host header — set `ATLAS_PUBLIC_ORIGIN`
+
+Absolute URLs in the page (`canonical`, `hreflang`), the sitemap, and the announcement feeds
+(`/feed.xml`, `/atom.xml`, including their `rel=self` and every item link) are built from
+the request's origin. Behind Vercel that comes from `x-forwarded-host`, which the platform
+sets correctly — but the value is otherwise taken **verbatim from a client-supplied header**,
+with no allowlist.
+
+For a canonical tag that is a search-engine concern. For a feed it is worse: a reader's feed
+client follows `rel=self` and the item links, so a poisoned host sends the reader's requests
+somewhere else. Nothing in this app was *written* to be exploited by that — the exposure is
+entirely a deployment property, which is why the fix is configuration rather than code:
+
+```bash
+ATLAS_PUBLIC_ORIGIN=https://your-host.example
+```
+
+Set it and `requestOrigin()` ignores the request headers completely. Leave it unset and
+behaviour is exactly as before — the app is no less safe than it was, but the guarantee is
+now the platform's rather than the app's.
+
+### Time budget for change notifications
+
+A contest write fans out to webhook subscribers and then to readers who saved it. Both
+sweeps are bounded by count *and* by wall time, because a count says nothing about latency:
+50 webhooks at a 5s timeout each is minutes inside one request. The default budget is 8000ms;
+the console is told when a sweep was cut short (`truncated`, mail `reason:
+budget-exhausted`) rather than being allowed to look like a clean run. Raise or lower it with
+
+```bash
+ATLAS_ANNOUNCE_BUDGET_MS=8000
+```
+
+Keep it comfortably under the platform's own request timeout.
 
 ### Local / preview only
 

@@ -5,6 +5,7 @@ import type { Lang } from "@/data/types";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useAtlas } from "@/lib/atlas-state";
+import { normalizeEmail } from "@/lib/account-input";
 import { useI18n } from "@/lib/i18n";
 import {
   changeMyEmail,
@@ -113,7 +114,7 @@ function AccountPage() {
       <PasswordCard hasPassword={data?.hasPassword ?? true} lang={lang} />
       <ReminderSettingsCard lang={lang} />
       <ExportCard lang={lang} />
-      <DangerZoneCard onDeleted={() => setGone(true)} lang={lang} />
+      <DangerZoneCard onDeleted={() => setGone(true)} lang={lang} email={data?.email ?? user.primaryEmail ?? ""} />
 
       <div className="rounded-card border border-fg/10 bg-surface p-4">
         <UserButton />
@@ -412,10 +413,7 @@ function ExportCard({ lang }: { lang: Lang }) {
   );
 }
 
-/** Phrase the reader must type. Mirrors `DELETE_CONFIRM_PHRASE` on the server. */
-const DELETE_PHRASE = "删除我的账号";
-
-function DangerZoneCard({ onDeleted, lang }: { onDeleted: () => void; lang: Lang }) {
+function DangerZoneCard({ onDeleted, lang, email }: { onDeleted: () => void; lang: Lang; email: string }) {
   const { t } = useI18n();
   const [confirm, setConfirm] = useState("");
   const remove = useMutation({
@@ -441,16 +439,27 @@ function DangerZoneCard({ onDeleted, lang }: { onDeleted: () => void; lang: Lang
           remove.mutate();
         }}
       >
-        <Field
-          label={t.accountDeleteConfirm}
-          name="deleteConfirm"
-          required
-          value={confirm}
-          onChange={(event) => setConfirm(event.target.value)}
-        />
+        <div className="space-y-1">
+          <p className="text-xs text-muted">
+            <span className="font-mono">{email}</span>
+          </p>
+          <Field
+            label={t.accountDeleteConfirm}
+            name="deleteConfirm"
+            type="email"
+            autoComplete="off"
+            required
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+          />
+        </div>
         <button
           type="submit"
-          disabled={remove.isPending || confirm !== DELETE_PHRASE}
+          disabled={
+            remove.isPending ||
+            email.trim() === "" ||
+            normalizeEmail(confirm) !== normalizeEmail(email)
+          }
           className="h-11 w-full cursor-pointer rounded-lg bg-red-600 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           {remove.isPending ? t.working : t.accountDelete}

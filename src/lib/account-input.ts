@@ -89,19 +89,28 @@ export function assertCurrentPassword(value: unknown): string {
 }
 
 /**
- * Phrase a reader must type to delete their account.
+ * The reader must type this account's own email address to delete it.
  *
- * A confirm *button* is not a confirmation for an irreversible action, and this
- * one removes every saved contest and note with no undo. The phrase is the
- * account's own address, so it cannot be completed by muscle memory.
+ * A confirm *button* is not a confirmation for an irreversible action, and this one
+ * removes every saved contest and note with no undo. It also has to be something the
+ * reader cannot produce without reading the screen, which rules out a fixed phrase:
+ * a constant printed on the page is typeable from memory after one visit, and the
+ * first version of this file did exactly that while its own comment claimed the
+ * opposite. The address is per-account, so it is both a memoryless check and a
+ * confirmation that you are acting on the account you think you are.
+ *
+ * Compared case-insensitively: addresses are normalised to lower case on the way in
+ * (`normalizeEmail`) but a reader may well paste their address as they registered
+ * it, capitals and all.
  */
-export const DELETE_CONFIRM_PHRASE = "删除我的账号";
-
 export function assertDeleteConfirmation(typed: unknown, email: string): void {
-  const value = typeof typed === "string" ? typed.trim() : "";
-  if (!value) throw new AccountInputError("confirm", "请输入确认短语 / Type the confirmation phrase");
-  if (value !== DELETE_CONFIRM_PHRASE) {
-    throw new AccountInputError("confirm", "确认短语不正确 / Confirmation phrase does not match");
+  const expected = normalizeEmail(email);
+  if (!expected) {
+    throw new AccountInputError("confirm", "账号缺少邮箱，无法确认 / Account has no email to confirm");
   }
-  if (!email) throw new AccountInputError("confirm", "账号缺少邮箱，无法确认 / Account has no email to confirm");
+  const value = normalizeEmail(typed);
+  if (!value) throw new AccountInputError("confirm", "请输入你的邮箱以确认 / Type your email address to confirm");
+  if (value !== expected) {
+    throw new AccountInputError("confirm", "邮箱不匹配，请输入本账号的邮箱 / That is not this account\u2019s address");
+  }
 }

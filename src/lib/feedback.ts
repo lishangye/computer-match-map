@@ -13,7 +13,45 @@ import { SLUG_RE } from "./slug.ts";
  * Anonymous submission is allowed on purpose: requiring an account to report a
  * typo is the single fastest way to not get reports. The cost is spam, which is
  * handled by rate limiting and the `status` column rather than by a login wall.
+ *
+ * The rate limit is real and lives in `reminders.functions.ts`; it is a Postgres
+ * fixed window, because that is the layer which survives cold starts and horizontal
+ * scale. An earlier version of this comment promised a brake that did not exist —
+ * `submitFeedback` had no middleware and no quota, and the only `rateLimit` in the
+ * codebase was on the Agent API path and Better Auth's own sign-up, so an
+ * anonymous visitor could insert into `feedback` (and into `audit_logs`) forever.
  */
+
+/**
+ * Submission quotas.
+ *
+ * Generous for a real reader — nobody corrects more than a handful of dates in a
+ * sitting — and low enough that the endpoint is not a free INSERT table. Ten
+ * minutes is a long window on purpose: an operator reading a burst of reports should
+ * not have the submitter start getting 429s halfway through explaining themselves.
+ */
+export const FEEDBACK_ANON_QUOTA = { limit: 5, windowSec: 600 } as const;
+export const FEEDBACK_USER_QUOTA = { limit: 20, windowSec: 600 } as const;
+
+/**
+ * Which counter a submission spends.
+ *
+ * A signed-in reader is keyed by account, not by address, so a shared NAT (a campus,
+ * a company, a mobile carrier behind CGNAT) does not have one reader's five reports
+ * exhaust everyone else's. Anonymous submissions fall back to the address, which is
+ * the only handle they have.
+ *
+ * The prefix keeps feedback counters in their own namespace inside
+ * `agent_rate_limits`, so tuning a spam limit can never move an API quota.
+ */
+export function feedbackRateBucket(userId: string | null | undefined, ip: string | null | undefined): string {
+  const safeIp = (ip ?? "").trim() || "unknown";
+  return userId ? "feedback:user:" + userId : "feedback:ip:" + safeIp;
+}
+
+export function feedbackQuotaFor(userId: string | null | undefined) {
+  return userId ? FEEDBACK_USER_QUOTA : FEEDBACK_ANON_QUOTA;
+}
 
 export const FEEDBACK_KINDS = ["correction", "question", "bug", "other"] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
