@@ -13,6 +13,7 @@ import type {
   VenueFormat,
 } from "@/data/types";
 import { getSql } from "@/lib/db";
+import { ensureContestSources } from "@/lib/sources-backfill.server";
 import { relevance, tokenize } from "@/lib/search";
 
 // Canonical home is `slug.ts` (browser-safe). Imported for local use AND
@@ -417,6 +418,12 @@ async function upsertRow(
       updated_by = excluded.updated_by,
       updated_at = now()
   `;
+
+  // Register whatever links this payload declares. Insert-only and idempotent, so
+  // it runs on every seed and every console save without disturbing a label, kind,
+  // `checked_at` or `broken` flag a person set. See sources-backfill.server.ts for
+  // why this cannot live in migration 0008 alone.
+  await ensureContestSources(payload.slug);
 }
 
 async function seedOnce(): Promise<void> {

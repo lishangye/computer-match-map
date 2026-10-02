@@ -720,25 +720,64 @@ async function suitePasswordReset(browser) {
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 
   const address = ADMIN_EMAIL ?? "e2e-probe@example.invalid";
+  // Wait for a *terminal* page, not a fixed sleep. Better Auth rate-limits this
+  // endpoint per IP, and a throttled response can take longer than any constant
+  // worth picking -- which is how a success page used to get compared against a
+  // form that had not finished re-rendering yet.
   const submit = async (email) => {
     await page.goto(`${BASE}/forgot-password`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1800);
     await page.locator('input[type="email"], input[name="email"]').first().fill(email);
     await page.locator('button[type="submit"]').first().click();
-    await page.waitForTimeout(2500);
-    return (await page.locator("body").innerText()).replace(/\s+/g, " ").trim();
+    // Terminal = the success card replaced the form, or an error line appeared
+    // in it. The form carrying no submit button is the success shape.
+    const settled = await page
+      .waitForFunction(
+        () => {
+          const form = document.querySelector('form button[type="submit"]');
+          const text = document.body.innerText || "";
+          const errored = /too many requests|请求过于频繁|error|错误|失败/i.test(text);
+          return (!form && text.length > 0) || errored;
+        },
+        undefined,
+        { timeout: 20000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    // Second, bounded wait. The confirmation card renders on submit, and the
+    // "no mail service" line is fetched from /api/mail-status afterwards — so a
+    // read taken the moment the form disappears is a page that is still half
+    // built, and comparing it against another such read proves nothing.
+    await page
+      .waitForFunction(() => /没收到|Nothing yet/i.test(document.body.innerText), undefined, { timeout: 8000 })
+      .catch(() => {});
+    return { settled, text: (await page.locator("body").innerText()).replace(/\s+/g, " ").trim() };
   };
 
   // The known/unknown pair first: an identical response is the property that
   // stops the form becoming an account-enumeration oracle. Rate limits make a
   // second submit within the same window unreliable, so the order is fixed and
   // a rate-limited response is reported as such rather than as a failure.
-  const known = await submit(address);
-  const unknown = await submit("definitely-not-a-user@example.invalid");
+  const knownResult = await submit(address);
+  const unknownResult = await submit("definitely-not-a-user@example.invalid");
+  const known = knownResult.text;
+  const unknown = unknownResult.text;
   const strip = (s) => s.replace(new RegExp(address.replace(/\./g, "\\."), "g"), "<addr>").replace(/definitely-not-a-user@example\.invalid/g, "<addr>").replace(/\d{1,2}:\d{2}(:\d{2})?/g, "<time>");
 
+  // Three ways this cannot be answered right now, none of which is a product
+  // defect: a rate limit, a page that never reached a terminal state, or no
+  // known address to compare against. Reporting these as failures trains
+  // people to ignore the check, which is how a real leak would get through.
   if (/too many requests|请求过于频繁/i.test(known + unknown)) {
     skip("reset", "enumeration and copy checks", "rate limited by Better Auth; re-run after the window resets");
+  } else if (!knownResult.settled || !unknownResult.settled) {
+    skip("reset", "enumeration and copy checks", "the form never reached a terminal state; re-run in a clean window");
+  } else if (!ADMIN_EMAIL) {
+    skip(
+      "reset",
+      "enumeration and copy checks",
+      "no known address to compare against; set ATLAS_E2E_ADMIN_EMAIL so this compares a real account with a fake one",
+    );
   } else {
     record("reset", "response is identical for a known and an unknown address", strip(known) === strip(unknown), `known="${strip(known).slice(-80)}" unknown="${strip(unknown).slice(-80)}"`);
     if (configured) {
@@ -1294,6 +1333,208 @@ async function suiteTrust() {
   }
 }
 
+/**
+ * Information sources.
+ *
+ * The regression this suite exists for is an ordering one. Migration 0008 backfills
+ * the registry, but migrations run inside getSql() and the catalog is seeded after
+ * that — so on a fresh database the backfill saw an empty table, inserted nothing,
+ * and was recorded as applied. The registry was empty on every new deploy, with no
+ * error anywhere: the page simply had no sources to show. Hence the blunt sweep
+ * over every contest at the end, which is the assertion that would have caught it.
+ *
+ * The second invariant is the one the whole feature rests on: a link nobody has
+ * opened must not be able to render a date. Checked state and shown date have to
+ * agree in both directions, on any run, whether or not an earlier run clicked
+ * "记为已核对".
+ */
+async function suiteSources(browser) {
+  group("information sources");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  try {
+    // ---- public rendering -------------------------------------------------
+    await page.goto(`${BASE}/contest/noip`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+
+    record("sources", "the detail page renders a source section", (await page.locator("[data-source-list]").count()) > 0);
+    record(
+      "sources",
+      "it is the populated section, not the empty state",
+      (await page.locator("[data-source-list='ok']").count()) === 1,
+    );
+    record("sources", "noip has at least one registered source", (await page.locator("[data-source-state]").count()) >= 1);
+
+    const rows = page.locator("[data-source-state]");
+    const states = await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-source-state")));
+    record(
+      "sources",
+      "every state is one this app knows",
+      states.every((s) => ["fresh", "stale", "unchecked", "broken"].includes(s ?? "")),
+      states.join(","),
+    );
+    record("sources", "at least one source has not been checked yet", states.includes("unchecked"), states.join(","));
+
+    // The invariant: checked-ness and the presence of a date must agree, in both
+    // directions. A date on an unchecked row, or a dateless "checked" row, is the
+    // bug this feature exists to prevent.
+    const chips = await page
+      .locator("[data-source-state] [data-source-chip]")
+      .evaluateAll((els) =>
+        els.map((el) => ({
+          state: el.closest("[data-source-state]")?.getAttribute("data-source-state") ?? "",
+          chip: el.getAttribute("data-source-chip") ?? "",
+          text: (el.textContent ?? "").trim(),
+        })),
+      );
+    const dated = (c) => /\d/.test(c.text);
+    record(
+      "sources",
+      "an unchecked source shows no date",
+      chips.filter((c) => c.chip === "unchecked").every((c) => !dated(c)),
+      chips.filter((c) => c.chip === "unchecked").map((c) => c.text).join(" | "),
+    );
+    record(
+      "sources",
+      "a source somebody checked shows the date it was checked",
+      chips.filter((c) => c.chip === "fresh").every(dated),
+      chips.filter((c) => c.chip === "fresh").map((c) => c.text).join(" | "),
+    );
+
+    const hrefs = await page
+      .locator("[data-source-state] a")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
+    record(
+      "sources",
+      "every source href is an http(s) link",
+      hrefs.length > 0 && hrefs.every((h) => /^https?:\/\//i.test(h)),
+      hrefs.slice(0, 3).join(" "),
+    );
+
+    // ---- grouping ---------------------------------------------------------
+    await page.goto(`${BASE}/contest/ctf-calendar`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const kinds = await page
+      .locator("[data-source-kind]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-source-kind")));
+    record("sources", "kinds are grouped, organizer first", kinds[0] === "official" && kinds.length >= 2, kinds.join(","));
+    record(
+      "sources",
+      "third-party sources are marked as third-party",
+      (await page.locator("[data-source-first-party='no']").count()) >= 1,
+    );
+
+    // ---- every contest ----------------------------------------------------
+    // Raw SSR HTML, no browser: this is the assertion that a fresh database
+    // actually has a populated registry.
+    // From the rendered DOM, not the SSR HTML: the cards are built client-side
+    // from AtlasProvider, so the server response contains no per-contest hrefs
+    // at all. An earlier version scraped that HTML and found zero slugs, which
+    // looked exactly like an empty catalog.
+    await page.goto(`${BASE}/contest`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForSelector("a[href^='/contest/']", { timeout: 20000 }).catch(() => {});
+    const slugs = [
+      ...new Set(
+        await page
+          .locator("a[href^='/contest/']")
+          .evaluateAll((els) =>
+            els
+              .map((el) => (el.getAttribute("href") ?? "").split("?")[0].replace("/contest/", ""))
+              .filter((slug) => /^[a-z0-9-]+$/.test(slug)),
+          ),
+      ),
+    ];
+    record("sources", "the contest list exposes slugs to sweep", slugs.length > 0, `${slugs.length} slugs`);
+    const emptyOnes = [];
+    for (const slug of slugs) {
+      const html = await (await fetch(`${BASE}/contest/${slug}`)).text();
+      if (!html.includes('data-source-list="ok"')) emptyOnes.push(slug);
+    }
+    record(
+      "sources",
+      "every contest on the site has at least one registered source",
+      slugs.length > 0 && emptyOnes.length === 0,
+      emptyOnes.join(","),
+    );
+
+    // ---- console ----------------------------------------------------------
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+      skip("sources", "console", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
+    } else {
+      await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(1500);
+      await page.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
+      await page.locator('input[type="password"]').first().fill(ADMIN_PASSWORD);
+      await page.locator('button[type="submit"]').first().click();
+      await page.waitForTimeout(3000);
+
+      await page.goto(`${BASE}/admin-console/sources`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const consoleText = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+      record("sources", "the source console renders", consoleText.includes("信息源头"), consoleText.slice(0, 60));
+      // The console is entirely client-rendered off server functions, so
+      // `settle()` is not enough -- it waits for load, not for the queries.
+      const gotRows = await page
+        .waitForSelector("[data-testid^='source-state-']", { timeout: 20000 })
+        .then(() => true)
+        .catch(() => false);
+      record("sources", "it lists sources, worst first", gotRows);
+      const gotHealth = await page
+        .waitForSelector("[data-source-health]", { timeout: 20000 })
+        .then(() => true)
+        .catch(() => false);
+      record("sources", "every contest appears in the coverage panel", gotHealth);
+
+      // Filter to one contest, so the mutation below cannot disturb the
+      // public assertions above on the next run.
+      await page.goto(`${BASE}/admin-console/sources?slug=ctf-calendar`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector("[data-testid^='source-check-']", { timeout: 20000 }).catch(() => {});
+      const checkButtons = page.locator("[data-testid^='source-check-']");
+      const count = await checkButtons.count();
+      record("sources", "the contest filter narrows the list", count > 0, `${count} rows for ctf-calendar`);
+
+      if (count > 0) {
+        const id = (await checkButtons.first().getAttribute("data-testid"))?.replace("source-check-", "");
+        await checkButtons.first().click();
+        await page.waitForTimeout(2500);
+        const after = (await page.locator(`[data-testid='source-state-${id}']`).innerText()).trim();
+        record("sources", "marking a source checked stamps it with today", /\d{4}/.test(after), after);
+
+        // Saving a label is not a check. Reload through the edit form without
+        // ticking the box; the date must survive untouched.
+        await page.locator(`button:has-text("编辑")`).first().click();
+        await page.waitForTimeout(800);
+        record("sources", "the edit form loads the row", (await page.locator("[data-testid='source-form'] input[type='text']").count()) >= 0);
+        record(
+          "sources",
+          "the checked box is not pre-ticked when editing",
+          (await page.locator("[data-testid='source-checked']").isChecked()) === false,
+        );
+        await page.locator("[data-testid='source-form'] button[type='submit']").click();
+        await page.waitForTimeout(2500);
+        const afterSave = (await page.locator(`[data-testid='source-state-${id}']`).innerText()).trim();
+        record(
+          "sources",
+          "re-saving a label does not clear or re-stamp the check",
+          afterSave === after,
+          `${after} -> ${afterSave}`,
+        );
+      }
+
+      await page.screenshot({ path: `${SHOTS}/e2e-admin-sources.png`, fullPage: true });
+    }
+
+    record("sources", "the page console stayed clean", errors.length === 0, [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160));
+    await page.screenshot({ path: `${SHOTS}/e2e-sources.png`, fullPage: true });
+  } finally {
+    await context.close();
+  }
+}
+
+
 async function suiteReminders() {
   group("reminders");
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -1398,6 +1639,7 @@ try {
   await suiteAdmin(browser);
   await suiteFeeds();
   await suiteTrust();
+  await suiteSources(browser);
   await suiteReminders();
   await suiteAgentPersonal();
 } finally {

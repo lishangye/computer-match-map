@@ -32,6 +32,7 @@ import { Route as AdminConsoleFeedbackRouteImport } from './routes/admin-console
 import { Route as AdminConsoleLogsRouteImport } from './routes/admin-console/logs'
 import { Route as AdminConsoleNoticesRouteImport } from './routes/admin-console/notices'
 import { Route as AdminConsoleSessionsRouteImport } from './routes/admin-console/sessions'
+import { Route as AdminConsoleSourcesRouteImport } from './routes/admin-console/sources'
 import { Route as AdminConsoleUsersRouteImport } from './routes/admin-console/users'
 import { Route as ApiIcsRouteImport } from './routes/api/ics'
 import { Route as ApiMailStatusRouteImport } from './routes/api/mail-status'
@@ -163,6 +164,11 @@ const AdminConsoleSessionsRoute = AdminConsoleSessionsRouteImport.update({
   path: '/sessions',
   getParentRoute: () => AdminConsoleRoute,
 } as any)
+const AdminConsoleSourcesRoute = AdminConsoleSourcesRouteImport.update({
+  id: '/sources',
+  path: '/sources',
+  getParentRoute: () => AdminConsoleRoute,
+} as any)
 const AdminConsoleUsersRoute = AdminConsoleUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -262,6 +268,7 @@ export interface FileRoutesByFullPath {
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
+  '/admin-console/sources': typeof AdminConsoleSourcesRoute
   '/admin-console/users': typeof AdminConsoleUsersRoute
   '/api/ics': typeof ApiIcsRoute
   '/api/mail-status': typeof ApiMailStatusRoute
@@ -301,6 +308,7 @@ export interface FileRoutesByTo {
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
+  '/admin-console/sources': typeof AdminConsoleSourcesRoute
   '/admin-console/users': typeof AdminConsoleUsersRoute
   '/api/ics': typeof ApiIcsRoute
   '/api/mail-status': typeof ApiMailStatusRoute
@@ -342,6 +350,7 @@ export interface FileRoutesById {
   '/admin-console/logs': typeof AdminConsoleLogsRoute
   '/admin-console/notices': typeof AdminConsoleNoticesRoute
   '/admin-console/sessions': typeof AdminConsoleSessionsRoute
+  '/admin-console/sources': typeof AdminConsoleSourcesRoute
   '/admin-console/users': typeof AdminConsoleUsersRoute
   '/api/ics': typeof ApiIcsRoute
   '/api/mail-status': typeof ApiMailStatusRoute
@@ -384,6 +393,7 @@ export interface FileRouteTypes {
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
+    | '/admin-console/sources'
     | '/admin-console/users'
     | '/api/ics'
     | '/api/mail-status'
@@ -423,6 +433,7 @@ export interface FileRouteTypes {
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
+    | '/admin-console/sources'
     | '/admin-console/users'
     | '/api/ics'
     | '/api/mail-status'
@@ -463,6 +474,7 @@ export interface FileRouteTypes {
     | '/admin-console/logs'
     | '/admin-console/notices'
     | '/admin-console/sessions'
+    | '/admin-console/sources'
     | '/admin-console/users'
     | '/api/ics'
     | '/api/mail-status'
@@ -673,6 +685,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConsoleSessionsRouteImport
       parentRoute: typeof AdminConsoleRoute
     }
+    '/admin-console/sources': {
+      id: '/admin-console/sources'
+      path: '/sources'
+      fullPath: '/admin-console/sources'
+      preLoaderRoute: typeof AdminConsoleSourcesRouteImport
+      parentRoute: typeof AdminConsoleRoute
+    }
     '/admin-console/users': {
       id: '/admin-console/users'
       path: '/users'
@@ -790,6 +809,7 @@ interface AdminConsoleRouteChildren {
   AdminConsoleLogsRoute: typeof AdminConsoleLogsRoute
   AdminConsoleNoticesRoute: typeof AdminConsoleNoticesRoute
   AdminConsoleSessionsRoute: typeof AdminConsoleSessionsRoute
+  AdminConsoleSourcesRoute: typeof AdminConsoleSourcesRoute
   AdminConsoleUsersRoute: typeof AdminConsoleUsersRoute
   AdminConsoleIndexRoute: typeof AdminConsoleIndexRoute
 }
@@ -803,6 +823,7 @@ const AdminConsoleRouteChildren: AdminConsoleRouteChildren = {
   AdminConsoleLogsRoute: AdminConsoleLogsRoute,
   AdminConsoleNoticesRoute: AdminConsoleNoticesRoute,
   AdminConsoleSessionsRoute: AdminConsoleSessionsRoute,
+  AdminConsoleSourcesRoute: AdminConsoleSourcesRoute,
   AdminConsoleUsersRoute: AdminConsoleUsersRoute,
   AdminConsoleIndexRoute: AdminConsoleIndexRoute,
 }

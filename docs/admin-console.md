@@ -38,6 +38,7 @@ Both fields are overridable by environment, and the console **names the variable
 |-------|---------|
 | `/admin-console` | Overview counts (users, admins, sessions, notices, favorites, audits, hidden contests) |
 | `/admin-console/contests` | Full contests CRUD, batch edits, season/link editors, popularity-order preview |
+| `/admin-console/sources` | Information-source registry: classify, date, and mark links broken; "needs attention" sweep |
 | `/admin-console/notices` | Create / **edit** / delete bilingual site notices, with lifecycle (severity / expiry / pinned / active) |
 | `/admin-console/favorites` | Who favorited what, grouped per user |
 | `/admin-console/users` | List users; edit name, email, and password; promote/demote role; revoke sessions |
@@ -56,6 +57,44 @@ Server entry points live in `src/lib/admin/console.functions.ts`. Client-side he
 | `sql-where.ts` | Parameterized dynamic filters (see “Dynamic SQL” below) |
 | `contest-diff.ts` | Pure before/after diff for a contest write |
 | `season-editor.ts` | `season` / `extra_links` encode-decode-validate |
+
+Server entry points for the source registry live in their own module,
+`src/lib/admin/sources.functions.ts`, not in `console.functions.ts`. That module is
+imported by the client (`AtlasProvider` calls `listPublicContests`), so a plain
+runtime export from it drags `bootstrap-admin.server` into the browser graph and
+fails the build's import-protection check — `assertAdmin` is duplicated in its five
+lines for the same reason.
+
+## Information sources
+
+`/admin-console/sources` is the screen for “where these dates come from”. Filters
+(`?slug=`, `?state=`, `?kind=`, `?q=`) live in the URL, because this is the screen an
+operator works down a list on and losing the filter to a refresh is what sends
+people back to a text file. It is deliberately not paginated: the whole registry is
+one query with the filters in SQL, and `consoleListSources` is where `limit`/`offset`
+would go if it ever outgrows a screen.
+
+Three rules the screen enforces, each of which was a bug first:
+
+- **Marking as checked is a separate, one-shot action.** The "我刚打开过这个链接" box
+  is never pre-ticked and never stays ticked. Saving a label is not evidence that
+  anybody opened the page, and `consoleSaveSource` carries `checked` through to
+  `checked_at` only when it is explicitly sent — re-saving preserves the existing
+  stamp rather than clearing or re-dating it.
+- **An unchecked link shows no date, anywhere.** `checked_at` is null until somebody
+  really opened it, and it renders as 未核对 rather than borrowing today's date or
+  the contest's write time. A link nobody has opened and one opened this morning
+  must not be able to look the same.
+- **Broken is a flag, not a delete.** A site that moved is exactly the link a reader
+  has bookmarked; the row stays and the note explains what happened. "从清单移除"
+  exists and is destructive, and the confirm dialog says plainly that saving the
+  contest will register the link again as long as the catalog still lists it.
+
+The "needs attention" panel is a `left join` from `contests`, so a contest with
+**no** registered source is the first thing on the screen rather than invisible.
+The coverage counts there answer a different question from `coverage.state`: a
+contest whose only sources are aggregators has no authoritative source whatever its
+`verified_at` says, which is what `lacksFirstParty` reports.
 | `bulk.ts` | Batch-edit payload validation |
 | `popularity.ts` | Rank preview, matching the public `hot` sort |
 | `ui.tsx` / `paging-ui.ts` | Components vs. hooks/download helper (Fast Refresh) |
@@ -209,4 +248,4 @@ does not compose a condition — it fails at the database. Dynamic filters are b
 | `system_meta` | One key, `bootstrap_admin_user_id`. No UI warranted. |
 | `contest_overrides` | **Dropped** in `migrations/0006_admin_completion.sql`. The admin write path moved `hidden` / `note_zh` / `note_en` onto `contests`; the only remaining read was the one-time legacy merge inside `ensureSeeded`. Keeping a table whose name implies an override mechanism that no longer exists is worse than removing it — the next reader assumes two sources of truth and looks for the one that is not wired up. `contests` is authoritative, so no data was copied forward. |
 
-Site-wide configuration (name, domain, navigation, social) is **not** in the database — it lives in `src/lib/site.json` and ships with the code, so changing it means a deploy. That is a deliberate trade: the operational surface an admin can change is contests, notices, and accounts, and nothing else.
+Site-wide configuration (name, domain, navigation, social) is **not** in the database — it lives in `src/lib/site.json` and ships with the code, so changing it means a deploy. That is a deliberate trade: the operational surface an admin can change is contests, notices, accounts, and the source registry, and nothing else.

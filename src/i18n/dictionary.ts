@@ -255,6 +255,51 @@ export type Dict = {
   noticeSeverityWarning: string;
   noticeSeverityCritical: string;
   noticeExpiredBadge: string;
+
+  // ── Information sources (contest_sources) ──
+  sourceOfficial: string;
+  sourceRegistration: string;
+  sourceSchedule: string;
+  sourceRules: string;
+  sourceResults: string;
+  sourceArchive: string;
+  sourceAggregator: string;
+  sourceOther: string;
+  sourceChecked: string;
+  sourceUnchecked: string;
+  sourceStale: string;
+  sourceBroken: string;
+  sourceFirstParty: string;
+  sourceThirdParty: string;
+  sourceCheckedOn: string;
+  sourceKindHint: string;
+
+  // ── Source management (admin console) ──
+  sourcesAdminTitle: string;
+  sourcesAdminBody: string;
+  sourceAdd: string;
+  sourceKind: string;
+  sourceUrl: string;
+  sourceLabelZh: string;
+  sourceLabelEn: string;
+  sourceNoteZh: string;
+  sourceNoteEn: string;
+  sourceSortOrder: string;
+  sourceMarkBroken: string;
+  sourceMarkChecked: string;
+  sourceRemove: string;
+  sourceRemoveHint: string;
+  sourceSync: string;
+  sourceSyncResult: string;
+  sourceHealthTitle: string;
+  sourceHealthBody: string;
+  sourceNeedsFirstParty: string;
+  sourceNoSources: string;
+  sourceFilterState: string;
+  sourceFilterKind: string;
+  sourceSearchPlaceholder: string;
+  sourceTotal: string;
+  sourceEmpty: string;
 };
 
 export const dictionary: Record<Lang, Dict> = {
@@ -520,6 +565,52 @@ export const dictionary: Record<Lang, Dict> = {
     noticeSeverityWarning: "注意",
     noticeSeverityCritical: "重要",
     noticeExpiredBadge: "已过期",
+
+    sourceOfficial: "官网",
+    sourceRegistration: "报名",
+    sourceSchedule: "赛程",
+    sourceRules: "规则",
+    sourceResults: "成绩",
+    sourceArchive: "归档",
+    sourceAggregator: "第三方聚合",
+    sourceOther: "未分类",
+    sourceChecked: "已核对",
+    sourceUnchecked: "未核对",
+    sourceStale: "久未核对",
+    sourceBroken: "已失效",
+    sourceFirstParty: "主办方",
+    sourceThirdParty: "第三方",
+    sourceCheckedOn: "核对于",
+    sourceKindHint: "第三方来源不是权威信息。日期以主办方自己的页面为准，聚合站只是方便看。",
+
+    sourcesAdminTitle: "信息源头",
+    sourcesAdminBody:
+      "每条赛程都该能指回一个具体页面。这里登记每个链接是谁发布的、上次有人打开核对是什么时候、现在还能不能用。",
+    sourceAdd: "添加源头",
+    sourceKind: "类型",
+    sourceUrl: "链接",
+    sourceLabelZh: "中文名称",
+    sourceLabelEn: "英文名称",
+    sourceNoteZh: "中文备注",
+    sourceNoteEn: "英文备注",
+    sourceSortOrder: "排序",
+    sourceMarkBroken: "标记为失效（站点搬家、404）",
+    sourceMarkChecked: "我刚打开过这个链接，内容和这里记录的一致",
+    sourceRemove: "从清单移除",
+    sourceRemoveHint:
+      "推荐用「标记失效」，可逆，读者还能看到这条链接发生了什么。如果赛事资料里仍留着这个链接，下次保存该赛事时它会被重新登记。",
+    sourceSync: "补登赛事资料里的源头",
+    sourceSyncResult: "查了 {n} 场比赛，把资料里有、清单里没有的链接补上了。",
+    sourceHealthTitle: "源头待处理",
+    sourceHealthBody:
+      "这些比赛的源头需要有人看一眼：有的链接从来没人核对过，有的连主办方自己的页面都没登记。",
+    sourceNeedsFirstParty: "没有主办方源头",
+    sourceNoSources: "一条都没登记",
+    sourceFilterState: "状态",
+    sourceFilterKind: "类型",
+    sourceSearchPlaceholder: "搜赛事名、链接或名称",
+    sourceTotal: "共 {n} 条",
+    sourceEmpty: "没有符合条件的源头。",
 
     seo: {
       home: {
@@ -820,6 +911,53 @@ export const dictionary: Record<Lang, Dict> = {
     noticeSeverityWarning: "Warning",
     noticeSeverityCritical: "Critical",
     noticeExpiredBadge: "Expired",
+
+    sourceOfficial: "Official",
+    sourceRegistration: "Registration",
+    sourceSchedule: "Schedule",
+    sourceRules: "Rules",
+    sourceResults: "Results",
+    sourceArchive: "Archive",
+    sourceAggregator: "Third-party aggregator",
+    sourceOther: "Unclassified",
+    sourceChecked: "Checked",
+    sourceUnchecked: "Not checked",
+    sourceStale: "Not checked lately",
+    sourceBroken: "Broken",
+    sourceFirstParty: "Organizer",
+    sourceThirdParty: "Third party",
+    sourceCheckedOn: "Checked on",
+    sourceKindHint:
+      "A third-party source is not authoritative. Dates come from the organizer's own page; an aggregator is just easier to read.",
+
+    sourcesAdminTitle: "Information sources",
+    sourcesAdminBody:
+      "Every date here should trace back to a specific page. This records who published each link, when a human last opened it, and whether it still works.",
+    sourceAdd: "Add source",
+    sourceKind: "Kind",
+    sourceUrl: "URL",
+    sourceLabelZh: "Chinese label",
+    sourceLabelEn: "English label",
+    sourceNoteZh: "Chinese note",
+    sourceNoteEn: "English note",
+    sourceSortOrder: "Order",
+    sourceMarkBroken: "Mark as broken (site moved, 404)",
+    sourceMarkChecked: "I just opened this link and it still says what we recorded",
+    sourceRemove: "Remove from the list",
+    sourceRemoveHint:
+      "Marking it broken is reversible and is the recommended route. If the contest entry still lists this link, saving that contest will register it again.",
+    sourceSync: "Register the sources in the catalog",
+    sourceSyncResult: "Checked {n} contests and registered the links the catalog had but the list did not.",
+    sourceHealthTitle: "Sources needing attention",
+    sourceHealthBody:
+      "These contests need somebody to look: some links have never been opened, and some have no page from the organizers at all.",
+    sourceNeedsFirstParty: "No organizer source",
+    sourceNoSources: "None registered",
+    sourceFilterState: "State",
+    sourceFilterKind: "Kind",
+    sourceSearchPlaceholder: "Search contest, URL or label",
+    sourceTotal: "{n} total",
+    sourceEmpty: "No sources match these filters.",
 
     seo: {
       home: {

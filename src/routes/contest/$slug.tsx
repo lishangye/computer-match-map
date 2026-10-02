@@ -6,11 +6,14 @@ import { SubscribeCard } from "@/components/subscribe-card";
 import { FavoriteButton } from "@/components/favorite-button";
 import { StatusChip } from "@/components/status-chip";
 import { TrustBadge, TrustWarning } from "@/components/trust-badge";
+import { SourceList } from "@/components/source-list";
 import { FeedbackForm } from "@/components/feedback-form";
 import { contestIcsEvents, downloadIcs, formatRange, relatedContests, statusOf, todayISO } from "@/lib/contest";
 import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { publicContestBySlug } from "@/lib/admin/console.functions";
+import { getContestSources } from "@/lib/admin/sources.functions";
+import type { PublicSource } from "@/lib/sources";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { dictionary } from "@/i18n/dictionary";
@@ -23,8 +26,13 @@ export const Route = createFileRoute("/contest/$slug")({
   // seeded from the static file. `head()` gets neither that nor React context,
   // so this loader is what makes a per-contest <title> and JSON-LD possible,
   // and it means the head reflects admin edits rather than the seed file.
-  loader: async ({ params }): Promise<{ contest: Contest | null; origin: string }> => ({
+  loader: async ({ params }): Promise<{ contest: Contest | null; sources: PublicSource[]; origin: string }> => ({
     contest: await publicContestBySlug({ data: params.slug }).catch(() => null),
+    // The registry, not `contest.official_url` plus `extra_links`. Falling back to
+    // the old flat list when the registry is empty would hide exactly the records
+    // this signal exists to flag -- a contest nobody registered a source for must
+    // say so, not quietly render the old unlabelled row.
+    sources: await getContestSources({ data: { slug: params.slug } }).catch(() => []),
     ...(await seoOriginLoader()),
   }),
   head: ({ match, params, loaderData }) => {
@@ -46,6 +54,7 @@ export const Route = createFileRoute("/contest/$slug")({
 
 function ContestDetail() {
   const { slug } = Route.useParams();
+  const { sources } = Route.useLoaderData();
   const { lang, t } = useI18n();
   const { catalog, catalogReady, hiddenSlugs } = useAtlas();
   // `catalog` is seeded synchronously, so a seeded contest renders on the very
@@ -197,6 +206,8 @@ function ContestDetail() {
           ))}
         </ul>
       </section>
+
+      <SourceList sources={sources} lang={lang} />
 
       <TrustWarning
         updatedAt={contest.updatedAt}

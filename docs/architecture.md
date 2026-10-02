@@ -38,6 +38,7 @@ Nitro / Vite SSR server
 | Favorites / notes | `favorites`, `contest_notes` |
 | Notices | `notices` (public list = active and unexpired) |
 | Contest trust signal | `contests.verified_at` / `verified_by` — set by a human re-check, deliberately **not** folded into `updated_at` |
+| Where a contest's links come from | `contest_sources` — one row per link, with its own `kind`, `checked_at` and `broken` |
 | Deadline reminders | Derived from the public catalog; only the reader's *preferences* are stored (`reminder_preferences`) |
 | Reader corrections | `feedback`, submittable anonymously |
 | Contest hide/notes | `contests.hidden` / `note_zh` / `note_en` — the legacy `contest_overrides` table was dropped in `0006_admin_completion.sql` |
@@ -72,6 +73,7 @@ under `src/lib/` with no React and no server imports, and is unit-tested with
 | Module | Decides |
 |--------|---------|
 | `trust.ts` | verified / fresh / stale / unknown, and whether a warning is warranted |
+| `sources.ts` | per-link state, coverage, display order, and the SQL form of the staleness cutoff |
 | `reminders.ts` | which deadlines are inside the lead window, and their labels |
 | `feed.ts` | RSS and Atom bodies from one item list, so the two cannot disagree |
 | `feedback.ts` | what a submission means and which status transitions are legal |

@@ -13,6 +13,7 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0005_agent_hardening.sql` | `agent_rate_limits`, `agent_webhook_deliveries` |
 | `0006_admin_completion.sql` | `notices.updated_at`, `favorites(contest_slug)` and webhook-log indexes, **drops `contest_overrides`** |
 | `0007_user_agency.sql` | `contests.verified_at`/`verified_by`, notice lifecycle (`active`, `pinned`, `severity`, `expires_at`), `reminder_preferences`, `feedback`, `admin_api_tokens.user_id` |
+| `0008_contest_sources.sql` | `contest_sources` — the information-source registry |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
@@ -77,6 +78,39 @@ UI 据此显示「未核对」而不是替它编一个日期。
 
 - `contest_overrides` is **dropped** by `0006_admin_completion.sql`.
 - `hidden` / `note_zh` / `note_en` live on `contests` as real columns, which is where the admin console has always written them. The old table's only remaining read was the one-time legacy merge inside `ensureSeeded`; keeping it would imply an override mechanism that no longer exists. `contests` is authoritative, so no data was copied forward.
+
+### Information sources (`0008`)
+
+```text
+contest_sources (
+  id, contest_slug FK -> contests(slug) ON DELETE CASCADE,
+  kind CHECK (kind in (official, registration, schedule, rules,
+                       results, archive, aggregator, other)),
+  href CHECK (href ~* '^https?://'),
+  label_zh, label_en,        -- 读者看到的名字；留空时回退到域名
+  note_zh, note_en,          -- 「站点已搬到 X」这类解释
+  checked_at NULL,           -- 人最后打开核对过的日期；NULL = 从未核对
+  broken boolean,            -- 标记而非删除：读者手里存的正是旧地址
+  sort_order, created_at, updated_at,
+  UNIQUE (contest_slug, href)
+)
+```
+
+**为什么链接要变成行。** 目录里原本只有 `official_url` 加一个不分类型的
+`extra_links` 数组，回答不了三个真问题：这是主办方自己的页面还是第三方聚合
+（主办方一搬家聚合站就会过期）、谁上次打开核对过是什么时候、它是不是搬走了。
+赛事级的 `verified_at` 回答的是另一个问题（「有人看过这场比赛」），而且三场
+赛事共用 `noi.cn`，赛事级的时间戳对任何单个链接都没有意义。
+
+**回填跑两遍，这是有意的。** 迁移里的回填覆盖已部署的库；运行时的
+`ensureContestSources`（`src/lib/sources-backfill.server.ts`，挂在赛事写入路径上）
+覆盖全新库。原因见该文件头：迁移在 `getSql()` 里执行，而目录是在那之后才播种
+的，所以全新库上迁移看到的是空表。两边都是 `on conflict do nothing`，因此
+人力填过的标签、分类、`checked_at` 和 `broken` 都不会被覆盖。
+
+**`extra_links` 一律登记为 `other`。** 它们的 label 是「赛事日历聚合」这类手写
+文本，从 label 猜类型等于伪造这张表唯一要守住的区分。在后台重新分类是一分钟
+的事，而且那是一条 somebody 真的做过的判断。
 
 ### Reminders and corrections
 

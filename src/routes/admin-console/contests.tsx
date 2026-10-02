@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   consoleBatchUpdateContests,
@@ -472,6 +472,20 @@ function ConsoleContests() {
           </div>
           <div className="sm:col-span-2">
             <LinkEditor rows={form.linkRows} onChange={(linkRows) => setForm({ ...form, linkRows })} />
+            {/* The links above are the catalog list. The source registry is where they get
+                classified, dated and marked broken. Saving a contest registers any new link
+                there, so the two cannot drift apart silently. */}
+            <p className="mt-2 text-xs text-slate-500">
+              保存后这里的链接会自动登记到源头清单。分类、核对日期、标记失效请到
+              <Link
+                to="/admin-console/sources"
+                search={{ slug: form.slug }}
+                className="ml-1 text-cyan-300 underline underline-offset-4"
+              >
+                信息源头
+              </Link>
+              。
+            </p>
           </div>
           <div className="flex flex-wrap gap-4 sm:col-span-2 text-sm">
             {(

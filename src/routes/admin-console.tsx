@@ -12,6 +12,7 @@ export const Route = createFileRoute("/admin-console")({
 const nav = [
   { to: "/admin-console", label: "总览 Overview" },
   { to: "/admin-console/contests", label: "赛事 Contests" },
+  { to: "/admin-console/sources", label: "源头 Sources" },
   { to: "/admin-console/notices", label: "公告 Notices" },
   { to: "/admin-console/feedback", label: "纠错 Feedback" },
   { to: "/admin-console/favorites", label: "收藏 Favorites" },
