@@ -1434,11 +1434,9 @@ export const listPublicContests = createServerFn({ method: "GET" }).handler(asyn
 /**
  * One public contest, for the detail route's loader.
  *
- * The page body reads the catalog from `AtlasProvider` (client state seeded
- * from the static file), but `head()` has no such access and cannot be handed
- * React context — so JSON-LD and the per-page title need their own fetch. This
- * is the DB-backed one, which is also the only source that reflects admin
- * edits rather than the seed.
+ * The detail page paints this row, and `head()` uses it for JSON-LD. The
+ * catalog beside it comes from the root loader, which reads the same store.
+ * The seed file is not a second schedule.
  */
 export const publicContestBySlug = createServerFn({ method: "GET" })
   .inputValidator((slug: unknown) => (typeof slug === "string" ? slug : ""))

@@ -176,6 +176,15 @@ test("uniqueContests preserves the display order and passes through empty input"
   );
 });
 
+test("eventsOnDay ignores a periodic platform even when a season was attached", () => {
+  const standing = contest("codeforces", [phase("2026-11-08", "2026-11-08")], { periodic: true });
+  const annual = contest("noip", [phase("2026-11-08", "2026-11-08")]);
+  assert.deepEqual(
+    eventsOnDay([standing, annual], "2026-11-08").map((event) => event.contest.id),
+    ["noip"],
+  );
+});
+
 test("every real contest season phase lands on a day in the built grid", () => {
   // Guards the day math against the actual catalog: no phase may fall outside
   // the month that claims it.

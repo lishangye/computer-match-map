@@ -1,9 +1,11 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { Contest } from "@/data/types";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { I18nProvider } from "@/lib/i18n";
 import { AtlasProvider } from "@/lib/atlas-state";
+import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
 import { Shell } from "@/components/shell";
 import appCss from "../styles.css?url";
 
@@ -27,6 +29,24 @@ const queryClient = new QueryClient({
 });
 
 export const Route = createRootRoute({
+  // The public schedule is the database catalog. Loading it here, instead of
+  // painting the seed file and correcting it in an effect, is what keeps the
+  // server HTML and the hydrated page on the same dates.
+  loader: async ({ location }): Promise<{ catalog: Contest[] | null; hiddenSlugs: string[] }> => {
+    if (location.pathname.startsWith("/api/")) {
+      return { catalog: null, hiddenSlugs: [] };
+    }
+    try {
+      const [catalog, hiddenSlugs] = await Promise.all([
+        listPublicContests(),
+        listHiddenContestSlugs(),
+      ]);
+      return { catalog, hiddenSlugs };
+    } catch (err) {
+      console.error("[catalog] public read failed", err);
+      return { catalog: null, hiddenSlugs: [] };
+    }
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -47,7 +67,12 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
     ],
   }),
-  component: () => (
+  component: RootDocument,
+});
+
+function RootDocument() {
+  const data = Route.useLoaderData();
+  return (
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
         <HeadContent />
@@ -57,7 +82,7 @@ export const Route = createRootRoute({
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <I18nProvider>
-              <AtlasProvider>
+              <AtlasProvider storeCatalog={data.catalog} initialHiddenSlugs={data.hiddenSlugs}>
                 <Shell>
                   <Outlet />
                 </Shell>
@@ -68,5 +93,5 @@ export const Route = createRootRoute({
         <Scripts />
       </body>
     </html>
-  ),
-});
+  );
+}

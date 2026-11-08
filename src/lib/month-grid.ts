@@ -70,6 +70,10 @@ export function monthMatrix(year: number, month: number): GridCell[][] {
 export function eventsOnDay(list: Contest[], iso: string): DayEvent[] {
   const out: DayEvent[] = [];
   for (const contest of list) {
+    // Standing platforms have no single final day. A stray season must not
+    // land on the grid while the month count (which already skips them) stays
+    // quiet — the two views would disagree.
+    if (contest.periodic) continue;
     for (const phase of contest.season) {
       if (phase.start > iso || phase.end < iso) continue;
       const kind = phase.start === iso ? "start" : phase.end === iso ? "end" : "span";

@@ -22,6 +22,9 @@ export type SeasonRow = {
   phase: string;
   start: string;
   end: string;
+  /** Optional `HH:mm` in Asia/Shanghai. Empty means the phase is date-only. */
+  startTime: string;
+  endTime: string;
   noteZh: string;
   noteEn: string;
 };
@@ -62,6 +65,8 @@ export function seasonToRows(season: SeasonPhase[] | null | undefined): SeasonRo
     phase: String(phase.phase ?? ""),
     start: String(phase.start ?? ""),
     end: String(phase.end ?? ""),
+    startTime: phase.start_time ?? "",
+    endTime: phase.end_time ?? "",
     noteZh: phase.note_zh ?? "",
     noteEn: phase.note_en ?? "",
   }));
@@ -92,12 +97,30 @@ function clip(value: string, max: number): string {
   return value.trim().slice(0, max);
 }
 
+/** `HH:mm` on a 00–23 clock. Empty is "no clock time", not midnight. */
+function isClock(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
 export function rowsToSeason(rows: SeasonRow[]): SeasonPhase[] {
   const out: SeasonPhase[] = [];
   rows.forEach((row, index) => {
     // An all-blank row is a row the operator added and did not fill in yet.
     // Skipping it is friendlier than failing the whole save on an empty form.
-    if (!row.year && !row.phase && !row.start && !row.end && !row.noteZh && !row.noteEn) return;
+    const startTime = row.startTime?.trim() ?? "";
+    const endTime = row.endTime?.trim() ?? "";
+    if (
+      !row.year &&
+      !row.phase &&
+      !row.start &&
+      !row.end &&
+      !startTime &&
+      !endTime &&
+      !row.noteZh &&
+      !row.noteEn
+    ) {
+      return;
+    }
 
     const year = Number(row.year);
     if (!Number.isInteger(year) || year < 1970 || year > 2999) {
@@ -115,14 +138,25 @@ export function rowsToSeason(rows: SeasonRow[]): SeasonPhase[] {
     if (row.end < row.start) {
       throw new SeasonRowError(index, "结束日期", `早于开始日期 ${row.start}`);
     }
-    out.push({
+    if (startTime && !isClock(startTime)) {
+      throw new SeasonRowError(index, "开始时刻", "必须是 HH:mm（北京时间），或留空");
+    }
+    if (endTime && !isClock(endTime)) {
+      throw new SeasonRowError(index, "结束时刻", "必须是 HH:mm（北京时间），或留空");
+    }
+    const phase: SeasonPhase = {
       year,
       phase: row.phase as PhaseKey,
       start: row.start,
       end: row.end,
-      note_zh: clip(row.noteZh, 400),
-      note_en: clip(row.noteEn, 400),
-    });
+      note_zh: clip(row.noteZh, 2000),
+      note_en: clip(row.noteEn, 2000),
+    };
+    // Clock times are optional. An empty box must not become 00:00, and a
+    // sentence in the note is not consulted.
+    if (startTime) phase.start_time = startTime;
+    if (endTime) phase.end_time = endTime;
+    out.push(phase);
   });
   return out.sort((a, b) => a.start.localeCompare(b.start) || a.year - b.year);
 }
@@ -178,6 +212,8 @@ export const emptySeasonRow = (): SeasonRow => ({
   phase: "contest",
   start: "",
   end: "",
+  startTime: "",
+  endTime: "",
   noteZh: "",
   noteEn: "",
 });

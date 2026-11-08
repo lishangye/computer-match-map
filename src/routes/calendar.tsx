@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Lang } from "@/data/types";
 import { MonthCalendar } from "@/components/month-calendar";
 import { SubscribeCard } from "@/components/subscribe-card";
-import { contestsInMonth, formatRange, overlapsMonth, todayISO } from "@/lib/contest";
+import { contestsInMonth, formatPhaseWhen, phasesInMonth, todayISO } from "@/lib/contest";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { langOf, seoHead } from "@/lib/seo";
@@ -28,12 +28,8 @@ function CalendarPage() {
   const visible = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
   const periodic = visible.filter((contest) => contest.periodic);
   const nodes = visible
-    .flatMap((contest) =>
-      contest.season
-        .filter((phase) => overlapsMonth(phase, year, month))
-        .map((phase) => ({ contest, phase })),
-    )
-    .sort((a, b) => a.phase.start.localeCompare(b.phase.start));
+    .flatMap((contest) => phasesInMonth(contest, year, month).map((phase) => ({ contest, phase })))
+    .sort((a, b) => a.phase.start.localeCompare(b.phase.start) || a.contest.id.localeCompare(b.contest.id));
 
   return (
     <div className="space-y-6">
@@ -100,7 +96,7 @@ function CalendarPage() {
                     <span className="ml-2 text-sm text-muted">{t.phase[phase.phase]}</span>
                     <span className="mt-1 block text-sm text-fg">{lang === "zh" ? phase.note_zh : phase.note_en}</span>
                   </span>
-                  <span className="text-sm text-muted">{formatRange(phase.start, phase.end, lang)}</span>
+                  <span className="text-sm text-muted">{formatPhaseWhen(phase, lang)}</span>
                 </Link>
               </li>
             ))}

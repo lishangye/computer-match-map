@@ -8,7 +8,8 @@ import { StatusChip } from "@/components/status-chip";
 import { TrustBadge, TrustWarning } from "@/components/trust-badge";
 import { SourceList } from "@/components/source-list";
 import { FeedbackForm } from "@/components/feedback-form";
-import { contestIcsEvents, downloadIcs, formatRange, relatedContests, statusOf, todayISO } from "@/lib/contest";
+import { contestIcsEvents, downloadIcs, formatPhaseWhen, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
+import { contestForDetail } from "@/lib/catalog-source";
 import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { publicContestBySlug } from "@/lib/admin/console.functions";
@@ -22,10 +23,9 @@ export const Route = createFileRoute("/contest/$slug")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
-  // The body reads the catalog from `AtlasProvider`, which is client state
-  // seeded from the static file. `head()` gets neither that nor React context,
-  // so this loader is what makes a per-contest <title> and JSON-LD possible,
-  // and it means the head reflects admin edits rather than the seed file.
+  // `head()` has no React context, so this loader is what makes a per-contest
+  // title and JSON-LD possible. The body reads the same row, so the visible
+  // timeline and the JSON-LD dates cannot diverge.
   loader: async ({ params }): Promise<{ contest: Contest | null; sources: PublicSource[]; origin: string }> => ({
     contest: await publicContestBySlug({ data: params.slug }).catch(() => null),
     // The registry, not `contest.official_url` plus `extra_links`. Falling back to
@@ -54,13 +54,13 @@ export const Route = createFileRoute("/contest/$slug")({
 
 function ContestDetail() {
   const { slug } = Route.useParams();
-  const { sources } = Route.useLoaderData();
+  const { contest: loaded, sources } = Route.useLoaderData();
   const { lang, t } = useI18n();
   const { catalog, catalogReady, hiddenSlugs } = useAtlas();
-  // `catalog` is seeded synchronously, so a seeded contest renders on the very
-  // first pass instead of waiting on `catalogReady` (which only flips inside an
-  // effect, leaving SSR a bare skeleton for every detail page).
-  const contest: Contest | undefined = catalog.find((item) => item.slug === slug);
+  // The loader row is the database record (the same one JSON-LD uses). The
+  // catalog is that store once the root loader succeeded. Neither path paints
+  // the seed file over a row the server already read.
+  const contest: Contest | undefined = contestForDetail(loaded, catalog, slug);
   // Not in the seed yet — most likely an admin-created contest. Hold the
   // skeleton until the DB catalog settles rather than flashing "not found".
   if (!contest && !catalogReady) {
@@ -94,7 +94,7 @@ function ContestDetail() {
   const audience =
     contest.audience === "middle" ? t.audMiddle : contest.audience === "college" ? t.audCollege : t.audOpen;
   const related = relatedContests(catalog, contest);
-  const phases = [...contest.season].sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase));
+  const phases = timelinePhases(contest);
 
 
   const exportAll = () => {
@@ -169,7 +169,7 @@ function ContestDetail() {
             <li key={`${phase.start}-${phase.phase}-${phase.note_en}`} className="rounded-card border border-fg/10 bg-surface p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-medium">{t.phase[phase.phase]}</p>
-                <p className="text-sm text-muted">{formatRange(phase.start, phase.end, lang)}</p>
+                <p className="text-sm text-muted">{formatPhaseWhen(phase, lang)}</p>
               </div>
               <p className="mt-2 text-sm leading-relaxed text-fg">{pick(phase.note_zh, phase.note_en)}</p>
               <button

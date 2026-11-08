@@ -196,9 +196,24 @@ test("every registration window sits within the contest's own year range", () =>
   }
 });
 
+test("only the standing platforms are periodic", () => {
+  // Annual contests stay on the calendar. A platform with no single final day
+  // is periodic, and that set is closed: flipping NOIP (or any other dated
+  // contest) to periodic would drop it from the year view.
+  const standing = ["atcoder", "codeforces", "ctf-calendar", "luogu", "nowcoder"];
+  const periodic = contests.filter((contest) => contest.periodic).map((contest) => contest.slug).sort();
+  assert.deepEqual(periodic, standing);
+  for (const contest of contests) {
+    if (!standing.includes(contest.slug)) {
+      assert.equal(contest.periodic, false, contest.slug);
+    }
+  }
+});
+
 test("periodic contests carry no dated season, and dated ones do", () => {
-  // `filterContests` treats these two shapes differently: a periodic entry with
-  // phases would appear in the month grid, which is the opposite of intended.
+  // The month grid and the year-calendar counts both skip `periodic`. A dated
+  // season on a standing platform would still be the wrong model — those
+  // rounds have no single final day — so the seed keeps the two shapes apart.
   for (const contest of contests) {
     if (contest.periodic) {
       assert.equal(contest.season.length, 0, `${contest.slug} is periodic but has ${contest.season.length} phases`);

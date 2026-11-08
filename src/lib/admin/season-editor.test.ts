@@ -18,6 +18,8 @@ const phase = (over: Partial<SeasonRow> = {}): SeasonRow => ({
   phase: "contest",
   start: "2026-10-04",
   end: "2026-10-05",
+  startTime: "",
+  endTime: "",
   noteZh: "",
   noteEn: "",
   ...over,
@@ -77,7 +79,10 @@ test("saved phases are stored in calendar order", () => {
 });
 
 test("a blank row is skipped rather than failing the save", () => {
-  const rows = [phase(), { year: "", phase: "", start: "", end: "", noteZh: "", noteEn: "" }];
+  const rows = [
+    phase(),
+    { year: "", phase: "", start: "", end: "", startTime: "", endTime: "", noteZh: "", noteEn: "" },
+  ];
   assert.equal(rowsToSeason(rows).length, 1);
   assert.deepEqual(rowsToSeason([]), []);
   assert.deepEqual(seasonToRows(undefined), []);
@@ -127,10 +132,22 @@ test("the reported row index points at the offending phase, not the first", () =
 });
 
 test("notes are trimmed and clipped", () => {
-  const [out] = rowsToSeason([phase({ noteZh: `  ${"x".repeat(500)}  `, noteEn: "  hi  " })]);
-  assert.equal(out.note_zh.length, 400);
-  assert.equal(out.note_zh.trim(), "x".repeat(400));
+  const [out] = rowsToSeason([phase({ noteZh: `  ${"x".repeat(2500)}  `, noteEn: "  hi  " })]);
+  assert.equal(out.note_zh.length, 2000);
+  assert.equal(out.note_zh.trim(), "x".repeat(2000));
   assert.equal(out.note_en, "hi");
+});
+
+test("clock times round-trip and an empty box does not become midnight", () => {
+  const [out] = rowsToSeason([phase({ startTime: "08:30", endTime: "13:00" })]);
+  assert.equal(out.start_time, "08:30");
+  assert.equal(out.end_time, "13:00");
+  const [plain] = rowsToSeason([phase({ noteZh: "截止 14:00，误写 2026-12-01" })]);
+  assert.equal(plain.start_time, undefined);
+  assert.equal(plain.end_time, undefined);
+  assert.equal(plain.start, "2026-10-04");
+  assert.equal(plain.end, "2026-10-05");
+  assert.throws(() => rowsToSeason([phase({ startTime: "24:00" })]), /开始时刻/);
 });
 
 test("isSafeHref admits http(s) and refuses everything else", () => {

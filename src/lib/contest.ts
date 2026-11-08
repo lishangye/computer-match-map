@@ -120,11 +120,27 @@ export function overlapsMonth(phase: SeasonPhase, year: number, month: number): 
   return phase.start <= monthEnd && phase.end >= monthStart;
 }
 
-export function contestsInMonth(list: Contest[], year: number, month: number): Contest[] {
-  return list.filter(
-    (contest) =>
-      !contest.periodic && contest.season.some((phase) => overlapsMonth(phase, year, month)),
+/** The timeline order. Notes are not consulted and do not add phases. */
+export function timelinePhases(contest: Pick<Contest, "season">): SeasonPhase[] {
+  return [...contest.season].sort(
+    (a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase),
   );
+}
+
+/**
+ * Phases the year calendar shows for one contest in one month.
+ *
+ * Periodic platforms are excluded even if a season was attached by mistake.
+ * A phase counts when its inclusive date range overlaps the month, including
+ * a deadline on the first or last day. Free-text notes are not phases.
+ */
+export function phasesInMonth(contest: Contest, year: number, month: number): SeasonPhase[] {
+  if (contest.periodic) return [];
+  return timelinePhases(contest).filter((phase) => overlapsMonth(phase, year, month));
+}
+
+export function contestsInMonth(list: Contest[], year: number, month: number): Contest[] {
+  return list.filter((contest) => phasesInMonth(contest, year, month).length > 0);
 }
 
 function pad(value: number): string {
@@ -232,6 +248,29 @@ export function formatRange(start: string, end: string, lang: Lang): string {
 function parseISODate(iso: string): Date {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(year!, (month ?? 1) - 1, day ?? 1);
+}
+
+/**
+ * Date range plus an explicit clock time, when the phase has one.
+ *
+ * A multi-day registration with only `end_time` reads as that deadline's
+ * clock. The phase note is not scanned for a time.
+ */
+export function formatPhaseWhen(
+  phase: Pick<SeasonPhase, "start" | "end" | "start_time" | "end_time">,
+  lang: Lang,
+): string {
+  const range = formatRange(phase.start, phase.end, lang);
+  const startTime = phase.start_time?.trim() ?? "";
+  const endTime = phase.end_time?.trim() ?? "";
+  if (!startTime && !endTime) return range;
+  if (phase.start === phase.end) {
+    if (startTime && endTime && startTime !== endTime) return `${range} ${startTime}–${endTime}`;
+    return `${range} ${startTime || endTime}`;
+  }
+  if (startTime && endTime) return `${range} ${startTime}–${endTime}`;
+  if (endTime) return `${range} ${endTime}`;
+  return `${range} ${startTime}`;
 }
 
 export function addDays(iso: string, days: number): string {

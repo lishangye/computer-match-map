@@ -91,6 +91,13 @@ export function langOf(search: unknown): Lang {
   return value === "en" ? "en" : "zh";
 }
 
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Date-only, unless the phase carries an explicit Asia/Shanghai clock time. */
+function schemaDay(day: string, time?: string): string {
+  return time && CLOCK.test(time) ? `${day}T${time}:00+08:00` : day;
+}
+
 const ATTENDANCE: Record<Contest["format"]["venue"], string> = {
   online: "https://schema.org/OnlineEventAttendanceMode",
   onsite: "https://schema.org/OfflineEventAttendanceMode",
@@ -115,9 +122,10 @@ export function contestJsonLd(contest: Contest, lang: Lang, today: string): unkn
       "@type": "Event",
       "@id": `${page}#${phase.start}-${phase.phase}`,
       name: `${name(contest.short_zh, contest.short_en)} · ${phase.phase}`,
-      startDate: phase.start,
+      startDate: schemaDay(phase.start, phase.start_time),
       // schema.org endDate is inclusive, same convention as the season data.
-      endDate: phase.end,
+      // A clock time is attached as Asia/Shanghai; a date-only phase stays a date.
+      endDate: schemaDay(phase.end, phase.end_time),
       description: name(phase.note_zh, phase.note_en),
       url: page,
       eventStatus:
