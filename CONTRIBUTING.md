@@ -87,6 +87,40 @@ npm run build
 6. A maintainer reviews and merges PRs targeting `main`. / 目标为 `main` 的 PR
    由维护者审阅并合并。
 
+## Contributing contest data / 贡献比赛数据
+
+**No coding is required.** Contest data contributions are some of the most
+valuable (and easiest) ways to help. / **无需写代码。** 贡献赛事数据是最有价值、也最容易上手的参与方式之一。
+
+- **Suggest a missing contest / 推荐缺失赛事:** open an issue with the
+  [New contest template](./.github/ISSUE_TEMPLATE/new_contest.yml)
+  (`.github/ISSUE_TEMPLATE/new_contest.yml`). Include the contest name in
+  Chinese and/or English, an official organizer URL, category, audience, team
+  format, venue format, and season dates as `YYYY-MM-DD` in Asia/Shanghai. Its
+  structured dropdowns use the same values as `src/data/enums.ts`. / 使用
+  [New contest 模板](./.github/ISSUE_TEMPLATE/new_contest.yml) 提交 Issue，填写
+  中英文赛事名称、官方来源链接、分类、面向人群、参赛形式、举办形式和
+  `YYYY-MM-DD`（Asia/Shanghai）赛段日期；下拉选项与 `src/data/enums.ts` 一致。
+- **Correct existing data / 纠正已有数据:** use the
+  [Data correction template](./.github/ISSUE_TEMPLATE/data_correction.md) and
+  link the official source for the expected value. / 使用
+  [Data correction 模板](./.github/ISSUE_TEMPLATE/data_correction.md)，并附上支持
+  期望值的官方来源链接。
+- **Submit a data PR or update via API / 通过 PR 或 API 更新:** for seed data,
+  edit `src/data/contests.ts` in a PR; for runtime data, maintainers apply
+  changes through the Admin Console ([docs/admin-console.md](./docs/admin-console.md))
+  or the Agent API ([docs/agent-api.md](./docs/agent-api.md)). You can also
+  propose the exact values in an issue and let a maintainer apply them. / 种子数据可在
+  PR 中修改 `src/data/contests.ts`；线上数据由维护者通过管理控制台
+  （[docs/admin-console.md](./docs/admin-console.md)）或 Agent API
+  （[docs/agent-api.md](./docs/agent-api.md)）维护。也可以在 Issue 中给出期望值，
+  由维护者代为录入。
+
+Look for issues labelled `good first issue`, `data`, or `help wanted`. Ready-to-use
+good-first-issue ideas live in [docs/community-growth.md](./docs/community-growth.md).
+/ 欢迎关注带 `good first issue`、`data` 或 `help wanted` 标签的 Issue；可直接使用的
+新手任务清单见 [docs/community-growth.md](./docs/community-growth.md)。
+
 ## Data corrections and contest updates / 数据纠错与赛事更新
 
 Schedules, rules, and awards change often. If you spot a contest data mistake,
@@ -107,7 +141,7 @@ references the official source. / 线上赛事数据以数据库为准，由维�
 ## Bugs, features, and questions / 问题、建议与讨论
 
 - Use the [issue templates](./.github/ISSUE_TEMPLATE/) for bug reports, feature
-  requests, and data corrections. / Bug、功能建议、数据纠错请使用
+  requests, new contests, and data corrections. / Bug、功能建议、新赛事推荐、数据纠错请使用
   [Issue 模板](./.github/ISSUE_TEMPLATE/)。
 - Use [GitHub Discussions](https://github.com/lishangye/computer-match-map/discussions)
   for questions and general discussion. / 提问与一般讨论请使用

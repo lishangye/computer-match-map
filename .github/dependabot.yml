@@ -1,15 +1,71 @@
 version: 2
 updates:
+  # Grouping strategy:
+  # - Specific groups keep related package families in one PR (minor/patch only).
+  # - The catch-all group collects all remaining minor/patch bumps so they land
+  #   in a single grouped PR instead of one PR per dependency.
+  # - Major updates are deliberately left out of groups, so they still arrive
+  #   as individual PRs for careful review.
   - package-ecosystem: npm
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 8
     labels:
       - dependencies
       - javascript
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      tanstack:
+        patterns:
+          - "@tanstack/*"
+        update-types:
+          - minor
+          - patch
+      radix-ui:
+        patterns:
+          - "@radix-ui/*"
+        update-types:
+          - minor
+          - patch
+      better-auth:
+        patterns:
+          - "better-auth"
+          - "@better-auth/*"
+        update-types:
+          - minor
+          - patch
+      vite-build:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "vitest"
+          - "@vitest/*"
+          - "nitro"
+          - "lightningcss"
+        update-types:
+          - minor
+          - patch
+      dev-tooling:
+        patterns:
+          - "eslint*"
+          - "@eslint/*"
+          - "eslint-config-prettier"
+          - "eslint-plugin-*"
+          - "typescript-eslint"
+          - "prettier*"
+          - "typescript"
+          - "globals"
+        update-types:
+          - minor
+          - patch
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -20,3 +76,10 @@ updates:
       - dependencies
     commit-message:
       prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch

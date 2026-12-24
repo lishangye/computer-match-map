@@ -1,0 +1,140 @@
+name: New contest
+description: Suggest a contest that is missing from Contest Atlas / 推荐尚未收录的赛事
+title: "[Contest]: "
+labels: ["data", "good first issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping expand Contest Atlas! Please verify everything against an official organizer page before submitting. No coding is required — maintainers will review and add the contest.
+        感谢你帮助完善赛图！请先对照赛事官方页面核实信息。无需写代码，维护者会审核并录入赛事。
+
+        See [CONTRIBUTING.md](https://github.com/lishangye/computer-match-map/blob/main/CONTRIBUTING.md) for the contribution guide.
+        贡献方式见 [CONTRIBUTING.md](https://github.com/lishangye/computer-match-map/blob/main/CONTRIBUTING.md)。
+
+  - type: input
+    id: name_zh
+    attributes:
+      label: Contest name (Chinese) / 赛事中文名称
+      placeholder: e.g. 全国青少年信息学奥林匹克联赛
+    validations:
+      required: true
+
+  - type: input
+    id: name_en
+    attributes:
+      label: Contest name (English) / 赛事英文名称
+      placeholder: e.g. National Olympiad in Informatics in Provinces
+    validations:
+      required: false
+
+  - type: input
+    id: official_url
+    attributes:
+      label: Official URL / 官方链接
+      description: Official organizer page or official announcement that lists the contest and its schedule. / 主办方官方页面或包含赛程的官方公告。
+      placeholder: "https://"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category / 分类
+      description: Must be one of the values in src/data/enums.ts. / 需为 src/data/enums.ts 中的取值。
+      options:
+        - oi
+        - algorithm
+        - ctf
+        - systems
+        - dev
+        - online
+    validations:
+      required: true
+
+  - type: dropdown
+    id: audience
+    attributes:
+      label: Audience / 面向人群
+      description: Middle school, college/university, or open to everyone. / 中学、大学或面向所有人。
+      options:
+        - middle
+        - college
+        - open
+    validations:
+      required: true
+
+  - type: dropdown
+    id: team_format
+    attributes:
+      label: Team format / 参赛形式
+      description: Individual, team, or both. / 个人、团队或两者兼有。
+      options:
+        - individual
+        - team
+        - both
+    validations:
+      required: true
+
+  - type: dropdown
+    id: venue_format
+    attributes:
+      label: Venue format / 举办形式
+      description: Online, onsite, or hybrid. / 线上、线下或线上线下结合。
+      options:
+        - online
+        - onsite
+        - hybrid
+    validations:
+      required: true
+
+  - type: input
+    id: season_start
+    attributes:
+      label: Season start / 赛季开始日期
+      description: YYYY-MM-DD, Asia/Shanghai calendar day. / 格式 YYYY-MM-DD，按 Asia/Shanghai 时区。
+      placeholder: "2026-03-01"
+    validations:
+      required: true
+
+  - type: input
+    id: season_end
+    attributes:
+      label: Season end / 赛季结束日期
+      description: YYYY-MM-DD, Asia/Shanghai calendar day. / 格式 YYYY-MM-DD，按 Asia/Shanghai 时区。
+      placeholder: "2026-07-31"
+    validations:
+      required: true
+
+  - type: textarea
+    id: phases
+    attributes:
+      label: Key phase dates / 主要赛段日期
+      description: Optional. List phases such as registration, prelim, regional, final, contest, or workshop, with YYYY-MM-DD start/end dates (Asia/Shanghai). Note if any dates are tentative. / 可选。列出报名、初赛、省赛、决赛、正赛、工作坊等赛段及起止日期（YYYY-MM-DD，Asia/Shanghai）；暂定日期请注明。
+      placeholder: |
+        registration: 2026-03-01 to 2026-03-15
+        prelim: 2026-04-12 (tentative)
+        final: 2026-07-18 to 2026-07-20
+    validations:
+      required: false
+
+  - type: textarea
+    id: notes_source
+    attributes:
+      label: Notes and sources / 备注与来源
+      description: Optional. Additional official announcement links, organizer details, format notes, or anything reviewers should know. / 可选。补充官方公告链接、主办方信息、赛制说明或需要审核者了解的内容。
+      placeholder: Official announcements, rules, awards, related contests, etc. / 官方公告、规则、奖项、相关赛事等。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist / 确认
+      options:
+        - label: I checked the official organizer source and linked it above / 我已核对官方来源并在上方附上链接
+          required: true
+        - label: I removed secrets and personal data / 我已移除密钥与个人数据
+          required: true
+        - label: I understand this is a data contribution, not a security report (see SECURITY.md) / 我了解这是数据贡献，不是安全漏洞报告（见 SECURITY.md）
+          required: true
