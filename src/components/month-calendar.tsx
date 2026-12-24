@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Contest, Lang } from "@/data/types";
-import { formatRange, isLivePhase, todayISO } from "@/lib/contest";
+import { formatPhaseWhen, isLivePhase, todayISO } from "@/lib/contest";
 import { type DayEvent, monthEvents, monthMatrix, uniqueContests } from "@/lib/month-grid";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -197,7 +197,7 @@ function DayRow({ event, lang }: { event: DayEvent; lang: Lang }) {
             {badge}
           </span>
         </span>
-        <span className="text-xs text-muted">{formatRange(phase.start, phase.end, lang)}</span>
+        <span className="text-xs text-muted">{formatPhaseWhen(phase, lang)}</span>
       </Link>
     </li>
   );

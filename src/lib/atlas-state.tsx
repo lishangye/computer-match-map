@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { contests as seedContests } from "@/data/contests";
 import type { Contest } from "@/data/types";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { addFavorite, getMyAtlas, toggleFavorite } from "@/lib/atlas.functions";
 import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
+import { catalogAfterRefreshFailure, catalogForRender } from "@/lib/catalog-source";
 
 type Role = "admin" | "user" | null;
 
@@ -25,13 +26,24 @@ type AtlasValue = {
 
 const AtlasContext = createContext<AtlasValue | null>(null);
 
-export function AtlasProvider({ children }: { children: ReactNode }) {
+export function AtlasProvider({
+  children,
+  storeCatalog,
+  initialHiddenSlugs,
+}: {
+  children: ReactNode;
+  /** Database catalog from the root loader. `null` means that read failed. */
+  storeCatalog: Contest[] | null;
+  initialHiddenSlugs: string[];
+}) {
   const { user, isPending } = useCurrentUserState();
+  const initial = catalogForRender(storeCatalog, seedContests);
+  const fromStoreRef = useRef(initial.fromStore);
   const [role, setRole] = useState<Role>(null);
   const [slugs, setSlugs] = useState<string[]>([]);
-  const [hiddenSlugs, setHiddenSlugs] = useState<string[]>([]);
-  const [catalog, setCatalog] = useState<Contest[]>(seedContests);
-  const [catalogReady, setCatalogReady] = useState(false);
+  const [hiddenSlugs, setHiddenSlugs] = useState<string[]>(initialHiddenSlugs);
+  const [catalog, setCatalog] = useState<Contest[]>(initial.catalog);
+  const [catalogReady, setCatalogReady] = useState(initial.fromStore);
   const [ready, setReady] = useState(false);
   const [catalogTick, setCatalogTick] = useState(0);
 
@@ -39,19 +51,21 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancel = false;
-    setCatalogReady(false);
     Promise.all([listPublicContests(), listHiddenContestSlugs()])
       .then(([list, hidden]) => {
         if (cancel) return;
+        fromStoreRef.current = true;
         setCatalog(list);
         setHiddenSlugs(hidden);
         setCatalogReady(true);
       })
       .catch(() => {
         if (cancel) return;
-        // Keep seed fallback if DB catalog is unavailable.
-        setCatalog(seedContests);
-        setHiddenSlugs([]);
+        // A store catalog we already painted stays. Falling back to the seed
+        // here is what put last season's deadline back on screen after a
+        // refresh blip.
+        setCatalog((current) => catalogAfterRefreshFailure(current, fromStoreRef.current, seedContests));
+        if (!fromStoreRef.current) setHiddenSlugs([]);
         setCatalogReady(true);
       });
     return () => {

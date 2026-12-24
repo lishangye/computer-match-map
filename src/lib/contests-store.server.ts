@@ -8,13 +8,13 @@ import type {
   Category,
   Contest,
   ExtraLink,
-  SeasonPhase,
   TeamFormat,
   VenueFormat,
 } from "@/data/types";
 import { getSql } from "@/lib/db";
 import { ensureContestSources } from "@/lib/sources-backfill.server";
 import { relevance, tokenize } from "@/lib/search";
+import { normalizeSeason, parseSeasonInput, seasonFieldFromInput } from "@/lib/season-schedule";
 
 // Canonical home is `slug.ts` (browser-safe). Imported for local use AND
 // re-exported so the existing `import { SLUG_RE } from
@@ -98,9 +98,7 @@ function normalizePayload(raw: unknown, fallbackSlug: string): Contest {
   const audience = AUDIENCES.has(o.audience as Audience) ? (o.audience as Audience) : "open";
   const id = str(o.id) || str(o.slug) || fallbackSlug;
   const slug = str(o.slug) || fallbackSlug;
-  const season = Array.isArray(o.season)
-    ? (o.season.filter((p) => p && typeof p === "object") as SeasonPhase[])
-    : [];
+  const season = normalizeSeason(o.season);
   const extra_links = Array.isArray(o.extra_links)
     ? (o.extra_links.filter((p) => p && typeof p === "object") as ExtraLink[])
     : [];
@@ -262,7 +260,7 @@ export function validateContestInput(input: unknown, { partial = false } = {}): 
       tags: parseTags(raw.tags),
       sites_zh: parseSites(raw.sites_zh),
       sites_en: parseSites(raw.sites_en),
-      season: Array.isArray(raw.season) ? (raw.season as SeasonPhase[]) : [],
+      season: parseSeasonInput(seasonFieldFromInput(raw, false).value),
       extra_links: Array.isArray(raw.extra_links) ? (raw.extra_links as ExtraLink[]) : [],
       popularity: clampPopularity(raw.popularity) ?? 50,
       featured: Boolean(raw.featured),
@@ -326,7 +324,8 @@ export function validateContestInput(input: unknown, { partial = false } = {}): 
   if (has("tags")) result.tags = parseTags(raw.tags);
   if (has("sites_zh")) result.sites_zh = parseSites(raw.sites_zh);
   if (has("sites_en")) result.sites_en = parseSites(raw.sites_en);
-  if (has("season") && Array.isArray(raw.season)) result.season = raw.season as SeasonPhase[];
+  const seasonField = seasonFieldFromInput(raw, true);
+  if (seasonField.present) result.season = parseSeasonInput(seasonField.value);
   if (has("extra_links") && Array.isArray(raw.extra_links)) result.extra_links = raw.extra_links as ExtraLink[];
   if (has("popularity")) result.popularity = clampPopularity(raw.popularity) ?? 0;
   if (has("featured")) result.featured = Boolean(raw.featured);

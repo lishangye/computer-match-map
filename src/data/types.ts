@@ -27,10 +27,20 @@ export type ContestStatus = (typeof _CONTEST_STATUSES)[number];
 export type SeasonPhase = {
   year: number;
   phase: PhaseKey;
+  /**
+   * Inclusive calendar day, `YYYY-MM-DD`. When a write carried a clock time,
+   * this is the Asia/Shanghai calendar day of that instant — not the UTC day.
+   */
   start: string;
   end: string;
   note_zh: string;
   note_en: string;
+  /**
+   * Optional `HH:mm` in Asia/Shanghai. Absent means the phase is date-only.
+   * These are never inferred from `note_zh` / `note_en`.
+   */
+  start_time?: string;
+  end_time?: string;
 };
 
 export type ExtraLink = {

@@ -68,7 +68,7 @@ export function SeasonEditor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <p className={head}>赛段 season（{rows.length} 段）</p>
+        <p className={head}>赛段 season（{rows.length} 段）· 时刻为北京时间，备注不会被当成日期</p>
         <button
           type="button"
           className="h-9 rounded-lg border border-white/15 px-3 text-xs"
@@ -123,6 +123,13 @@ export function SeasonEditor({
                 onChange={(e) => update(index, { start: e.target.value })}
                 className={`${input} mt-1`}
               />
+              <input
+                value={row.startTime}
+                placeholder="HH:mm"
+                aria-label={`赛段 ${index + 1} 开始时刻`}
+                onChange={(e) => update(index, { startTime: e.target.value })}
+                className={`${input} mt-1`}
+              />
             </label>
             <label className="block text-xs text-slate-400">
               结束
@@ -130,6 +137,13 @@ export function SeasonEditor({
                 value={row.end}
                 placeholder="YYYY-MM-DD"
                 onChange={(e) => update(index, { end: e.target.value })}
+                className={`${input} mt-1`}
+              />
+              <input
+                value={row.endTime}
+                placeholder="HH:mm"
+                aria-label={`赛段 ${index + 1} 结束时刻`}
+                onChange={(e) => update(index, { endTime: e.target.value })}
                 className={`${input} mt-1`}
               />
             </label>

@@ -2,7 +2,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
-import { filterContests } from "@/lib/contest";
+import { filterContests, todayISO } from "@/lib/contest";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
@@ -64,14 +64,13 @@ function ContestListPage() {
     return () => window.clearTimeout(timer);
   }, [draft, navigate, search]);
 
-  // `catalog` is seeded synchronously, so render it right away instead of
-  // blocking on `catalogReady` (which only ever flips inside an effect). The
-  // DB catalog swaps in when it arrives; without this the page was a skeleton
-  // on SSR and stayed one for anyone whose client never hydrated.
+  // The root loader paints the database catalog on the first render. Waiting
+  // on `catalogReady` only matters when that read failed and the seed is
+  // standing in until the client fetch lands.
   const visibleCatalog = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
   const filtered = filterContests(visibleCatalog, search);
   const results = search.saved ? filtered.filter((contest) => slugs.includes(contest.slug)) : filtered;
-  const year = search.year ?? new Date().getFullYear();
+  const year = search.year ?? Number(todayISO().slice(0, 4));
 
   const patch = (partial: Partial<ContestQuery>) => {
     void navigate({

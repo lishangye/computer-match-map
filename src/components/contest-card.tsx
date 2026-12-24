@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { Category, Contest } from "@/data/types";
-import { formatRange, nearestPhase, statusOf, todayISO } from "@/lib/contest";
+import { formatPhaseWhen, nearestPhase, statusOf, todayISO } from "@/lib/contest";
 import { useI18n } from "@/lib/i18n";
 import { StatusChip } from "@/components/status-chip";
 import { FavoriteButton } from "@/components/favorite-button";
@@ -25,7 +25,7 @@ export function ContestCard({ contest }: { contest: Contest }) {
   const when = contest.periodic
     ? t.statusPeriodic
     : phase
-      ? `${t.phase[phase.phase]} · ${formatRange(phase.start, phase.end, lang)}`
+      ? `${t.phase[phase.phase]} · ${formatPhaseWhen(phase, lang)}`
       : t.confirm;
 
   return (

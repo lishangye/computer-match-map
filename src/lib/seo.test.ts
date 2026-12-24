@@ -114,6 +114,21 @@ test("no scripts block is emitted when there is no JSON-LD", () => {
 
 const noip = contests.find((c) => c.slug === "noip")!;
 
+test("contestJsonLd keeps an explicit clock on the Shanghai offset", () => {
+  const timed = {
+    ...noip,
+    season: [{ ...noip.season[0]!, end_time: "14:00" }, noip.season[1]!],
+  };
+  const graph = contestJsonLd(timed, "zh", "2026-11-08") as {
+    "@graph": { endDate?: string; startDate?: string }[];
+  };
+  const events = graph["@graph"].filter((node) => node.endDate);
+  assert.equal(events[0]?.endDate, `${noip.season[0]!.end}T14:00:00+08:00`);
+  assert.equal(events[0]?.startDate, noip.season[0]!.start);
+  assert.equal(events[1]?.startDate, noip.season[1]!.start);
+  assert.equal(events[1]?.endDate, noip.season[1]!.end);
+});
+
 test("contestJsonLd emits a WebPage plus one Event per phase", () => {
   const graph = contestJsonLd(noip, "zh", "2026-10-01") as Record<string, unknown>;
   assert.equal(graph["@context"], "https://schema.org");
