@@ -17,3 +17,6 @@ e2e-full.log
 
 # Vercel build output
 .vercel/
+
+# Nitro node-server build output
+.output/

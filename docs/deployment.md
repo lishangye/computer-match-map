@@ -108,6 +108,83 @@ process-local preview secrets for Better Auth, and falls back to the shared
 preview Grok OAuth client if no broker credentials are injected. **Never rely on
 preview defaults in production.**
 
+## Self-hosted VPS / node-server
+
+`vite.config.ts` defaults the Nitro preset to `vercel`. On a plain VPS you can
+build the standalone Node server instead by setting `NITRO_PRESET=node-server`.
+Everything else (Postgres, Better Auth email/password, Admin Console) is the
+same as the Vercel setup above.
+
+### Build and run
+
+```bash
+npm ci
+# Build-time public flags must be exported for the build:
+VITE_AUTH_ENABLED=true VITE_GROK_AUTH_ENABLED=false \
+  NITRO_PRESET=node-server npm run build
+# Output: .output/server/index.mjs (listens on $HOST:$PORT, defaults 0.0.0.0:3000)
+```
+
+`npm run build` runs `vite build` followed by `npm run db:migrate`, so set
+`DATABASE_URL` (pointing at a reachable Postgres) before building to apply
+`migrations/*.sql`. Keep the generated `.output/` directory together with a
+production `node_modules/` (or run `npm ci --omit=dev` after building if your
+bundling needs it).
+
+### Environment
+
+Put server-only secrets in an `EnvironmentFile` (mode `600`), never in git.
+Required keys:
+
+| Variable | Notes |
+|----------|--------|
+| `NODE_ENV` | `production` |
+| `DATABASE_URL` | Postgres connection string, e.g. `postgresql://atlas:***@127.0.0.1:5433/atlas?sslmode=disable` |
+| `BETTER_AUTH_SECRET` | Long random secret (`openssl rand -hex 32`) |
+| `BETTER_AUTH_URL` | Public origin, e.g. `https://atlas.example.com` |
+| `ATLAS_PUBLIC_ORIGIN` | Public origin, used for canonical/sitemap/feeds |
+| `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | Initial Admin Console account (password ≥ 8 chars; rotate after first login) |
+| `VITE_AUTH_ENABLED` / `VITE_GROK_AUTH_ENABLED` | Build-time only; export when running the build (`true` / `false` for email+password without Grok OAuth) |
+| `PORT` / `HOST` | e.g. `18003` and `127.0.0.1` behind nginx |
+| `ATLAS_AGENT_TOKEN` | Optional Bearer token for the Agent API (random hex) |
+
+### systemd
+
+Copy `deploy/contest-atlas.service` to
+`/etc/systemd/system/contest-atlas.service`, adjust paths if needed, then:
+
+```bash
+systemctl daemon-reload
+systemctl enable --now contest-atlas
+systemctl status contest-atlas
+```
+
+### nginx and TLS
+
+Copy `deploy/nginx.conf` to `/etc/nginx/sites-available/contest-atlas.conf`,
+replace `atlas.example.com` and the upstream port, symlink it into
+`/etc/nginx/sites-enabled`, then:
+
+```bash
+nginx -t && systemctl reload nginx
+certbot --nginx -d atlas.example.com --redirect --non-interactive --agree-tos
+```
+
+The example keeps `/.well-known/acme-challenge/` on the HTTP block so certbot's
+webroot authenticator can renew certificates. Do not alter unrelated nginx sites.
+
+### Postgres
+
+Any Postgres 13+ works. A small local container bound to loopback is enough:
+
+```bash
+docker run -d --name atlas-postgres --restart unless-stopped \
+  -p 127.0.0.1:5433:5432 \
+  -v /opt/contest-atlas/pgdata:/var/lib/postgresql/data \
+  -e POSTGRES_USER=atlas -e POSTGRES_DB=atlas -e POSTGRES_PASSWORD='***' \
+  postgres:16-alpine
+```
+
 ## Production fail-closed
 
 From `src/lib/auth/server.ts` / `src/lib/auth/auth-config.mjs` (summary):
