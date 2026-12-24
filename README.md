@@ -1,8 +1,11 @@
 # Contest Atlas (赛图)
 
+[![CI](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 Bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record — intros, schedules, filters, and a calendar. Built as **computer-match-map**.
 
-[中文说明](./README.zh-CN.md) · [Documentation index](./docs/README.md)
+[中文说明](./README.zh-CN.md) · [Live site](https://atlas.ztyrlsy.site) · [Documentation index](./docs/README.md)
 
 ## Features
 
@@ -104,9 +107,21 @@ docs/               # project documentation
 scripts/            # with-app-env, migrate, preview helpers
 ```
 
+## Community & contributing
+
+- [Contributing guide](./CONTRIBUTING.md) — setup, required checks, commit and PR flow, and the contest data correction path
+- [Code of Conduct](./CODE_OF_CONDUCT.md) — Contributor Covenant v2.1
+- [Security policy](./SECURITY.md) — private vulnerability reporting and secrets handling
+- [GitHub Issues](https://github.com/lishangye/computer-match-map/issues) — bugs, feature requests, and contest data corrections (please use the issue templates)
+- [GitHub Discussions](https://github.com/lishangye/computer-match-map/discussions) — questions, ideas, and general community discussion
+
+Corrections to contest schedules and other data are welcome — include an official source URL so maintainers can verify the change.
+
 ## License
 
-Private package (`"private": true` in `package.json`). No public license file is published yet.
+Released under the [MIT License](./LICENSE). Copyright (c) 2026 lishangye.
+
+`package.json` keeps `"private": true` to prevent accidental npm publishing; it does not restrict use under the MIT License.
 
 ## Disclaimer
 

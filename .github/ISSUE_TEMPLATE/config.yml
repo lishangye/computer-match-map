@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & community discussion / 提问与讨论
+    url: https://github.com/lishangye/computer-match-map/discussions
+    about: Ask questions, share ideas, or discuss Contest Atlas with the community. / 提问、交流想法、参与社区讨论。
+  - name: Report a security vulnerability privately / 私下报告安全漏洞
+    url: https://github.com/lishangye/computer-match-map/security/advisories/new
+    about: Please report vulnerabilities privately via GitHub Security Advisories, never in public issues. / 请通过 GitHub 安全公告私下报告漏洞，不要公开提 Issue。
+  - name: Documentation / 项目文档
+    url: https://github.com/lishangye/computer-match-map/tree/main/docs
+    about: Setup, testing, deployment, admin console, Agent API, and security notes. / 开发、测试、部署、管理控制台、Agent API 与安全说明。

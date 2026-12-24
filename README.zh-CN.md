@@ -1,8 +1,11 @@
 # 赛图 Contest Atlas
 
+[![CI](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 计算机竞赛聚合站。一场比赛一份中英数据，页面只是把它摊开：介绍、赛程、筛选、年历。仓库名：**computer-match-map**。
 
-[English README](./README.md) · [文档索引](./docs/README.md)
+[English README](./README.md) · [在线站点](https://atlas.ztyrlsy.site) · [文档索引](./docs/README.md)
 
 ## 功能
 
@@ -125,9 +128,21 @@ scripts/            # with-app-env、migrate、preview 等
 
 固定界面文案改 [src/i18n/dictionary.ts](./src/i18n/dictionary.ts)（中英键必须对齐）。赛正文写在数据里，不要塞进词典。
 
+## 参与贡献
+
+- [贡献指南](./CONTRIBUTING.md) — 本地环境、必跑检查、提交与 PR 流程、赛事数据纠错路径
+- [行为准则](./CODE_OF_CONDUCT.md) — Contributor Covenant v2.1
+- [安全策略](./SECURITY.md) — 私下报告漏洞与密钥处理
+- [GitHub Issues](https://github.com/lishangye/computer-match-map/issues) — Bug、功能建议与赛事数据纠错（请使用对应模板）
+- [GitHub Discussions](https://github.com/lishangye/computer-match-map/discussions) — 提问、想法与社区交流
+
+欢迎纠正赛事赛程等数据——请附上官方来源链接，便于维护者核实。
+
 ## 许可证
 
-`package.json` 中 `"private": true`。尚未发布公开许可证文件。
+基于 [MIT 许可证](./LICENSE) 发布。Copyright (c) 2026 lishangye。
+
+`package.json` 保留 `"private": true` 以避免误发布到 npm，不影响 MIT 许可证下的使用。
 
 ## 说明
 

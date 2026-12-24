@@ -15,6 +15,9 @@ tests/e2e/screenshots/
 .e2e-mail/
 e2e-full.log
 
+# Local dev artifacts
+.grok/preview.log
+
 # Vercel build output
 .vercel/
 
