@@ -14,3 +14,6 @@ build.log
 tests/e2e/screenshots/
 .e2e-mail/
 e2e-full.log
+
+# Vercel build output
+.vercel/
