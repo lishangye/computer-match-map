@@ -444,7 +444,7 @@ export const dictionary: Record<Lang, Dict> = {
     // No credential in this string. It renders on the public /login and
     // /forgot-password pages, so printing "admin@example.com / admin" there
     // handed the admin login to every anonymous visitor.
-    passwordHint: "密码至少 5 位（为引导账号临时放宽的下限，正式环境请改用更长密码）。",
+    passwordHint: "密码至少 8 位。",
     savedTitle: "我的收藏",
     savedEmpty: "还没有收藏",
     savedEmptyBody: "在比赛卡片上点收藏，之后从这里回来。",
@@ -789,7 +789,7 @@ export const dictionary: Record<Lang, Dict> = {
     resetDoneBody: "Sign in with your new password.",
     newPassword: "New password",
     confirmPassword: "Confirm password",
-    passwordHint: "Password at least 5 chars — temporarily relaxed for the seeded account; use a longer one in production.",
+    passwordHint: "Password must be at least 8 characters.",
     savedTitle: "Saved contests",
     savedEmpty: "Nothing saved yet",
     savedEmptyBody: "Save a contest from its card, then come back here.",
