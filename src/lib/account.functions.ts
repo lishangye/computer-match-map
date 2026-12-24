@@ -272,7 +272,7 @@ export type PersonalExport = {
 export const exportMyData = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<PersonalExport> => {
-    const { getBySlug, listAll } = await import("@/lib/contests-store.server");
+    const { getBySlug, listPublic } = await import("@/lib/contests-store.server");
     const sql = await getSql();
     const state = await loadState(context.userId, context.bearerToken);
     const pref = await readPref(context.userId);
@@ -301,7 +301,7 @@ export const exportMyData = createServerFn({ method: "GET" })
     const stored = await Promise.all(
       favRows.map(async (row) => (await getBySlug(row.contest_slug, { includeHidden: true }))?.slug ?? row.contest_slug),
     );
-    const catalog = await listAll();
+    const catalog = await listPublic();
 
     return {
       schemaVersion: EXPORT_SCHEMA_VERSION,

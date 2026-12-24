@@ -33,6 +33,7 @@ Nitro / Vite SSR server
 | Contest seed | `src/data/contests.ts` — imported only when `contests` is empty (`ensureSeeded`) |
 | UI strings | `src/i18n/dictionary.ts` |
 | Contest status | Derived in `src/lib/contest.ts` (`statusOf`) using Asia/Shanghai “today” |
+| Public contest visibility | Hidden rows plus contests with `statusOf(contest, todayISO()) === "ended"` are filtered at request time (`listPublic` / `getPublicBySlug` and client pages); Admin Console and Agent API keep using `listAll` / `getBySlug` so ended rows remain editable/readable |
 | User identity | Better Auth tables (`user`, `session`, `account`, `verification`) |
 | App roles | `profiles.role` (`user` \| `admin`) |
 | Favorites / notes | `favorites`, `contest_notes` |

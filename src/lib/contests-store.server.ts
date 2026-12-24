@@ -12,6 +12,7 @@ import type {
   VenueFormat,
 } from "@/data/types";
 import { getSql } from "@/lib/db";
+import { publicContests } from "@/lib/contest";
 import { ensureContestSources } from "@/lib/sources-backfill.server";
 import { relevance, tokenize } from "@/lib/search";
 import { normalizeSeason, parseSeasonInput, seasonFieldFromInput } from "@/lib/season-schedule";
@@ -488,6 +489,25 @@ export async function listAll(opts?: {
   return list;
 }
 
+/**
+ * Public catalog at request time: hidden rows and contests whose last phase
+ * has ended (Asia/Shanghai calendar day) are excluded without mutating the DB.
+ * Admin console and Agent API deliberately keep using `listAll`/`getBySlug` so
+ * they can still inspect, edit and maintenance ended rows.
+ */
+export async function listPublic(opts?: {
+  q?: string;
+  category?: string;
+  today?: string;
+}): Promise<StoredContest[]> {
+  const rows = await listAll({
+    includeHidden: false,
+    q: opts?.q,
+    category: opts?.category,
+  });
+  return publicContests(rows, opts?.today);
+}
+
 export async function getBySlug(
   slug: string,
   opts?: { includeHidden?: boolean },
@@ -508,6 +528,16 @@ export async function getBySlug(
   const stored = rowToStored(row);
   if (stored.hidden && !opts?.includeHidden) return null;
   return stored;
+}
+
+/** Public detail lookup: hidden or ended contests are not reachable. */
+export async function getPublicBySlug(
+  slug: string,
+  today?: string,
+): Promise<StoredContest | null> {
+  const stored = await getBySlug(slug);
+  if (!stored) return null;
+  return publicContests([stored], today)[0] ?? null;
 }
 
 export async function create(

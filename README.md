@@ -16,6 +16,7 @@ Bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record
 - Per-user favorites and private notes
 - Separate **Admin Console** (`/admin-console`) for users, sessions, notices, contests CRUD, API tokens, audit logs
 - **Agent API** (`/api/agent/v1`) — Bearer-token HTTP surface for contest read/write
+- **Ended contests auto-hide publicly** — once every phase is over on the Asia/Shanghai calendar day (`statusOf(contest, todayISO()) === "ended"`), a contest disappears from public pages, search/calendar, sitemap, `.ics` and feeds at request time; it stays available in the Admin Console and Agent API for maintenance
 
 ## Stack
 

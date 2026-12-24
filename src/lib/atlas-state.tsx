@@ -5,6 +5,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { addFavorite, getMyAtlas, toggleFavorite } from "@/lib/atlas.functions";
 import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
 import { catalogAfterRefreshFailure, catalogForRender } from "@/lib/catalog-source";
+import { publicContests } from "@/lib/contest";
 
 type Role = "admin" | "user" | null;
 
@@ -37,7 +38,10 @@ export function AtlasProvider({
   initialHiddenSlugs: string[];
 }) {
   const { user, isPending } = useCurrentUserState();
-  const initial = catalogForRender(storeCatalog, seedContests);
+  const initialRender = catalogForRender(storeCatalog, seedContests);
+  // Server reads already drop ended contests; filter again here so the seed
+  // fallback used on a failed store read cannot paint a finished season either.
+  const initial = { ...initialRender, catalog: publicContests(initialRender.catalog) };
   const fromStoreRef = useRef(initial.fromStore);
   const [role, setRole] = useState<Role>(null);
   const [slugs, setSlugs] = useState<string[]>([]);
@@ -55,7 +59,7 @@ export function AtlasProvider({
       .then(([list, hidden]) => {
         if (cancel) return;
         fromStoreRef.current = true;
-        setCatalog(list);
+        setCatalog(publicContests(list));
         setHiddenSlugs(hidden);
         setCatalogReady(true);
       })
@@ -64,7 +68,9 @@ export function AtlasProvider({
         // A store catalog we already painted stays. Falling back to the seed
         // here is what put last season's deadline back on screen after a
         // refresh blip.
-        setCatalog((current) => catalogAfterRefreshFailure(current, fromStoreRef.current, seedContests));
+        setCatalog((current) =>
+          publicContests(catalogAfterRefreshFailure(current, fromStoreRef.current, seedContests)),
+        );
         if (!fromStoreRef.current) setHiddenSlugs([]);
         setCatalogReady(true);
       });

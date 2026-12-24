@@ -3,6 +3,7 @@ import type { Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { SavedExportBar } from "@/components/saved-export";
 import { useAtlas } from "@/lib/atlas-state";
+import { publicContests, todayISO } from "@/lib/contest";
 import { useI18n } from "@/lib/i18n";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/saved")({
 function SavedPage() {
   const { lang, t } = useI18n();
   const { authPending, signedIn, ready, slugs, catalog } = useAtlas();
-  const items = catalog.filter((contest) => slugs.includes(contest.slug));
+  const items = publicContests(catalog, todayISO()).filter((contest) => slugs.includes(contest.slug));
 
   if (authPending || (signedIn && !ready)) {
     return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;

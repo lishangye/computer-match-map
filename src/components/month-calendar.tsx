@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Contest, Lang } from "@/data/types";
-import { formatPhaseWhen, isLivePhase, todayISO } from "@/lib/contest";
+import { formatPhaseWhen, isLivePhase, publicContests, todayISO } from "@/lib/contest";
 import { type DayEvent, monthEvents, monthMatrix, uniqueContests } from "@/lib/month-grid";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -29,7 +29,10 @@ export function MonthCalendar({ year, month, contests }: Props) {
   const [pick, setPick] = useState<Pick | null>(null);
 
   const weeks = useMemo(() => monthMatrix(year, month), [year, month]);
-  const byDay = useMemo(() => monthEvents(contests, year, month), [contests, year, month]);
+  // Calendar callers already pass the public list; filter again here so a seed
+  // fallback or a future caller cannot paint an ended season on the grid.
+  const shown = useMemo(() => publicContests(contests, today), [contests, today]);
+  const byDay = useMemo(() => monthEvents(shown, year, month), [shown, year, month]);
 
   const selected = pick && pick.year === year && pick.month === month ? pick.iso : null;
   const dayEvents = selected ? (byDay.get(selected) ?? []) : [];

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { listAll, toPublicContest } from "@/lib/contests-store.server";
+import { listPublic, toPublicContest } from "@/lib/contests-store.server";
 import { alternates, absoluteUrl } from "@/lib/site";
 import { requestOrigin } from "@/lib/site.server";
 import { freshnessOf } from "@/lib/contest";
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
-        const contests = (await listAll({ includeHidden: false })).map(toPublicContest);
+        const contests = (await listPublic()).map(toPublicContest);
         const origin = requestOrigin();
         const paths = [
           "/",

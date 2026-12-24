@@ -1,5 +1,5 @@
 import { getSql } from "@/lib/db";
-import { listAll, toPublicContest, getBySlug } from "@/lib/contests-store.server";
+import { listPublic, toPublicContest, getBySlug } from "@/lib/contests-store.server";
 import { SLUG_RE } from "@/lib/slug";
 import { todayISO } from "@/lib/contest";
 import { upcomingReminders, type Reminder } from "@/lib/reminders";
@@ -151,7 +151,7 @@ export async function agentReminders(input: {
   leadDays: number | null;
   lang: "zh" | "en";
 }): Promise<{ reminders: Reminder[]; leadDays: number; today: string }> {
-  const catalog = (await listAll({ includeHidden: false })).map(toPublicContest);
+  const catalog = (await listPublic()).map(toPublicContest);
   const today = todayISO();
   if (input.scope === "all" || !input.userId) {
     const { DEFAULT_LEAD_DAYS } = await import("@/lib/reminders");
