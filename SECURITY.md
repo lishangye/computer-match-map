@@ -38,6 +38,7 @@ Server-only variables that must **never** be exposed to the browser include:
 - `BETTER_AUTH_SECRET`
 - `BOOTSTRAP_ADMIN_PASSWORD`
 - `ATLAS_AGENT_TOKEN` (and the legacy alias `ADMIN_API_TOKEN`)
+- `ATLAS_WEBHOOK_SECRET` (signs Agent API webhook deliveries)
 - `GROK_AUTH_CLIENT_SECRET` and any other `GROK_AUTH_*` credentials
 - any other OAuth, database, or broker credentials
 
@@ -68,9 +69,10 @@ such as `atlas_…` or `$TOKEN` in docs, commits, and examples.
 - Prefer tokens minted in **Admin Console → API Tokens** (`atlas_…` prefix). The
   database stores only a SHA-256 hash and a short prefix; the raw token is shown
   once. If a token is lost or exposed, revoke it and mint a new one.
-- The environment fallback (`ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN`) grants full
-  contest scopes and bypasses per-token database records. Treat it as a root API
-  key; rotate it by updating the server environment and redeploying/restarting.
+- The environment fallback (`ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN`) grants all
+  non-personal Agent API scopes (contests, notices, reminders, feedback) and
+  bypasses per-token database records; it is never user-bound. Treat it as a
+  root API key; rotate it by updating the server environment and redeploying/restarting.
 - Agent API tokens are bearer credentials. Never log them, paste them into
   issues or pull requests, or expose them in client-side code.
 

@@ -20,7 +20,7 @@ Bilingual index of project docs. Start from the root READMEs, then dive into top
 | [admin-console.md](./admin-console.md) | Admin UI, bootstrap admin, contests, tokens | 管理控制台 |
 | [agent-api.md](./agent-api.md) | Agent HTTP API + Bearer auth | Agent API |
 | [deployment.md](./deployment.md) | Env vars, production fail-closed | 部署与环境变量 |
-| [data-model.md](./data-model.md) | Tables, overrides, migrations 0001–0004 | 数据模型 |
+| [data-model.md](./data-model.md) | Tables, overrides, migrations 0001–0008 | 数据模型 |
 | [security.md](./security.md) | Bootstrap rotation, token hashing, no client secrets | 安全要点 |
 
 ## Related in-repo notes / 仓库内相关说明

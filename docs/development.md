@@ -46,19 +46,20 @@ Open `http://localhost:8080`. Avoid killing a healthy `:8080` process unnecessar
 
 `npm run preview` needs a database. Without `DATABASE_URL` it falls back to PGLite, whose WASM assets are
 not in the Nitro bundle — `.vercel/output/functions/__server.func/_libs/` holds only the `.mjs` — so the
-first request that touches the DB ends the process. The SSR shell still serves (`GET /` returns 200 with
-real HTML), so a working home page is **not** evidence the build is sound.
+first request that touches the DB fails with a 500 (the process stays up and retries on the next request,
+but the page still has no data). The SSR shell serves (`GET /` returns 200 with real HTML), so a working
+home page is **not** evidence the build is sound.
 
 To verify the built output for real, point `DATABASE_URL` at a reachable Postgres first.
 The full explanation, with the measured evidence, is in [test-report.md](./test-report.md).
 
-Before calling a change done: `npm run typecheck && npm test && npm run lint`, then
-`npm run e2e` with a dev server up. The e2e suite is where SSR HTML, hydration and
-API-contract defects show up; unit tests cannot see them.
+Required before calling a change done: `npm run typecheck && npm test && npm run lint && npm run build`.
+When you touch SSR, hydration or API contracts, also run `npm run e2e` with a dev server up — that is
+where those defects show up; unit tests cannot see them.
 
 ## Database in dev
 
-- Without `DATABASE_URL`, `@/lib/db` uses **PGLite** (in-process Postgres-compatible). Migrations still apply on startup/build.
+- Without `DATABASE_URL`, `@/lib/db` uses **PGLite** (in-process Postgres-compatible). PGLite applies `migrations/*.sql` when it first opens; `npm run build`'s `db:migrate` step skips without `DATABASE_URL`.
 - With `DATABASE_URL`, uses `pg` against real Postgres.
 - Bootstrap admin and empty contests seed run from server bootstrap (`ensureBootstrapAdmin` / `ensureSeeded`).
 

@@ -16,7 +16,7 @@ Bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record
 - Per-user favorites and private notes
 - Separate **Admin Console** (`/admin-console`) for users, sessions, notices, contests CRUD, API tokens, audit logs
 - **Agent API** (`/api/agent/v1`) — Bearer-token HTTP surface for contest read/write
-- **Ended contests auto-hide publicly** — once every phase is over on the Asia/Shanghai calendar day (`statusOf(contest, todayISO()) === "ended"`), a contest disappears from public pages, search/calendar, sitemap, `.ics` and feeds at request time; it stays available in the Admin Console and Agent API for maintenance
+- **Ended contests auto-hide publicly** — once every phase is over on the Asia/Shanghai calendar day (`statusOf(contest, todayISO()) === "ended"`), a contest disappears from public pages, search/calendar, sitemap, `.ics` and detail routes (which return 404) at request time; it stays available in the Admin Console and Agent API for maintenance
 
 ## Stack
 
@@ -26,7 +26,7 @@ Bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record
 | App / routing | Vite 8, TanStack Router, TanStack Start, TanStack Query |
 | Auth | better-auth (email/password + Grok OAuth broker) |
 | Data | Postgres (`DATABASE_URL`) or local PGLite fallback |
-| Deploy | Nitro / Vercel (`vercel.json`) |
+| Deploy | Nitro / Vercel (`vercel.json`), or standalone Node server (`NITRO_PRESET=node-server`) |
 
 ## Quick start
 
@@ -70,11 +70,14 @@ npm test
 | `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | Optional Grok OAuth broker client (Google/X). Both required together to mount OAuth; absent → email/password only. |
 | `GROK_AUTH_ISSUER` | OAuth broker issuer (optional; has default). |
 | `GROK_PROJECT_ID` | Set by Grok App Builder deployer; marks deployed (non-preview) mode. Not needed for Vercel when `NODE_ENV=production`. |
-| `ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN` | Optional env Bearer for Agent API (full contests scopes). |
+| `ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN` | Optional env Bearer for Agent API (all non-personal scopes; personal endpoints still require a user-bound token). |
+| `ATLAS_AGENT_WEBHOOK_URL` / `ATLAS_WEBHOOK_SECRET` | Optional callback URL for the env Agent token, and the HMAC-SHA256 signing secret for webhook deliveries (`X-Atlas-Signature`). |
+| `ATLAS_AGENT_CORS_ORIGINS` | Comma-separated exact origins allowed for browser Agent API calls; CORS is off when unset. |
+| `ATLAS_MAIL_WEBHOOK` / `ATLAS_MAIL_LOG_TOKEN` | Optional mail relay URL (password reset / digest delivery), and explicit dev-only opt-in (`1`) to print reset links in logs. |
 
 `VITE_*` flags are build-time public values inlined into the client bundle — never put secrets there, and redeploy after changing them. Migrations under `migrations/` run during `npm run build` when `DATABASE_URL` is set.
 
-See [docs/deployment.md](./docs/deployment.md) for self-hosted Vercel setup, origin/trustedOrigins notes, and production fail-closed behavior.
+See [docs/deployment.md](./docs/deployment.md) for self-hosted Vercel or VPS/node-server setup, origin/trustedOrigins notes, and production fail-closed behavior.
 
 ## Admin console
 
@@ -103,7 +106,7 @@ src/
   lib/              # auth, contests store, agent auth, admin functions, db
   components/       # UI pieces
   i18n/             # bilingual UI dictionary
-migrations/         # 0001_auth … 0004_contests_store
+migrations/         # 0001_auth … 0008_contest_sources
 docs/               # project documentation
 scripts/            # with-app-env, migrate, preview helpers
 ```

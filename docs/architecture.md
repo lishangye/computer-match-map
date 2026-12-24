@@ -89,4 +89,5 @@ contest's “a date is coming” is always true, which would pin the digest at i
 ## Deploy shape
 
 - Build: `npm run build` → Vite/Nitro output + `npm run db:migrate`
-- Vercel adapter via `vercel.json` / Nitro; static assets under `.vercel/output` after build
+- Vercel adapter via `vercel.json` / Nitro (default); static assets under `.vercel/output` after build
+- Standalone Node server: `NITRO_PRESET=node-server npm run build` → `.output/server/index.mjs` (see [deployment.md](./deployment.md))

@@ -25,8 +25,9 @@
  *                        agent suites are skipped, not failed — an unconfigured
  *                        deployment is a legitimate state.
  *   ATLAS_E2E_ADMIN_*    credentials for the signed-in suites. Skipped when absent.
- *   ATLAS_E2E_MAIL_WEBHOOK  a local receiver URL; enables the password-reset
- *                        end-to-end chain instead of only its error path.
+ *   ATLAS_E2E_MAIL_DIR   dump directory of tests/e2e/receiver.mjs; enables the
+ *                        password-reset end-to-end chain. The server itself must
+ *                        run with ATLAS_MAIL_WEBHOOK pointed at the receiver.
  */
 
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";

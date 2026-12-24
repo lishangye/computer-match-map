@@ -27,7 +27,7 @@ federation is optional.
 | `ATLAS_PUBLIC_ORIGIN` | **Set this in production.** The site's own origin, e.g. `https://contest-atlas.example`. See “Host header” below. |
 | `BOOTSTRAP_ADMIN_EMAIL` | Email seeded for the built-in Admin Console account. |
 | `BOOTSTRAP_ADMIN_PASSWORD` | Password seeded for that account. Use **≥ 8 characters** in production; the default `admin` is dev-only and must not be used on a public deployment. |
-| `VITE_AUTH_ENABLED` | **Build-time public flag.** Set to `true` to enable the login UI and real auth. `"false"` forces the dev-user fallback. |
+| `VITE_AUTH_ENABLED` | **Build-time public flag.** Set to `true` to enable the login UI and real auth. `"false"` disables auth: dev-user fallback only when no database is configured, and fails closed when `DATABASE_URL` is set. |
 | `VITE_GROK_AUTH_ENABLED` | **Build-time public flag.** Set to `false` on self-hosted deployments without the Grok broker; hides the Google/X buttons on `/login` and sign-in gates. Default is visible for backward compatibility with Grok deployments. |
 
 ### Optional / situational
@@ -37,8 +37,13 @@ federation is optional.
 | `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | Optional Grok auth broker federation client. Grok OAuth (Google/X) is mounted **only when both** are present; when absent in production, email/password auth works without them. Providing just one logs a warning and disables Grok OAuth. |
 | `GROK_AUTH_ISSUER` | Broker issuer; code has a default if unset. Only relevant with broker federation. |
 | `GROK_PROJECT_ID` | Marks a deployed Grok App Builder app (non-workspace-preview) and enables production auth gating. Not needed for self-hosted Vercel when `NODE_ENV=production`. |
-| `ATLAS_AGENT_TOKEN` | Plain Bearer secret for Agent API (full contests scopes). Prefer DB-minted tokens for rotation. |
+| `ATLAS_AGENT_TOKEN` | Plain Bearer secret for Agent API (all non-personal scopes; personal endpoints still require a user-bound token). Prefer DB-minted tokens for rotation. |
 | `ADMIN_API_TOKEN` | Alias accepted the same as `ATLAS_AGENT_TOKEN`. |
+| `ATLAS_AGENT_WEBHOOK_URL` | Webhook callback URL used with the env Agent token. Validated like per-token `webhook_url`; invalid URLs are ignored with a warning. |
+| `ATLAS_WEBHOOK_SECRET` | Secret for HMAC-SHA256 webhook signing (`X-Atlas-Signature` over `<timestamp>.<raw body>`). Unset means deliveries carry no signature header. |
+| `ATLAS_AGENT_CORS_ORIGINS` | Comma-separated exact origins allowed for browser Agent API calls (`*` opts into any origin). CORS is off by default. |
+| `ATLAS_MAIL_WEBHOOK` | HTTP endpoint that accepts outgoing mail JSON (password reset / digest). Unset means no mail is delivered. |
+| `ATLAS_MAIL_LOG_TOKEN` | Dev-only (`1`): print unredacted password-reset links to the server log. Never enable in production. |
 | `ATLAS_ANNOUNCE_BUDGET_MS` | Time budget for announcement/notification fan-out (default `8000`). |
 
 ### Build-time `VITE_*` flags
@@ -146,7 +151,9 @@ Required keys:
 | `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | Initial Admin Console account (password ≥ 8 chars; rotate after first login) |
 | `VITE_AUTH_ENABLED` / `VITE_GROK_AUTH_ENABLED` | Build-time only; export when running the build (`true` / `false` for email+password without Grok OAuth) |
 | `PORT` / `HOST` | e.g. `18003` and `127.0.0.1` behind nginx |
-| `ATLAS_AGENT_TOKEN` | Optional Bearer token for the Agent API (random hex) |
+| `ATLAS_AGENT_TOKEN` | Optional Bearer token for the Agent API (random hex, all non-personal scopes) |
+| `ATLAS_WEBHOOK_SECRET` | Optional HMAC-SHA256 secret for signed webhook deliveries |
+| `ATLAS_MAIL_WEBHOOK` | Optional mail relay URL (password reset / digest delivery) |
 
 ### systemd
 

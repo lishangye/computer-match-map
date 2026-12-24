@@ -143,7 +143,7 @@ function ConsoleApiTokens() {
             placeholder="https://example.com/hooks/atlas"
           />
           <span className="mt-1 block text-[11px] text-slate-500">
-            仅接受 http/https 公网地址；内网、回环与云元数据地址会在保存时直接拒绝。
+            仅接受 https 公网地址（本机回环可用 http 便于本地接收器）；内网与云元数据地址会在保存时直接拒绝。
             回调失败不会让写入失败，投递结果见下方「Webhook 投递记录」。
           </span>
         </label>
