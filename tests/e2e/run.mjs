@@ -52,6 +52,9 @@ const MAIL_DIR = process.env.ATLAS_E2E_MAIL_DIR;
 const IGNORE_CONSOLE =
   /fonts\.(googleapis|gstatic)\.com|ERR_CONNECTION_CLOSED|ERR_NAME_NOT_RESOLVED|Failed to load resource/;
 
+/** Seed contests whose 2026 season is over on the 2026-12-24 data cut. */
+const ENDED_SEED = ["noi", "csp", "noip", "c4", "nscscc", "ciscn", "cnsoftbei", "baidu-star"];
+
 const results = [];
 let skipped = 0;
 
@@ -123,7 +126,7 @@ const ROUTES = [
   { path: "/login", name: "login" },
   { path: "/forgot-password", name: "forgot password" },
   { path: "/reset-password", name: "reset password" },
-  { path: "/contest/noip", name: "contest detail" },
+  { path: "/contest/lanqiao", name: "contest detail" },
 ];
 
 /**
@@ -246,7 +249,7 @@ async function suiteSeo() {
     ["/login", /登录|Sign in/],
     ["/forgot-password", /找回密码|Forgot/],
     ["/reset-password", /密码|password/],
-    ["/contest/noip", /青少年信息学奥林匹克联赛|NOIP/],
+    ["/contest/lanqiao", /蓝桥杯|Lanqiao/],
   ];
   const titles = new Map();
   for (const [path, pattern] of PAGES) {
@@ -280,7 +283,7 @@ async function suiteSeo() {
     record("seo", `${path} cannot redirect canonical off-site`, escaped, hrefs[0] ?? "none");
   }
 
-  const ldRaw = await fetchText("/contest/noip").then((h) => h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1]);
+  const ldRaw = await fetchText("/contest/lanqiao").then((h) => h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1]);
   record("seo", "detail page ships JSON-LD", Boolean(ldRaw), ldRaw ? `${ldRaw.length} bytes` : "none");
   if (ldRaw) {
     let parsed = null;
@@ -296,10 +299,17 @@ async function suiteSeo() {
 
   const sitemap = await fetchText("/sitemap.xml");
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  record("seo", "sitemap lists 4 static + 18 contests", locs.length === 22, `${locs.length}`);
+  record("seo", "sitemap lists 4 static + 10 public contests", locs.length === 14, `${locs.length}`);
   record("seo", "sitemap urls are absolute and on-origin", locs.every((l) => l.startsWith(`${BASE}/`)), locs[0] ?? "");
   record("seo", "sitemap carries xhtml:link alternates", sitemap.includes("xhtml:link"));
   record("seo", "sitemap has no off-site url", !/evil\.example/.test(sitemap));
+  record(
+    "seo",
+    "sitemap omits every ended contest",
+    ENDED_SEED.every((slug) => !locs.includes(`${BASE}/contest/${slug}`)),
+    locs.filter((l) => l.includes("/contest/")).map((l) => l.split("/").pop()).join(","),
+  );
+  record("seo", "sitemap keeps an active contest detail", locs.includes(`${BASE}/contest/lanqiao`));
 
   const robots = await fetchText("/robots.txt");
   record("seo", "robots points at the sitemap", robots.includes(`Sitemap: ${BASE}/sitemap.xml`));
@@ -322,10 +332,14 @@ async function suiteIcs() {
   const events = (text.match(/BEGIN:VEVENT/g) ?? []).length;
   record("ics", "contains events", events > 0, `${events} events`);
 
-  const one = await fetchText("/api/ics?contest=noip&lang=zh");
+  const one = await fetchText("/api/ics?contest=lanqiao&lang=zh");
   const oneEvents = (one.match(/BEGIN:VEVENT/g) ?? []).length;
   record("ics", "contest filter narrows the feed", oneEvents > 0 && oneEvents < events, `${oneEvents} of ${events}`);
-  record("ics", "filtered feed only mentions that contest", one.includes("noip"));
+  record("ics", "filtered feed only mentions that contest", one.includes("lanqiao"));
+
+  const endedIcs = await fetchText("/api/ics?contest=noip&lang=zh");
+  record("ics", "ended contest filter returns an empty calendar", endedIcs.startsWith("BEGIN:VCALENDAR") && !endedIcs.includes("BEGIN:VEVENT"), `${(endedIcs.match(/BEGIN:VEVENT/g) ?? []).length} events`);
+  record("ics", "public feed carries no ended contest events", ENDED_SEED.every((slug) => !text.includes(`${slug}-`)), "");
 
   const en = await fetchText("/api/ics?lang=en");
   record("ics", "language changes the titles", en !== text);
@@ -390,8 +404,14 @@ async function suiteAgent() {
   const single = await fetchJson(`/api/agent/v1/contests?q=${encodeURIComponent("contest-no-such-thing")}`, { headers: auth });
   record("agent", "a non-matching q returns zero, not everything", single?.data?.count === 0, `${single?.data?.count}`);
 
+  record(
+    "agent",
+    "ended contests remain readable through the Agent API list",
+    Array.isArray(listBody?.data?.items) && listBody.data.items.some((item) => item.slug === "noip"),
+    `${listBody?.data?.items?.length ?? 0} items`,
+  );
   const detail = await fetch(`${BASE}/api/agent/v1/contests/noip`, { headers: auth });
-  record("agent", "detail by slug works", detail.status === 200, `status=${detail.status}`);
+  record("agent", "detail by slug works for an ended contest too", detail.status === 200, `status=${detail.status}`);
 
   const badSlug = await fetch(`${BASE}/api/agent/v1/contests/NOT_A_SLUG`, { headers: auth });
   record("agent", "an invalid slug is 400, not 500", badSlug.status === 400, `status=${badSlug.status}`);
@@ -675,15 +695,17 @@ async function suiteSignedIn(browser) {
   }
 
   const all = await search("");
-  record("search", "empty query lists everything", all.count === 18, `${all.count}`);
+  record("search", "empty query lists everything", all.count === 10, `${all.count}`);
 
-  const noip = await search("noip");
-  record("search", "a term narrows the list", noip.count > 0 && noip.count < all.count, `${noip.count} of ${all.count}`);
-  record("search", "the query reaches the URL", noip.q === "noip", JSON.stringify(noip.q));
-  record("search", "the top hit is the contest itself", /^\/contest\/noip(\?|$)/.test(noip.first ?? ""), noip.first ?? "none");
-  record("search", "relevance is the default order while searching", noip.sort === "relevance", String(noip.sort));
+  const lanqiao = await search("lanqiao");
+  record("search", "a term narrows the list", lanqiao.count > 0 && lanqiao.count < all.count, `${lanqiao.count} of ${all.count}`);
+  record("search", "the query reaches the URL", lanqiao.q === "lanqiao", JSON.stringify(lanqiao.q));
+  record("search", "the top hit is the contest itself", /^\/contest\/lanqiao(\?|$)/.test(lanqiao.first ?? ""), lanqiao.first ?? "none");
+  record("search", "relevance is the default order while searching", lanqiao.sort === "relevance", String(lanqiao.sort));
+  const ended = await search("noip");
+  record("search", "an ended contest is not searchable", ended.count === 0, `${ended.count}`);
 
-  const and = await search("全国 大学生");
+  const and = await search("大学生 程序设计");
   record("search", "two co-occurring terms match", and.count === 2, `${and.count}`);
   const orphan = await search("北京 大学生");
   record("search", "a term in no contest voids the AND query", orphan.count === 0, `${orphan.count}`);
@@ -1083,7 +1105,9 @@ async function suiteAdmin(browser) {
   // ---- contests: batch, season editor, popularity preview -------------------
   await page.goto(`${BASE}/admin-console/contests`, { waitUntil: "domcontentloaded" });
   await settle(page);
-  record("admin", "contests page renders", (await text()).includes("赛事数据管理"));
+  const contestsText = await text();
+  record("admin", "contests page renders", contestsText.includes("赛事数据管理"));
+  record("admin", "ended contests remain listed in the admin console", contestsText.includes("noip"), "");
 
   // Popularity is hand-entered and silently drives the default public order;
   // the console now says so instead of sitting next to an unrelated count.
@@ -1210,6 +1234,33 @@ async function suiteAdmin(browser) {
   await anon.close();
 }
 
+// ================================================ 10b. ended contests hidden
+
+async function suitePublicVisibility() {
+  group("ended contests hidden publicly");
+  const ENDED = ["noi", "csp", "noip", "c4", "nscscc", "ciscn", "cnsoftbei", "baidu-star"];
+
+  for (const path of ["/", "/contest", "/calendar"]) {
+    const html = await fetchText(path);
+    const leaked = ENDED.filter((slug) => html.includes(`"slug":"${slug}"`) || html.includes(`/contest/${slug}`));
+    record("visibility", `${path} does not ship ended contests`, leaked.length === 0, leaked.join(","));
+  }
+
+  const detail = await fetch(`${BASE}/contest/noip`);
+  const detailBody = await detail.text();
+  record("visibility", "ended contest detail returns 404/410", detail.status === 404 || detail.status === 410, `status=${detail.status}`);
+  record("visibility", "ended contest detail body has no ended contest data", !/青少年信息学奥林匹克联赛|"@type":"Event"|"slug":"noip"/.test(detailBody), detailBody.slice(0, 60));
+
+  const list = await fetch(`${BASE}/contest`);
+  record("visibility", "public contest list is reachable", list.status === 200, `status=${list.status}`);
+
+  const sitemap = await fetchText("/sitemap.xml");
+  record("visibility", "sitemap carries only public contests", ENDED.every((slug) => !sitemap.includes(`/contest/${slug}`)), "");
+
+  const ics = await fetchText("/api/ics?lang=zh");
+  record("visibility", "ICS feed carries no ended contest", ENDED.every((slug) => !ics.includes(`${slug}-`)), "");
+}
+
 // ==================================================================== runner
 
 async function waitForServer(timeoutMs = 60000) {
@@ -1268,6 +1319,8 @@ async function suiteFeeds() {
   record("feeds", "rss advertises itself with rel=self", rssText.includes('rel="self"'));
   record("feeds", "rss item links are absolute", !/<link>\/(?!\/)/.test(rssText));
 
+  record("feeds", "rss does not advertise ended contest pages", !/\/contest\/(noi|csp|noip|c4|nscscc|ciscn|cnsoftbei|baidu-star)\b/.test(rssText), "");
+
   const atom = await fetch(`${BASE}/atom.xml`);
   const atomText = await atom.text();
   record("feeds", "atom content-type is application/atom+xml", (atom.headers.get("content-type") ?? "").includes("application/atom+xml"), atom.headers.get("content-type") ?? "");
@@ -1275,6 +1328,7 @@ async function suiteFeeds() {
   record("feeds", "atom is in the Atom namespace", atomText.includes('xmlns="http://www.w3.org/2005/Atom"'));
   const atomEntries = (atomText.match(/<entry>/g) ?? []).length;
   record("feeds", "atom uses ISO 8601 dates", atomEntries === 0 || /<updated>\d{4}-\d{2}-\d{2}T/.test(atomText), `${atomEntries} entries`);
+  record("feeds", "atom does not advertise ended contest pages", !/\/contest\/(noi|csp|noip|c4|nscscc|ciscn|cnsoftbei|baidu-star)\b/.test(atomText), "");
 
   // Nothing discovers a feed that no page links to. Assert the link ELEMENT,
   // not one serialization of it: the head already writes canonical and hreflang
@@ -1301,7 +1355,7 @@ async function suiteTrust() {
   page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   try {
-    await page.goto(`${BASE}/contest/noip`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.goto(`${BASE}/contest/lanqiao`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
 
     const badge = page.locator("[data-trust]").first();
@@ -1319,7 +1373,7 @@ async function suiteTrust() {
     const form = page.locator("[data-testid='feedback-form']");
     record("trust", "the detail page offers a correction form", (await form.count()) > 0);
     if ((await form.count()) > 0) {
-      await form.locator("textarea[name='feedbackBody']").fill("NOIP 报名截止日期应该是 10 月 20 日，不是 10 月 15 日。");
+      await form.locator("textarea[name='feedbackBody']").fill("蓝桥杯报名截止日期应该是 10 月 20 日，不是 10 月 15 日。");
       await form.locator("button[type='submit']").click();
       await page.waitForSelector("[data-testid='feedback-sent']", { timeout: 15000 }).catch(() => {});
       // Anonymous submission is the point: requiring an account to report a
@@ -1357,7 +1411,7 @@ async function suiteSources(browser) {
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   try {
     // ---- public rendering -------------------------------------------------
-    await page.goto(`${BASE}/contest/noip`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.goto(`${BASE}/contest/lanqiao`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
 
     record("sources", "the detail page renders a source section", (await page.locator("[data-source-list]").count()) > 0);
@@ -1366,7 +1420,7 @@ async function suiteSources(browser) {
       "it is the populated section, not the empty state",
       (await page.locator("[data-source-list='ok']").count()) === 1,
     );
-    record("sources", "noip has at least one registered source", (await page.locator("[data-source-state]").count()) >= 1);
+    record("sources", "lanqiao has at least one registered source", (await page.locator("[data-source-state]").count()) >= 1);
 
     const rows = page.locator("[data-source-state]");
     const states = await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-source-state")));
@@ -1631,6 +1685,7 @@ try {
   await suiteRoutes(browser);
   await suiteSeo();
   await suiteIcs();
+  await suitePublicVisibility();
   await suiteMailStatus();
   await suiteAgent();
   await suiteRateLimit();

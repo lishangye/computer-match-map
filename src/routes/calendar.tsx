@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Lang } from "@/data/types";
 import { MonthCalendar } from "@/components/month-calendar";
 import { SubscribeCard } from "@/components/subscribe-card";
-import { contestsInMonth, formatPhaseWhen, phasesInMonth, todayISO } from "@/lib/contest";
+import { contestsInMonth, formatPhaseWhen, phasesInMonth, publicContests, todayISO } from "@/lib/contest";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { langOf, seoHead } from "@/lib/seo";
@@ -25,7 +25,10 @@ function CalendarPage() {
   const today = todayISO();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [month, setMonth] = useState(Number(today.slice(5, 7)));
-  const visible = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
+  const visible = publicContests(
+    catalog.filter((contest) => !hiddenSlugs.includes(contest.slug)),
+    today,
+  );
   const periodic = visible.filter((contest) => contest.periodic);
   const nodes = visible
     .flatMap((contest) => phasesInMonth(contest, year, month).map((phase) => ({ contest, phase })))

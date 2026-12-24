@@ -16,6 +16,7 @@
 - 按账号存储的收藏与私人备忘
 - 独立 **管理控制台**（`/admin-console`）：用户、会话、公告、赛事 CRUD、API Token、审计日志
 - **Agent API**（`/api/agent/v1`）：Bearer Token 的赛事读写 HTTP 接口
+- **已结束赛事自动隐藏**：按 Asia/Shanghai 日历日，某赛事的全部赛段都已结束（`statusOf(contest, todayISO()) === "ended"`）后，会在请求时自动从公开页面、搜索/年历、sitemap、`.ics` 与订阅源中消失；仍保留在管理控制台和 Agent API 中供维护
 
 ## 技术栈
 

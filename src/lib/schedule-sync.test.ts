@@ -14,6 +14,9 @@ import {
 import { monthEvents } from "./month-grid.ts";
 import { parseSeasonInput } from "./season-schedule.ts";
 
+/** A day before any of the 2026 fixtures below end, so schedule membership is tested. */
+const DURING_2026 = "2026-10-01";
+
 function phase(
   start: string,
   end: string,
@@ -98,11 +101,11 @@ test("the rendered catalog follows the store, not the seed the server used to pa
   // The seed is what the old server HTML counted: NOIP plus the long Lanqiao
   // window, in both November and December.
   assert.deepEqual(
-    contestsInMonth(seed, 2026, 11).map((item) => item.slug),
+    contestsInMonth(seed, 2026, 11, DURING_2026).map((item) => item.slug),
     ["noip", "lanqiao"],
   );
   assert.deepEqual(
-    contestsInMonth(seed, 2026, 12).map((item) => item.slug),
+    contestsInMonth(seed, 2026, 12, DURING_2026).map((item) => item.slug),
     ["lanqiao"],
   );
 
@@ -118,10 +121,10 @@ test("the rendered catalog follows the store, not the seed the server used to pa
   // note does not add a month, and the periodic platform's stray phase does not
   // either. November keeps NOIP; Lanqiao's shortened window leaves both months.
   assert.deepEqual(
-    contestsInMonth(shown.catalog, 2026, 11).map((item) => item.slug),
+    contestsInMonth(shown.catalog, 2026, 11, DURING_2026).map((item) => item.slug),
     ["noip"],
   );
-  assert.deepEqual(contestsInMonth(shown.catalog, 2026, 12), []);
+  assert.deepEqual(contestsInMonth(shown.catalog, 2026, 12, DURING_2026), []);
   const onEighth = monthEvents(shown.catalog, 2026, 11).get("2026-11-08") ?? [];
   assert.deepEqual(
     onEighth.map((event) => event.contest.slug),
@@ -134,9 +137,9 @@ test("the rendered catalog follows the store, not the seed the server used to pa
   // Every contest the month badge counts has a timeline phase in that month,
   // and a periodic platform is on neither side.
   for (const month of [11, 12]) {
-    for (const item of contestsInMonth(shown.catalog, 2026, month)) {
+    for (const item of contestsInMonth(shown.catalog, 2026, month, DURING_2026)) {
       assert.equal(item.periodic, false);
-      assert.ok(phasesInMonth(item, 2026, month).length > 0);
+      assert.ok(phasesInMonth(item, 2026, month, DURING_2026).length > 0);
       assert.ok(timelinePhases(item).some((entry) => overlapsMonth(entry, 2026, month)));
     }
   }

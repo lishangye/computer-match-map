@@ -4,7 +4,7 @@ import type { ContestStatus, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { ReminderPanel } from "@/components/reminder-panel";
 import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
-import { contestsInMonth, statusOf, todayISO } from "@/lib/contest";
+import { contestsInMonth, publicContests, statusOf, todayISO } from "@/lib/contest";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
@@ -69,9 +69,12 @@ const buckets: ContestStatus[] = ["open", "upcoming", "ongoing"];
 function Home() {
   const { lang, t } = useI18n();
   const { catalog, hiddenSlugs } = useAtlas();
-  const publicCatalog = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
-  const { notices } = Route.useLoaderData();
   const today = todayISO();
+  const publicCatalog = publicContests(
+    catalog.filter((contest) => !hiddenSlugs.includes(contest.slug)),
+    today,
+  );
+  const { notices } = Route.useLoaderData();
   const year = Number(today.slice(0, 4));
   const currentMonth = Number(today.slice(5, 7));
   const [month, setMonth] = useState<number | null>(currentMonth);

@@ -2,7 +2,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
-import { filterContests, todayISO } from "@/lib/contest";
+import { filterContests, publicContests, todayISO } from "@/lib/contest";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
@@ -67,8 +67,12 @@ function ContestListPage() {
   // The root loader paints the database catalog on the first render. Waiting
   // on `catalogReady` only matters when that read failed and the seed is
   // standing in until the client fetch lands.
-  const visibleCatalog = catalog.filter((contest) => !hiddenSlugs.includes(contest.slug));
-  const filtered = filterContests(visibleCatalog, search);
+  const today = todayISO();
+  const visibleCatalog = publicContests(
+    catalog.filter((contest) => !hiddenSlugs.includes(contest.slug)),
+    today,
+  );
+  const filtered = filterContests(visibleCatalog, search, today);
   const results = search.saved ? filtered.filter((contest) => slugs.includes(contest.slug)) : filtered;
   const year = search.year ?? Number(todayISO().slice(0, 4));
 
@@ -153,7 +157,6 @@ function ContestListPage() {
             ["open", t.statusOpen],
             ["upcoming", t.statusUpcoming],
             ["ongoing", t.statusOngoing],
-            ["ended", t.statusEnded],
             ["periodic", t.statusPeriodic],
           ]}
         />

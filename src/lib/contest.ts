@@ -113,6 +113,26 @@ export function statusOf(contest: Contest, today = todayISO()): ContestStatus {
   return "ended";
 }
 
+/**
+ * Whether a contest is past its last phase on the site's Asia/Shanghai day.
+ *
+ * This is the single public-visibility rule for "ended": periodic platforms
+ * never end, and a phase whose last day is today is still live (not ended), so
+ * everything below delegates to `statusOf` instead of duplicating date logic.
+ */
+export function isEnded(contest: Contest, today = todayISO()): boolean {
+  return statusOf(contest, today) === "ended";
+}
+
+/** Drop contests that have already ended; order and the input array are kept. */
+export function publicContests<T extends Contest>(list: readonly T[], today = todayISO()): T[] {
+  return list.filter((contest) => !isEnded(contest, today));
+}
+
+export function isPublicContest(contest: Contest, today = todayISO()): boolean {
+  return !isEnded(contest, today);
+}
+
 export function overlapsMonth(phase: SeasonPhase, year: number, month: number): boolean {
   const monthStart = `${year}-${pad(month)}-01`;
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -134,13 +154,23 @@ export function timelinePhases(contest: Pick<Contest, "season">): SeasonPhase[] 
  * A phase counts when its inclusive date range overlaps the month, including
  * a deadline on the first or last day. Free-text notes are not phases.
  */
-export function phasesInMonth(contest: Contest, year: number, month: number): SeasonPhase[] {
-  if (contest.periodic) return [];
+export function phasesInMonth(
+  contest: Contest,
+  year: number,
+  month: number,
+  today = todayISO(),
+): SeasonPhase[] {
+  if (contest.periodic || isEnded(contest, today)) return [];
   return timelinePhases(contest).filter((phase) => overlapsMonth(phase, year, month));
 }
 
-export function contestsInMonth(list: Contest[], year: number, month: number): Contest[] {
-  return list.filter((contest) => phasesInMonth(contest, year, month).length > 0);
+export function contestsInMonth(
+  list: Contest[],
+  year: number,
+  month: number,
+  today = todayISO(),
+): Contest[] {
+  return list.filter((contest) => phasesInMonth(contest, year, month, today).length > 0);
 }
 
 function pad(value: number): string {
@@ -180,6 +210,9 @@ export function filterContests(list: Contest[], query: ContestQuery, today = tod
   // space or a lone "（）" degrades to a single token instead of matching all.
   const tokens = tokenize(query.q ?? "");
   const filtered = list.filter((contest) => {
+    // Ended contests are not part of the public catalog, so no filter, search
+    // or month view may bring one back (including `status=ended`).
+    if (isEnded(contest, today)) return false;
     if (tokens.length > 0 && relevance(contest, tokens) === 0) return false;
     if (query.category && query.category !== "all" && contest.category !== query.category) return false;
     if (query.audience && query.audience !== "all" && contest.audience !== query.audience) return false;
@@ -218,9 +251,18 @@ export function filterContests(list: Contest[], query: ContestQuery, today = tod
   });
 }
 
-export function relatedContests(list: Contest[], contest: Contest): Contest[] {
+export function relatedContests(
+  list: Contest[],
+  contest: Contest,
+  today = todayISO(),
+): Contest[] {
   return list
-    .filter((item) => item.id !== contest.id && item.category === contest.category)
+    .filter(
+      (item) =>
+        item.id !== contest.id &&
+        item.category === contest.category &&
+        !isEnded(item, today),
+    )
     .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 3);
 }

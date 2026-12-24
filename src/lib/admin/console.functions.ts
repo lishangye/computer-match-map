@@ -32,8 +32,10 @@ import {
   create as createContest,
   ensureSeeded,
   getBySlug,
+  getPublicBySlug,
   listAll,
   listHiddenSlugs,
+  listPublic,
   remove as removeContest,
   SLUG_RE,
   toPublicContest,
@@ -1425,9 +1427,9 @@ export const listHiddenContestSlugs = createServerFn({ method: "GET" }).handler(
   return listHiddenSlugs();
 });
 
-/** Public catalog for site pages (excludes hidden). */
+/** Public catalog for site pages (excludes hidden and ended contests). */
 export const listPublicContests = createServerFn({ method: "GET" }).handler(async (): Promise<Contest[]> => {
-  const rows = await listAll({ includeHidden: false });
+  const rows = await listPublic();
   return rows.map(toPublicContest);
 });
 
@@ -1442,8 +1444,8 @@ export const publicContestBySlug = createServerFn({ method: "GET" })
   .inputValidator((slug: unknown) => (typeof slug === "string" ? slug : ""))
   .handler(async ({ data: slug }): Promise<Contest | null> => {
     if (!SLUG_RE.test(slug)) return null;
-    const row = await getBySlug(slug);
-    if (!row || row.hidden) return null;
+    const row = await getPublicBySlug(slug);
+    if (!row) return null;
     return toPublicContest(row);
   });
 

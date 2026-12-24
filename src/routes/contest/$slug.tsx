@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import type { Contest, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { ContestNote } from "@/components/contest-note";
@@ -8,7 +8,7 @@ import { StatusChip } from "@/components/status-chip";
 import { TrustBadge, TrustWarning } from "@/components/trust-badge";
 import { SourceList } from "@/components/source-list";
 import { FeedbackForm } from "@/components/feedback-form";
-import { contestIcsEvents, downloadIcs, formatPhaseWhen, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
+import { contestIcsEvents, downloadIcs, formatPhaseWhen, isEnded, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
 import { contestForDetail } from "@/lib/catalog-source";
 import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
@@ -26,15 +26,19 @@ export const Route = createFileRoute("/contest/$slug")({
   // `head()` has no React context, so this loader is what makes a per-contest
   // title and JSON-LD possible. The body reads the same row, so the visible
   // timeline and the JSON-LD dates cannot diverge.
-  loader: async ({ params }): Promise<{ contest: Contest | null; sources: PublicSource[]; origin: string }> => ({
-    contest: await publicContestBySlug({ data: params.slug }).catch(() => null),
+  loader: async ({ params }): Promise<{ contest: Contest; sources: PublicSource[]; origin: string }> => {
+    const contest = await publicContestBySlug({ data: params.slug }).catch(() => null);
+    // Hidden, ended and missing contests all resolve to no public row. Throwing
+    // `notFound` gives the route a real 404 instead of a 200 page that happens
+    // to say "not found", and keeps ended contest content out of SSR/JSON-LD.
+    if (!contest) throw notFound();
     // The registry, not `contest.official_url` plus `extra_links`. Falling back to
     // the old flat list when the registry is empty would hide exactly the records
     // this signal exists to flag -- a contest nobody registered a source for must
     // say so, not quietly render the old unlabelled row.
-    sources: await getContestSources({ data: { slug: params.slug } }).catch(() => []),
-    ...(await seoOriginLoader()),
-  }),
+    const sources = await getContestSources({ data: { slug: params.slug } }).catch(() => []);
+    return { contest, sources, ...(await seoOriginLoader()) };
+  },
   head: ({ match, params, loaderData }) => {
     const lang = langOf(match.search);
     const contest = loaderData?.contest ?? null;
@@ -49,8 +53,22 @@ export const Route = createFileRoute("/contest/$slug")({
       origin: loaderData?.origin,
     });
   },
+  notFoundComponent: ContestNotFound,
   component: ContestDetail,
 });
+
+function ContestNotFound() {
+  const { lang, t } = useI18n();
+  return (
+    <div className="rounded-card border border-fg/10 bg-surface px-6 py-12">
+      <h1 className="text-2xl font-semibold">{t.notFound}</h1>
+      <p className="mt-2 text-sm text-muted">{t.notFoundBody}</p>
+      <Link to="/contest" search={{ lang }} className="mt-6 inline-flex h-11 items-center text-sm font-medium text-accent">
+        {t.back}
+      </Link>
+    </div>
+  );
+}
 
 function ContestDetail() {
   const { slug } = Route.useParams();
@@ -60,6 +78,7 @@ function ContestDetail() {
   // The loader row is the database record (the same one JSON-LD uses). The
   // catalog is that store once the root loader succeeded. Neither path paints
   // the seed file over a row the server already read.
+  const today = todayISO();
   const contest: Contest | undefined = contestForDetail(loaded, catalog, slug);
   // Not in the seed yet — most likely an admin-created contest. Hold the
   // skeleton until the DB catalog settles rather than flashing "not found".
@@ -67,16 +86,8 @@ function ContestDetail() {
     return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;
   }
 
-  if (!contest || hiddenSlugs.includes(contest.slug)) {
-    return (
-      <div className="rounded-card border border-fg/10 bg-surface px-6 py-12">
-        <h1 className="text-2xl font-semibold">{t.notFound}</h1>
-        <p className="mt-2 text-sm text-muted">{t.notFoundBody}</p>
-        <Link to="/contest" search={{ lang }} className="mt-6 inline-flex h-11 items-center text-sm font-medium text-accent">
-          {t.back}
-        </Link>
-      </div>
-    );
+  if (!contest || hiddenSlugs.includes(contest.slug) || isEnded(contest, today)) {
+    return <ContestNotFound />;
   }
 
   const name = lang === "zh" ? contest.name_zh : contest.name_en;
