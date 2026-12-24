@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import type { Lang } from "@/data/types";
+import { MIN_PASSWORD_LENGTH } from "@/lib/account-input";
 import { authClient } from "@/lib/auth/client";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
@@ -32,7 +33,7 @@ function ResetPassword() {
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
-    if (password.length < 5) {
+    if (password.length < MIN_PASSWORD_LENGTH) {
       setError(t.passwordHint);
       return;
     }

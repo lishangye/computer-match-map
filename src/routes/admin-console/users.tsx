@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/account-input";
 import {
   consoleListUsers,
   consoleRevokeSessions,
@@ -23,7 +24,7 @@ function errorText(err: unknown): string {
   if (message === "Bootstrap admin") return "不能降权引导管理员";
   if (message === "Bad name") return "姓名需为 1–80 个字符";
   if (message === "Bad email") return "邮箱格式不正确";
-  if (message === "Bad password") return "密码至少 5 位，最多 128 位";
+  if (message === "Bad password") return `密码至少 ${MIN_PASSWORD_LENGTH} 位，最多 ${MAX_PASSWORD_LENGTH} 位`;
   if (message === "Email taken") return "该邮箱已被其他账号使用";
   if (message === "Unknown user") return "用户不存在";
   return message || "Error";
@@ -223,8 +224,8 @@ function ConsoleUsers() {
                   新密码
                   <input
                     type="password"
-                    minLength={5}
-                    maxLength={128}
+                    minLength={MIN_PASSWORD_LENGTH}
+                    maxLength={MAX_PASSWORD_LENGTH}
                     autoComplete="new-password"
                     placeholder="留空则不修改"
                     value={draft.password}

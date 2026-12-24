@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import type { Contest } from "@/data/types";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/account-input";
 import {
   createApiToken,
   listApiTokens,
@@ -347,7 +348,9 @@ export const consoleUpdateUser = createServerFn({ method: "POST" })
     if (userId.length < 1 || userId.length > 128) throw new Error("Bad input");
     if (name.length < 1 || name.length > 80) throw new Error("Bad name");
     if (email.length > 254 || !EMAIL_RE.test(email)) throw new Error("Bad email");
-    if (password && (password.length < 5 || password.length > 128)) throw new Error("Bad password");
+    if (password && (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH)) {
+      throw new Error("Bad password");
+    }
     return { userId, name, email, password };
   })
   .middleware([authMiddleware])

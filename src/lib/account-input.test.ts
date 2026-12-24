@@ -84,6 +84,15 @@ describe("assertEmailChange", () => {
 });
 
 describe("assertNewPassword", () => {
+  it("pins the documented 8-character floor", () => {
+    // The server's Better Auth config and every guide promise 8 characters.
+    // Deriving the fixtures from the constant alone would let all of them drift
+    // down to 5 together without failing a test.
+    assert.equal(MIN_PASSWORD_LENGTH, 8);
+    assert.equal(assertNewPassword("12345678"), "12345678");
+    assert.throws(() => assertNewPassword("1234567"));
+  });
+
   it("accepts a password at the lower bound", () => {
     // Derived from the failing case by removing exactly one character, so an
     // off-by-one in the bound shows up here rather than in production.

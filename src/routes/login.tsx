@@ -1,6 +1,7 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import type { Lang } from "@/data/types";
+import { MIN_PASSWORD_LENGTH } from "@/lib/account-input";
 import { GROK_PROVIDERS, authClient, grokAuthEnabled, signIn } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useI18n } from "@/lib/i18n";
@@ -30,7 +31,9 @@ function LoginPage() {
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setError("");
-    if (password.length < 5) {
+    // Sign-up must meet the same floor as the server; sign-in stays open to
+    // existing accounts whose password predates it (e.g. the dev bootstrap admin).
+    if (mode === "up" && password.length < MIN_PASSWORD_LENGTH) {
       setError(t.passwordHint);
       return;
     }
