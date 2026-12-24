@@ -11,7 +11,7 @@ Short operational checklist. Not a formal threat model.
 
 ## Secrets and client bundles
 
-- Do **not** put `BETTER_AUTH_SECRET`, Grok client secrets, `DATABASE_URL`, or Agent Bearer tokens in `VITE_*` vars or client code.
+- Do **not** put `BETTER_AUTH_SECRET`, `ATLAS_WEBHOOK_SECRET`, Grok client secrets, `DATABASE_URL`, or Agent Bearer tokens in `VITE_*` vars or client code.
 - `.grok/app-env.json` only carries `VITE_*` build flags — not a secret store.
 - `.env` / `.env.*` are gitignored; never commit them.
 
@@ -19,7 +19,7 @@ Short operational checklist. Not a formal threat model.
 
 - Prefer console-minted tokens (`atlas_…`).
 - DB stores **SHA-256 hash** + short **prefix** only; raw token shown once.
-- Env fallback (`ATLAS_AGENT_TOKEN` / `ADMIN_API_TOKEN`) is full-privilege for contests — treat like a root API key; rotate by changing env.
+- Env fallback (`ATLAS_AGENT_TOKEN` / `ADMIN_API_TOKEN`) grants all non-personal Agent API scopes (personal endpoints still require a user-bound DB token) — treat like a root API key; rotate by changing env.
 - Docs and commits must use placeholders (`atlas_…`, `$TOKEN`), never real Bearer values.
 
 ## Auth hardening already in code

@@ -16,7 +16,7 @@
 - 按账号存储的收藏与私人备忘
 - 独立 **管理控制台**（`/admin-console`）：用户、会话、公告、赛事 CRUD、API Token、审计日志
 - **Agent API**（`/api/agent/v1`）：Bearer Token 的赛事读写 HTTP 接口
-- **已结束赛事自动隐藏**：按 Asia/Shanghai 日历日，某赛事的全部赛段都已结束（`statusOf(contest, todayISO()) === "ended"`）后，会在请求时自动从公开页面、搜索/年历、sitemap、`.ics` 与订阅源中消失；仍保留在管理控制台和 Agent API 中供维护
+- **已结束赛事自动隐藏**：按 Asia/Shanghai 日历日，某赛事的全部赛段都已结束（`statusOf(contest, todayISO()) === "ended"`）后，会在请求时自动从公开页面、搜索/年历、sitemap、`.ics` 与详情路由（返回 404）中消失；仍保留在管理控制台和 Agent API 中供维护
 
 ## 技术栈
 
@@ -26,7 +26,7 @@
 | 应用 / 路由 | Vite 8、TanStack Router、TanStack Start、TanStack Query |
 | 鉴权 | better-auth（邮箱密码 + Grok OAuth 中介） |
 | 数据 | Postgres（`DATABASE_URL`）或本地 PGLite 回退 |
-| 部署 | Nitro / Vercel（`vercel.json`） |
+| 部署 | Nitro / Vercel（`vercel.json`），或独立 Node 服务（`NITRO_PRESET=node-server`） |
 
 ## 快速开始
 
@@ -70,11 +70,14 @@ npm test
 | `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | 可选的 Grok OAuth 中介客户端（Google/X）。两者同时提供才会挂载 OAuth；不提供则只用邮箱密码。 |
 | `GROK_AUTH_ISSUER` | OAuth 中介 Issuer（可选，有默认值）。 |
 | `GROK_PROJECT_ID` | Grok App Builder 部署方注入；标记为已部署（非 preview）模式。自托管 Vercel 在 `NODE_ENV=production` 时无需设置。 |
-| `ATLAS_AGENT_TOKEN` 或 `ADMIN_API_TOKEN` | Agent API 可选环境 Bearer（赛事读写全开）。 |
+| `ATLAS_AGENT_TOKEN` 或 `ADMIN_API_TOKEN` | Agent API 可选环境 Bearer（除个人资源外的全部 scope；个人端点仍需绑定用户的令牌）。 |
+| `ATLAS_AGENT_WEBHOOK_URL` / `ATLAS_WEBHOOK_SECRET` | 可选：环境令牌的回调地址，以及 webhook 投递的 HMAC-SHA256 签名密钥（`X-Atlas-Signature`）。 |
+| `ATLAS_AGENT_CORS_ORIGINS` | 可选：允许浏览器调用 Agent API 的精确 Origin（逗号分隔）；未设置时关闭 CORS。 |
+| `ATLAS_MAIL_WEBHOOK` / `ATLAS_MAIL_LOG_TOKEN` | 可选：邮件转发地址（重置密码 / 摘要投递），以及在日志中打印重置链接的开发期显式开关（`1`）。 |
 
 `VITE_*` 是构建期公开值，会被打进客户端包——不要放密钥，修改后需重新部署。设置 `DATABASE_URL` 时，`migrations/` 下的迁移会在 `npm run build` 期间执行。
 
-自托管 Vercel 配置、Origin 注意事项与生产 fail-closed 说明见 [docs/deployment.md](./docs/deployment.md)。
+自托管 Vercel 或 VPS/node-server 配置、Origin 注意事项与生产 fail-closed 说明见 [docs/deployment.md](./docs/deployment.md)。
 
 ## 管理控制台
 
@@ -103,7 +106,7 @@ src/
   lib/              # 鉴权、赛事存储、Agent 鉴权、管理端函数、数据库
   components/       # UI 组件
   i18n/             # 界面文案词典
-migrations/         # 0001_auth … 0004_contests_store
+migrations/         # 0001_auth … 0008_contest_sources
 docs/               # 项目文档
 scripts/            # with-app-env、migrate、preview 等
 ```

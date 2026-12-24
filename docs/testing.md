@@ -3,7 +3,7 @@
 两层。单元测试不需要任何外部依赖，E2E 需要一个跑起来的 dev server。
 
 ```bash
-npm test            # 单元 + 数据完整性（389 条，无需 server）
+npm test            # 单元 + 数据完整性 + i18n（无需 server）
 npm run typecheck   # tsc --noEmit
 npm run lint
 npm run dev         # 另开一个终端
@@ -27,6 +27,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/lib/agent/rate-limit.test.ts` | 固定窗口计数、窗口滚动、remaining 不为负、key 独立、过期清理 |
 | `src/lib/search.test.ts` | 多词 AND、加权排序、名称前缀加权、纯标点查询不退化为「匹配全部」 |
 | `src/lib/month-grid.test.ts` / `contest.test.ts` / `export.test.ts` | 月历网格、ICS 构造、时区边界、导出导入往返 |
+| `src/lib/contests-store.public.test.ts` | 公开目录边界：`listPublic` / `getPublicBySlug` 过滤已结束与隐藏赛事，保留 periodic、upcoming、ongoing 与最后一天；搜索/分类过滤同样不泄漏已结束赛事 |
 | `src/lib/admin/pagination.test.ts` | 分页裁剪：上限/下限、查询串 `?limit=20` 被采纳、垃圾值退回默认而不是 500、`total` 是全量而非当页、`remaining` 是尾部而非「之前加之后」 |
 | `src/lib/admin/csv.test.ts` | 公式注入（`=`/`+`/`@`/TAB/CR）加前缀防护，**负数保持是数字**、RFC 4180 引号与逗号转义、截断必须上报丢了几行、BOM 是真 U+FEFF |
 | `src/lib/admin/sql-where.test.ts` | 动态筛选的占位符重编号：多段各自从 `$1` 起、两位数 `$10` 不被撕成 `$1`+残字、跳过的 null 段不影响其余编号 |
@@ -50,13 +51,14 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | 变量 | 作用 |
 | --- | --- |
 | `ATLAS_E2E_TOKEN` | 打开 Agent API 认证读写 + 限流套件 |
-| `ATLAS_E2E_ADMIN_EMAIL` / `ATLAS_E2E_ADMIN_PASSWORD` | 打开登录态套件（收藏导出、导入往返、搜索）**与管理后台套件**（下面第 9 个套件） |
-| `ATLAS_E2E_RESET_LINK` | 打开密码重置全链路（从收到的邮件里复制） |
+| `ATLAS_E2E_ADMIN_EMAIL` / `ATLAS_E2E_ADMIN_PASSWORD` | 打开登录态套件（收藏导出、导入往返、搜索）**与管理后台套件** |
+| `ATLAS_E2E_MAIL_DIR` | 指向 `tests/e2e/receiver.mjs` 的邮件落盘目录（服务端需配置 `ATLAS_MAIL_WEBHOOK`），打开密码重置全链路 |
+| `ATLAS_E2E_NEW_PASSWORD` | 可选：重置链路中设置的新密码（默认生成一个唯一值） |
 | `ATLAS_E2E_BASE` | 默认 `http://127.0.0.1:8080` |
 
-### 十五条套件
+### 十六条套件
 
-`routes render`（9 路由 × 2 视口）、`seo head`（抓 SSR 原文）、`ics feed`、`mail status`、`agent api`、`rate limiting`、`signed in`、`search`、`password reset`、`admin console`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`agent personal api`。
+`routes render`（9 路由 × 2 视口）、`seo head`（抓 SSR 原文）、`ics feed`、`mail status`、`agent api`、`rate limiting`、`signed in`、`search`、`password reset`、`admin console`、`ended contests hidden publicly`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`agent personal api`。
 
 管理后台套件覆盖：页面不出现明文引导密码、收藏卡片指向收藏页、公告**可编辑**（且英文正文可见可校对）、列表总数是真实值、审计日志按 `action` 前缀筛选并导出 CSV（带 BOM）、批量操作拒绝空改动、赛段编辑器拒绝假日期并**点名行号**、热度排序预览、备份 JSON 不含账号与会话数据。
 
@@ -66,7 +68,8 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 
 - `announcement feeds`：`/feed.xml` 与 `/atom.xml` 结构闭合、RSS 用 RFC 822 而 Atom 用 ISO 8601、条目链接是绝对地址、首页有 `<link rel="alternate">` 指向它（**没有任何页面链接的 feed 等于不存在**）
 - `trust signals + corrections`：详情页必须给出四种判定之一；**`fresh` 必须同时显示「未人工核对」**（刚写入不等于核对过，这是整个功能的意义）；匿名可提交纠错
-- `information sources`：**逐场扫 18 场比赛**，每场都必须有已登记的源头；未核对的源头**不得显示任何日期**（这条最容易被「顺手用更新时间补上」破坏）；标记已核对后再存一次表单，日期必须原样保留——**保存标签不是核对过**
+- `ended contests hidden publicly`：已结束赛事不得出现在首页、列表、年历、sitemap 与 `.ics` 中，详情路由返回 404/410 且不泄漏赛事内容；管理后台与 Agent API 仍可读，供维护
+- `information sources`：**逐场扫公开赛事目录中的每一场**，每场都必须有已登记的源头；未核对的源头**不得显示任何日期**（这条最容易被「顺手用更新时间补上」破坏）；标记已核对后再存一次表单，日期必须原样保留——**保存标签不是核对过**
 - `reminders`：面板允许为空（没到期就不显示），但**不允许出现负数倒计时或乱序**
 - `agent personal api`：未绑定用户的令牌访问收藏/备忘必须 **403 且错误码是 `token_not_user_scoped`**，不能悄悄落到某个默认身份；`?scope=all` 的公开提醒不需要绑定用户
 

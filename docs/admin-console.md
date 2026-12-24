@@ -57,6 +57,9 @@ Server entry points live in `src/lib/admin/console.functions.ts`. Client-side he
 | `sql-where.ts` | Parameterized dynamic filters (see “Dynamic SQL” below) |
 | `contest-diff.ts` | Pure before/after diff for a contest write |
 | `season-editor.ts` | `season` / `extra_links` encode-decode-validate |
+| `bulk.ts` | Batch-edit payload validation |
+| `popularity.ts` | Rank preview, matching the public `hot` sort |
+| `ui.tsx` / `paging-ui.ts` | Components vs. hooks/download helper (Fast Refresh) |
 
 Server entry points for the source registry live in their own module,
 `src/lib/admin/sources.functions.ts`, not in `console.functions.ts`. That module is
@@ -95,9 +98,6 @@ The "needs attention" panel is a `left join` from `contests`, so a contest with
 The coverage counts there answer a different question from `coverage.state`: a
 contest whose only sources are aggregators has no authoritative source whatever its
 `verified_at` says, which is what `lacksFirstParty` reports.
-| `bulk.ts` | Batch-edit payload validation |
-| `popularity.ts` | Rank preview, matching the public `hot` sort |
-| `ui.tsx` / `paging-ui.ts` | Components vs. hooks/download helper (Fast Refresh) |
 
 ## Every list is paged and says so
 
@@ -146,7 +146,7 @@ The rules live in `src/lib/admin/season-editor.ts` as pure functions and are uni
 
 ### Batch edits
 
-Select rows, then choose *hidden*, *featured* and/or *popularity`. Each field is tri-state: an untouched checkbox means **leave alone**, which is different from `false` (set to false). A request that changes nothing is refused rather than reported as success, and a malformed slug aborts the whole batch — half-applying is worse than refusing.
+Select rows, then choose *hidden*, *featured* and/or *popularity*. Each field is tri-state: an untouched checkbox means **leave alone**, which is different from `false` (set to false). A request that changes nothing is refused rather than reported as success, and a malformed slug aborts the whole batch — half-applying is worse than refusing.
 
 ### `popularity` is manual, and load-bearing
 
@@ -195,7 +195,7 @@ Binding is an attribute of the token, never a request parameter. A `?user=` argu
 
 ### Webhooks
 
-`webhook_url` is validated at mint time (http/https public addresses only; private ranges, loopback and the cloud metadata address are refused immediately) and is dispatched on every agent mutation with an HMAC-SHA256 signature. Delivery failure never fails the mutation — the write is already committed, and a 500 would invite the client to retry a create.
+`webhook_url` is validated at mint time (HTTPS public addresses; loopback may use HTTP for a local receiver, while private ranges, `.internal`/`.local` names and the cloud metadata address are refused immediately) and is dispatched on every agent mutation. When `ATLAS_WEBHOOK_SECRET` is set, `X-Atlas-Signature` carries an HMAC-SHA256 over `<timestamp>.<raw body>`. Delivery failure never fails the mutation — the write is already committed, and a 500 would invite the client to retry a create.
 
 The **投递记录** panel on the same page lists every attempt: event, target slug, URL, status, duration, and error, paged and filterable by `token_id`. The table, the writer and the query function all existed while nothing could read them, and the form field was labelled “预留” — so a callback that had been 404ing for a month was indistinguishable from one that worked.
 
@@ -248,4 +248,4 @@ does not compose a condition — it fails at the database. Dynamic filters are b
 | `system_meta` | One key, `bootstrap_admin_user_id`. No UI warranted. |
 | `contest_overrides` | **Dropped** in `migrations/0006_admin_completion.sql`. The admin write path moved `hidden` / `note_zh` / `note_en` onto `contests`; the only remaining read was the one-time legacy merge inside `ensureSeeded`. Keeping a table whose name implies an override mechanism that no longer exists is worse than removing it — the next reader assumes two sources of truth and looks for the one that is not wired up. `contests` is authoritative, so no data was copied forward. |
 
-Site-wide configuration (name, domain, navigation, social) is **not** in the database — it lives in `src/lib/site.json` and ships with the code, so changing it means a deploy. That is a deliberate trade: the operational surface an admin can change is contests, notices, accounts, and the source registry, and nothing else.
+Site-wide configuration (name, navigation, copy, social card) is **not** in the database — it lives in code (`src/i18n/dictionary.ts`, `src/lib/og/site.json`, components) and the public origin comes from `ATLAS_PUBLIC_ORIGIN`, so changing it means a deploy. That is a deliberate trade: the operational surface an admin can change is contests, notices, accounts, feedback, and the source registry, and nothing else.

@@ -23,7 +23,7 @@ Without a DB token, set either:
 - `ADMIN_API_TOKEN`
 - `ATLAS_AGENT_TOKEN`
 
-Value = full plaintext secret. Agent sends `Authorization: Bearer <secret>`; scopes are treated as full contests read+write.
+Value = full plaintext secret. Agent sends `Authorization: Bearer <secret>`; it receives all non-personal scopes (`contests:read`, `contests:write`, `notices:read`, `reminders:read`, `feedback:write`) and is never user-bound, so personal endpoints still return 403 `token_not_user_scoped`.
 
 ## 2. Auth scheme
 
@@ -31,7 +31,7 @@ Value = full plaintext secret. Agent sends `Authorization: Bearer <secret>`; sco
 Authorization: Bearer <token>
 ```
 
-No cookie dependency. CORS allows simple cross-origin Bearer (`Access-Control-Allow-Origin: *`).
+No cookie dependency. CORS is **off by default** (no `Access-Control-Allow-Origin`); set `ATLAS_AGENT_CORS_ORIGINS` to a comma-separated list of exact origins (or `*`) to opt browser clients in. `Vary: Origin` is always sent.
 
 Resolution order:
 
@@ -42,7 +42,7 @@ Resolution order:
 
 | Method | Path | Scope | Notes |
 |--------|------|-------|-------|
-| GET | `/api/agent/v1/health` | none | `{ status, version, service }` |
+| GET | `/api/agent/v1/health` | none | `{ status, version, service, endpoints }` (index with `userBound` flags) |
 | GET | `/api/agent/v1/contests` | `contests:read` | query: `q`, `category`, `include_hidden=1` |
 | GET | `/api/agent/v1/contests/:slug` | `contests:read` | `include_hidden=1` optional |
 | POST | `/api/agent/v1/contests` | `contests:write` | create; body = Contest fields |
@@ -101,7 +101,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 # Upcoming deadlines — ?scope=all works with an unbound token
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$BASE/api/agent/v1/reminders?scope=all&leadDays=21"
+  "$BASE/api/agent/v1/reminders?scope=all&lead_days=21"
 
 # Personal resources: require a token bound to a user (userBound in /health)
 curl -s -H "Authorization: Bearer $TOKEN" \
@@ -114,7 +114,7 @@ curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/j
 # File a correction (anonymous is allowed)
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$BASE/api/agent/v1/feedback" \
-  -d '{"kind":"wrong_date","contestSlug":"noip","body":"决赛日期写错了"}'
+  -d '{"kind":"correction","contestSlug":"noip","body":"决赛日期写错了，应为 12 月 1 日"}'
 ```
 
 ## 3b. Personal resources and user-bound tokens
@@ -165,7 +165,7 @@ Mutating calls write `audit_logs` with:
 Path: `/admin-console/contests`
 
 - List + search
-- **Create** / **Edit** full Contest fields (including season / `extra_links` JSON)
+- **Create** / **Edit** full Contest fields (with structured row editors for `season` / `extra_links`)
 - **Hide** toggle and operator notes
 - **Delete** (confirm)
 
@@ -173,12 +173,14 @@ Table: `contests` (JSONB `payload` + index columns). Static `src/data/contests.t
 
 ## 6. Webhooks
 
-**Shipped.** `admin_api_tokens.webhook_url` is dispatched on contest writes by
-`announceContestWrite` (`src/lib/admin/announce.server.ts`).
+**Shipped.** `admin_api_tokens.webhook_url` (or `ATLAS_AGENT_WEBHOOK_URL` for the env
+token) is dispatched on contest writes by `announceContestWrite`
+(`src/lib/admin/announce.server.ts`).
 
 - Events: `contest.created` / `contest.updated` / `contest.deleted`
-- `POST <webhook_url>` JSON: `{ "event", "slug", "at", "actor" }`
-- Signature: `X-Atlas-Signature`, HMAC-SHA256 over the raw body with the token's secret
+- `POST <webhook_url>` JSON: `{ "event", "slug", "data" }` — `data` is the contest payload, or `{ "slug", "deleted": true }` for a delete
+- Headers: `X-Atlas-Event` and `X-Atlas-Timestamp`; when `ATLAS_WEBHOOK_SECRET` is set, `X-Atlas-Signature: sha256=<hex>` is HMAC-SHA256 over `<timestamp>.<raw body>`
+- URL validation at save time: HTTPS public addresses, with HTTP allowed only for loopback local receivers; private ranges, `.internal`/`.local` names and cloud metadata addresses are refused
 - At most **50** endpoints per write, so one admin edit cannot fan out without bound
 - The same write also notifies users who favorited that contest
 

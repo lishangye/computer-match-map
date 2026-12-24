@@ -322,4 +322,5 @@ Vary: Origin      Access-Control-Allow-Origin: null
 需要一个能连的 Postgres（设置 `DATABASE_URL` 后重启产物），本机没有。
 
 第 4 点是独立于上面任何前提的行为问题：它把「配置错了」变成「服务没了」。
-**未改动**——是否要把它改成显式报错页属于生产 fail-closed 语义的取舍，留给决策。
+后续 `src/lib/db.ts` 已改为吞掉 bootstrap rejection、清除初始化槽位：进程保持存活，下一次
+`getSql()` 在请求内重试并抛出可记录的 500，不再因 unhandled rejection 退出。
