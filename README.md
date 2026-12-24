@@ -46,20 +46,31 @@ npm test
 
 ## Environment variables
 
-Server-only (never put secrets in client bundles):
+### Required for self-hosted Vercel + auth
 
 | Variable | Role |
 |----------|------|
-| `DATABASE_URL` | Postgres connection string. Absent → PGLite for local/preview. |
-| `BETTER_AUTH_SECRET` | Session signing secret. **Required in production** (fail-closed). |
-| `BETTER_AUTH_URL` | Public app origin for Better Auth. |
+| `DATABASE_URL` | **Pooled** Postgres connection string (e.g. Neon pooler). Also used by migrations during `npm run build`. Absent → PGLite for local/preview. |
+| `BETTER_AUTH_SECRET` | Session signing secret. **Required in production** (missing → fail-closed). |
+| `BETTER_AUTH_URL` | Public app origin for Better Auth. Vercel preview hosts are not added to `trustedOrigins`. |
+| `ATLAS_PUBLIC_ORIGIN` | Public site origin for canonical/feed URLs (recommended/required in production). |
+| `BOOTSTRAP_ADMIN_EMAIL` | Email seeded for the Admin Console bootstrap admin. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Password for that account; use **≥ 8 characters** in production. |
+| `VITE_AUTH_ENABLED` | Build-time public flag; set `"true"` for real email/password login. |
+| `VITE_GROK_AUTH_ENABLED` | Build-time public flag; set `"false"` to hide Google/X broker buttons on self-hosted deployments without the broker (default visible). |
+
+### Optional / federation
+
+| Variable | Role |
+|----------|------|
+| `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | Optional Grok OAuth broker client (Google/X). Both required together to mount OAuth; absent → email/password only. |
 | `GROK_AUTH_ISSUER` | OAuth broker issuer (optional; has default). |
-| `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | Broker client. **Required in production** with secret. |
-| `GROK_PROJECT_ID` | Set by deployer; marks deployed (non-preview) mode. |
-| `VITE_AUTH_ENABLED` | Build flag (`"false"` disables auth UI). |
+| `GROK_PROJECT_ID` | Set by Grok App Builder deployer; marks deployed (non-preview) mode. Not needed for Vercel when `NODE_ENV=production`. |
 | `ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN` | Optional env Bearer for Agent API (full contests scopes). |
 
-See [docs/deployment.md](./docs/deployment.md) for production fail-closed behavior.
+`VITE_*` flags are build-time public values inlined into the client bundle — never put secrets there, and redeploy after changing them. Migrations under `migrations/` run during `npm run build` when `DATABASE_URL` is set.
+
+See [docs/deployment.md](./docs/deployment.md) for self-hosted Vercel setup, origin/trustedOrigins notes, and production fail-closed behavior.
 
 ## Admin console
 

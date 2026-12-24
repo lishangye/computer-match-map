@@ -1,37 +1,70 @@
 # Deployment
 
-## Build and migrate
+## Self-hosted Vercel (no Grok App Builder broker)
 
-```bash
-npm run build
-```
+Contest Atlas can run on Vercel with its own Postgres and Better Auth using
+email/password sign-in + the bootstrap Admin Console account. Grok OAuth
+federation is optional.
 
-Runs Vite/Nitro production build, then `npm run db:migrate` (`scripts/migrate.mjs`), which applies new files under `migrations/` once (tracked in `_migrations`).
+1. Create a Postgres database (Neon works well) and copy its **pooled**
+   connection string into `DATABASE_URL`.
+2. Import the repo into Vercel and set the environment variables listed below
+   for Production (and Preview if you want previews to boot with the same DB).
+3. Deploy. `npm run build` runs `vite build` followed by `npm run db:migrate`, so
+   pending migrations under `migrations/` are applied during the build using
+   `DATABASE_URL`.
+4. Open `/login` and sign in with `BOOTSTRAP_ADMIN_EMAIL` /
+   `BOOTSTRAP_ADMIN_PASSWORD`, then rotate the password from the account page.
+   The bootstrap admin is seeded idempotently on first boot.
 
-Target shape: Nitro on Vercel (`vercel.json`). Deployer typically injects project env vars (including `GROK_PROJECT_ID`).
-
-## Environment variables
-
-### Required for real Postgres + auth in production
+### Required environment variables — self-hosted Vercel
 
 | Variable | Notes |
 |----------|--------|
-| `DATABASE_URL` | Postgres URL. With `GROK_PROJECT_ID` set, missing DB URL fails closed. |
-| `BETTER_AUTH_SECRET` | Session signing. Missing in production → fail-closed. |
-| `BETTER_AUTH_URL` | Public origin (scheme + host) for Better Auth. |
-| `GROK_AUTH_CLIENT_ID` | Broker OAuth client id. |
-| `GROK_AUTH_CLIENT_SECRET` | Broker OAuth client secret. |
-| `GROK_PROJECT_ID` | Marks deployed app (non-workspace-preview). |
+| `DATABASE_URL` | **Pooled** Postgres connection string (e.g. Neon pooler URL). Used at runtime and by `npm run db:migrate` during `npm run build`. With `GROK_PROJECT_ID` set, missing DB URL fails closed. |
+| `BETTER_AUTH_SECRET` | Long random secret for session signing/encryption (e.g. `openssl rand -hex 32`). **Required in production**; missing → auth fails closed. |
+| `BETTER_AUTH_URL` | Public production origin (scheme + host), e.g. `https://contest-atlas.example`. Used as Better Auth's base URL and the trusted origin for credentialed requests. |
 | `ATLAS_PUBLIC_ORIGIN` | **Set this in production.** The site's own origin, e.g. `https://contest-atlas.example`. See “Host header” below. |
+| `BOOTSTRAP_ADMIN_EMAIL` | Email seeded for the built-in Admin Console account. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Password seeded for that account. Use **≥ 8 characters** in production; the default `admin` is dev-only and must not be used on a public deployment. |
+| `VITE_AUTH_ENABLED` | **Build-time public flag.** Set to `true` to enable the login UI and real auth. `"false"` forces the dev-user fallback. |
+| `VITE_GROK_AUTH_ENABLED` | **Build-time public flag.** Set to `false` on self-hosted deployments without the Grok broker; hides the Google/X buttons on `/login` and sign-in gates. Default is visible for backward compatibility with Grok deployments. |
 
 ### Optional / situational
 
 | Variable | Notes |
 |----------|--------|
-| `GROK_AUTH_ISSUER` | Broker issuer; code has a default if unset. |
-| `VITE_AUTH_ENABLED` | `"false"` disables auth UI at build time. Deployed builds usually force `"true"`. |
+| `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | Optional Grok auth broker federation client. Grok OAuth (Google/X) is mounted **only when both** are present; when absent in production, email/password auth works without them. Providing just one logs a warning and disables Grok OAuth. |
+| `GROK_AUTH_ISSUER` | Broker issuer; code has a default if unset. Only relevant with broker federation. |
+| `GROK_PROJECT_ID` | Marks a deployed Grok App Builder app (non-workspace-preview) and enables production auth gating. Not needed for self-hosted Vercel when `NODE_ENV=production`. |
 | `ATLAS_AGENT_TOKEN` | Plain Bearer secret for Agent API (full contests scopes). Prefer DB-minted tokens for rotation. |
 | `ADMIN_API_TOKEN` | Alias accepted the same as `ATLAS_AGENT_TOKEN`. |
+| `ATLAS_ANNOUNCE_BUDGET_MS` | Time budget for announcement/notification fan-out (default `8000`). |
+
+### Build-time `VITE_*` flags
+
+`VITE_AUTH_ENABLED` and `VITE_GROK_AUTH_ENABLED` are **public, build-time**
+flags: Vite inlines them into the client bundle, so they are visible to anyone
+and changing them requires a fresh build/redeploy. Never put secrets in `VITE_*`
+variables. Server-only secrets (`DATABASE_URL`, `BETTER_AUTH_SECRET`,
+`BOOTSTRAP_ADMIN_PASSWORD`, Grok client secrets, Agent tokens) belong in
+non-`VITE_` variables.
+
+### Vercel preview hosts and `trustedOrigins`
+
+When `BETTER_AUTH_URL` is set, Better Auth trusts that origin plus local
+loopback dev origins. **Vercel preview deployment hosts (`*.vercel.app`) are not
+in `trustedOrigins`**, so credentialed email/password POSTs made from a preview
+host can fail with `Invalid origin`. Use the production domain for sign-in; if
+you need working auth on preview deployments, that host must be added to the
+origin allowlist in code/config before relying on it.
+
+### Migrations during build
+
+`npm run build` is `vite build && npm run db:migrate`. `scripts/migrate.mjs`
+connects to `DATABASE_URL`, applies pending `migrations/*.sql` files once each
+(tracked in `_migrations`), and is safe to re-run. Without `DATABASE_URL` the
+migrate step logs and skips (local PGLite migrates itself at startup).
 
 ### Host header — set `ATLAS_PUBLIC_ORIGIN`
 
@@ -70,14 +103,26 @@ Keep it comfortably under the platform's own request timeout.
 
 ### Local / preview only
 
-Without `GROK_PROJECT_ID`, the app may use PGLite and process-local preview secrets for Better Auth. **Never rely on preview defaults in production.**
+Without `NODE_ENV=production` / `GROK_PROJECT_ID`, the app may use PGLite and
+process-local preview secrets for Better Auth, and falls back to the shared
+preview Grok OAuth client if no broker credentials are injected. **Never rely on
+preview defaults in production.**
 
 ## Production fail-closed
 
-From `src/lib/auth/server.ts` (summary):
+From `src/lib/auth/server.ts` / `src/lib/auth/auth-config.mjs` (summary):
 
-- If production/deployed and `BETTER_AUTH_SECRET` or Grok client id/secret is missing → federated auth is disabled; preview secret fallback is refused.
-- If `GROK_PROJECT_ID` is set but `DATABASE_URL` is missing → fail-closed messaging (no silent insecure DB).
+- If production/deployed and `BETTER_AUTH_SECRET` is missing → auth fails closed:
+  email/password and federated auth are disabled and preview secret fallback is
+  refused.
+- Grok OAuth is optional: it is mounted only when **both**
+  `GROK_AUTH_CLIENT_ID` and `GROK_AUTH_CLIENT_SECRET` are present. Missing broker
+  credentials do **not** disable email/password auth; a partial pair disables
+  only Grok OAuth with a warning.
+- If `GROK_PROJECT_ID` is set but `DATABASE_URL` is missing → fail-closed
+  messaging (no silent insecure DB).
+- `VITE_AUTH_ENABLED=false` forces auth off (dev user with no DB, fail-closed
+  when a DB is configured).
 
 ## Agent tokens in production
 
@@ -85,7 +130,10 @@ Prefer Admin Console–minted tokens (`atlas_…`) stored only as hashes. If usi
 
 ## Bootstrap admin
 
-After first migrate/boot, change `admin@example.com` / `admin` immediately. See [security.md](./security.md).
+Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (≥ 8 chars) before
+exposing a production deployment. Without overrides the dev seed is
+`admin@example.com` / `admin` — rotate immediately anywhere shared. See
+[security.md](./security.md) and [admin-console.md](./admin-console.md).
 
 ## Health check
 

@@ -46,20 +46,31 @@ npm test
 
 ## 环境变量
 
-仅服务端（切勿把密钥打进客户端包）：
+### 自托管 Vercel + 鉴权必填
 
 | 变量 | 作用 |
 |------|------|
-| `DATABASE_URL` | Postgres 连接串。未设置则用 PGLite（本地/预览）。 |
+| `DATABASE_URL` | **池化（pooled）** Postgres 连接串（如 Neon pooler）。`npm run build` 中的迁移也使用它。未设置则本地/预览用 PGLite。 |
 | `BETTER_AUTH_SECRET` | 会话签名密钥。**生产必填**（缺则 fail-closed）。 |
-| `BETTER_AUTH_URL` | Better Auth 使用的公开站点 Origin。 |
+| `BETTER_AUTH_URL` | Better Auth 使用的公开站点 Origin。Vercel preview 域名不会自动加入 `trustedOrigins`。 |
+| `ATLAS_PUBLIC_ORIGIN` | 站点公开 Origin，用于 canonical / feed 链接（生产建议必填）。 |
+| `BOOTSTRAP_ADMIN_EMAIL` | 管理控制台引导管理员邮箱。 |
+| `BOOTSTRAP_ADMIN_PASSWORD` | 该账号密码；生产环境请使用 **≥ 8 位**。 |
+| `VITE_AUTH_ENABLED` | 构建期公开开关；自托管登录设为 `"true"`。 |
+| `VITE_GROK_AUTH_ENABLED` | 构建期公开开关；未接 Grok 中介时设为 `"false"` 隐藏 Google/X 按钮（默认显示）。 |
+
+### 可选 / 联邦登录
+
+| 变量 | 作用 |
+|------|------|
+| `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | 可选的 Grok OAuth 中介客户端（Google/X）。两者同时提供才会挂载 OAuth；不提供则只用邮箱密码。 |
 | `GROK_AUTH_ISSUER` | OAuth 中介 Issuer（可选，有默认值）。 |
-| `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | 中介客户端。生产与 secret **同时必填**。 |
-| `GROK_PROJECT_ID` | 部署方注入；标记为已部署（非 preview）模式。 |
-| `VITE_AUTH_ENABLED` | 构建开关（`"false"` 关闭鉴权 UI）。 |
+| `GROK_PROJECT_ID` | Grok App Builder 部署方注入；标记为已部署（非 preview）模式。自托管 Vercel 在 `NODE_ENV=production` 时无需设置。 |
 | `ATLAS_AGENT_TOKEN` 或 `ADMIN_API_TOKEN` | Agent API 可选环境 Bearer（赛事读写全开）。 |
 
-生产 fail-closed 说明见 [docs/deployment.md](./docs/deployment.md)。
+`VITE_*` 是构建期公开值，会被打进客户端包——不要放密钥，修改后需重新部署。设置 `DATABASE_URL` 时，`migrations/` 下的迁移会在 `npm run build` 期间执行。
+
+自托管 Vercel 配置、Origin 注意事项与生产 fail-closed 说明见 [docs/deployment.md](./docs/deployment.md)。
 
 ## 管理控制台
 

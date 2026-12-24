@@ -4,9 +4,9 @@ Short operational checklist. Not a formal threat model.
 
 ## Bootstrap credentials
 
-- Seeded account: `admin@example.com` / `admin` (name `admin`).
+- Dev default seed: `admin@example.com` / `admin` (name `admin`). Override with `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`; use a password of **8+ characters** in production.
 - **Rotate immediately** on any shared, staging, or production instance.
-- After rotation, raise Better Auth `minPasswordLength` back to 8+ (temporarily 5 for the seed).
+- Better Auth `minPasswordLength` is 8.
 - Ordinary sign-up never becomes admin by itself.
 
 ## Secrets and client bundles
