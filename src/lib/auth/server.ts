@@ -12,17 +12,20 @@
  * each provider's `idp` hint.
  *
  * Tri-mode:
- *   - Deployed: the deployer injects a per-app `GROK_AUTH_*` + `BETTER_AUTH_URL`
- *     + `DATABASE_URL`, so real federated auth is persisted in Postgres.
+ *   - Deployed (Grok App Builder or self-hosted Vercel): `BETTER_AUTH_SECRET` +
+ *     `BETTER_AUTH_URL` + `DATABASE_URL` enable email/password auth persisted in
+ *     Postgres. Grok federation is optional: when both `GROK_AUTH_CLIENT_ID` and
+ *     `GROK_AUTH_CLIENT_SECRET` are present, the deployer's per-app broker client
+ *     is mounted; when absent, only email/password is offered.
  *   - Sandbox live preview: no injection -> falls back to the shared **preview
  *     client** (`./preview`) and derives the preview's `https://*.grok-sandbox.com`
  *     origin from the request, so real sign-in works (no demo users). Sessions
  *     and identities persist in the embedded PGLite DB (same DB as app data);
  *     the process restart wipes both. Live-preview iframe clients use a bearer
  *     token (partitioned cookies) — see `client.ts`.
- *   - Off (`VITE_AUTH_ENABLED=false`, the shipped default): no providers;
- *     `requireUserId` resolves a dev user with no database configured, and
- *     throws fail-closed once `DATABASE_URL` is set (see `verify.server.ts`).
+ *   - Off (`VITE_AUTH_ENABLED=false`): no providers; `requireUserId` resolves a
+ *     dev user with no database configured, and throws fail-closed once
+ *     `DATABASE_URL` is set (see `verify.server.ts`).
  *
  * NEVER import this from client code — it pulls in `pg` + the preview secret +
  * server-only Better Auth internals. The client uses `@/lib/auth/client`;
@@ -36,7 +39,8 @@ import { getCookie } from "@tanstack/react-start/server";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
-import { emailAndPasswordEnabled } from "./email-password";
+import { resolveAuthConfig } from "./auth-config.mjs";
+import { emailAndPasswordEnabled as emailPasswordFeatureEnabled } from "./email-password";
 import { mailLogUrl, sendMail } from "./mailer";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
@@ -49,7 +53,8 @@ import {
 } from "./preview";
 
 // Kick (and share) PGLite bootstrap as soon as the auth server module loads,
-// then seed the dedicated bootstrap admin (admin/admin — temporary).
+// then seed the dedicated bootstrap admin from BOOTSTRAP_ADMIN_EMAIL /
+// BOOTSTRAP_ADMIN_PASSWORD (published admin/admin fallback is dev-only).
 void ensureDbReady().then(async () => {
   try {
     const { ensureBootstrapAdmin } = await import("./bootstrap-admin.server");
@@ -79,49 +84,27 @@ const env = (key: string): string | undefined => {
   return value ? value : undefined;
 };
 
-/**
- * Production / deployed = NODE_ENV=production OR GROK_PROJECT_ID injected by
- * the deployer. In that mode we NEVER fall back to the preview client secret
- * or a process-local random BETTER_AUTH_SECRET — missing creds disable auth
- * (fail closed) rather than quietly using insecure defaults.
- */
-const isProductionAuth =
-  process.env.NODE_ENV === "production" || Boolean(env("GROK_PROJECT_ID"));
+// Production / deployed = NODE_ENV=production OR GROK_PROJECT_ID injected by
+// the deployer. In that mode BETTER_AUTH_SECRET is required and we NEVER fall
+// back to the preview client secret or a process-local random secret — missing
+// secrets fail closed rather than quietly using insecure defaults.
+const authConfig = resolveAuthConfig(process.env, {
+  previewClientId: PREVIEW_CLIENT_ID,
+  previewClientSecret: PREVIEW_CLIENT_SECRET,
+});
+for (const message of authConfig.errors) console.error(message);
+for (const message of authConfig.warnings) console.warn(message);
 
-// Explicit off-switch. The deployer sets `VITE_AUTH_ENABLED=true` when it
-// provisions auth; set it to "false" to force auth off everywhere (dev user).
-const authDisabled = env("VITE_AUTH_ENABLED") === "false";
+const isProductionAuth = authConfig.isProductionAuth;
+const injectedSecret = authConfig.injectedSecret;
 
 // Broker federation creds: the deployer injects a per-app client when deployed;
-// preview/dev may use the shared live-preview client (see `./preview`).
+// preview/dev may use the shared live-preview client (see `./preview`). Grok is
+// optional in production — when absent, email/password auth still runs.
 const grokIssuer = env("GROK_AUTH_ISSUER") ?? GROK_ISSUER_DEFAULT;
-const injectedClientId = env("GROK_AUTH_CLIENT_ID");
-const injectedClientSecret = env("GROK_AUTH_CLIENT_SECRET");
-const injectedSecret = env("BETTER_AUTH_SECRET");
 
-const productionCredsMissing =
-  isProductionAuth &&
-  (!injectedSecret || !injectedClientId || !injectedClientSecret);
-
-if (productionCredsMissing) {
-  console.error(
-    "[auth] PRODUCTION FAIL-CLOSED: missing BETTER_AUTH_SECRET and/or GROK_AUTH_CLIENT_ID/SECRET. " +
-      "Federated auth disabled — refusing preview secret fallback.",
-  );
-}
-
-const grokClientId = productionCredsMissing
-  ? undefined
-  : (injectedClientId ?? (isProductionAuth ? undefined : PREVIEW_CLIENT_ID));
-const grokClientSecret = productionCredsMissing
-  ? undefined
-  : (injectedClientSecret ?? (isProductionAuth ? undefined : PREVIEW_CLIENT_SECRET));
-
-/** True when federated sign-in is active (real auth is enforced). */
-export const authConfigured =
-  !authDisabled &&
-  !productionCredsMissing &&
-  Boolean(grokClientId && grokClientSecret);
+/** True when real auth is enforced (email/password and/or federated). */
+export const authConfigured = authConfig.authConfigured;
 
 // This app's own Better Auth origin. When deployed the deployer injects the
 // public URL. In the sandbox live preview there's no fixed URL (each preview gets
@@ -165,13 +148,6 @@ const trustedOrigins: string[] = explicitBaseURL
 
 const databaseUrl = env("DATABASE_URL");
 
-if (isProductionAuth && env("GROK_PROJECT_ID") && !databaseUrl) {
-  console.error(
-    "[auth] PRODUCTION FAIL-CLOSED: GROK_PROJECT_ID set but DATABASE_URL missing — " +
-      "persisted auth/sessions cannot run safely.",
-  );
-}
-
 // Static broker OAuth endpoints (skip OIDC discovery on every sign-in / callback).
 // Discovery would cost an extra network hop to the broker before the popup can
 // even redirect to Google/X — the live-preview popup felt stuck on the app for
@@ -195,12 +171,12 @@ export const SESSION_TOKEN_COOKIE = "__Host-grok-auth.session_token";
 
 // Built separately so the `betterAuth({...})` call stays easy to edit without
 // breaking brackets (models often trip on the conditional plugin spread).
-const grokOAuthPlugin = authConfigured
+const grokOAuthPlugin = authConfig.grokOAuthEnabled
   ? genericOAuth({
       config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
         providerId,
-        clientId: grokClientId as string,
-        clientSecret: grokClientSecret as string,
+        clientId: authConfig.grokClientId as string,
+        clientSecret: authConfig.grokClientSecret as string,
         // Prefer static endpoints over `discoveryUrl` so initiating (and
         // completing) OAuth does not wait on a broker discovery fetch.
         authorizationUrl: grokAuthorizationUrl,
@@ -283,7 +259,7 @@ export const auth = betterAuth({
   // fire-and-forget: `sendMail` never throws, so a missing mail provider logs
   // rather than 500-ing the reader. The admin console surfaces that state
   // explicitly so a silent no-op is visible to the operator.
-  ...(emailAndPasswordEnabled && !productionCredsMissing
+  ...(emailPasswordFeatureEnabled && authConfig.emailAndPasswordEnabled
     ? {
         emailAndPassword: {
           enabled: true,

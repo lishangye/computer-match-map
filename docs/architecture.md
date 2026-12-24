@@ -48,7 +48,7 @@ Nitro / Vite SSR server
 ## Auth model
 
 1. **Preview / local without `GROK_PROJECT_ID`:** may use process-local preview secrets and PGLite.
-2. **Production / deployed (`GROK_PROJECT_ID` or `NODE_ENV=production`):** missing `BETTER_AUTH_SECRET` or `GROK_AUTH_CLIENT_ID`/`SECRET` → **fail-closed** (federated auth disabled; no insecure preview fallback). `GROK_PROJECT_ID` without `DATABASE_URL` also fails closed.
+2. **Production / deployed (`GROK_PROJECT_ID` or `NODE_ENV=production`):** missing `BETTER_AUTH_SECRET` → **fail-closed** (email/password and federated auth disabled; no insecure preview fallback). Grok OAuth is optional and mounts only when both `GROK_AUTH_CLIENT_ID` and `GROK_AUTH_CLIENT_SECRET` are present; without them, email/password auth runs on its own. `GROK_PROJECT_ID` without `DATABASE_URL` also fails closed.
 3. Email/password is enabled for Atlas (`src/lib/auth/email-password.ts`). `minPasswordLength` is **8**; the bootstrap password is overridable via `BOOTSTRAP_ADMIN_PASSWORD` so the floor no longer has to accommodate the five-letter default.
 4. Admin console requires signed-in user + `profiles.role === 'admin'`.
 

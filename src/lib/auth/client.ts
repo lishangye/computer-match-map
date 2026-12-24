@@ -38,6 +38,14 @@ export const authClient = createAuthClient({
  */
 export const authEnabled = import.meta.env.VITE_AUTH_ENABLED !== "false";
 
+/**
+ * Whether the federated Google/X buttons should render. Defaults to visible so
+ * existing Grok deployments keep working; self-hosted deployments without the
+ * Grok auth broker set `VITE_GROK_AUTH_ENABLED=false` at build time to hide
+ * dead OAuth buttons.
+ */
+export const grokAuthEnabled = import.meta.env.VITE_GROK_AUTH_ENABLED !== "false";
+
 /** The upstream providers to render sign-in buttons for. */
 export { GROK_PROVIDERS };
 

@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import type { Lang } from "@/data/types";
-import { GROK_PROVIDERS, authClient, signIn } from "@/lib/auth/client";
+import { GROK_PROVIDERS, authClient, grokAuthEnabled, signIn } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useI18n } from "@/lib/i18n";
 import { langOf, seoHead } from "@/lib/seo";
@@ -129,21 +129,23 @@ function LoginPage() {
           </Link>
         ) : null}
       </form>
-      <div className="space-y-2">
-        {GROK_PROVIDERS.map((provider) => (
-          <button
-            key={provider.providerId}
-            type="button"
-            className="h-11 w-full rounded-lg border border-fg/15 text-sm font-medium"
-            onClick={() => {
-              setError("");
-              void signIn(provider.providerId, { callbackURL: `/?lang=${lang}` }).catch(() => setError(t.authError));
-            }}
-          >
-            {t.continueWith} {provider.label}
-          </button>
-        ))}
-      </div>
+      {grokAuthEnabled ? (
+        <div className="space-y-2">
+          {GROK_PROVIDERS.map((provider) => (
+            <button
+              key={provider.providerId}
+              type="button"
+              className="h-11 w-full rounded-lg border border-fg/15 text-sm font-medium"
+              onClick={() => {
+                setError("");
+                void signIn(provider.providerId, { callbackURL: `/?lang=${lang}` }).catch(() => setError(t.authError));
+              }}
+            >
+              {t.continueWith} {provider.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
