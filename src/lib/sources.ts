@@ -156,7 +156,7 @@ function clip(value: unknown, max: number): string {
  * editor already refuses those for `extra_links`; the same rule moves here with the
  * links.
  */
-export function parseSourceInput(raw: unknown): {
+export type SourceInput = {
   id?: number;
   contestSlug: string;
   kind: SourceKind;
@@ -169,7 +169,9 @@ export function parseSourceInput(raw: unknown): {
   noteZh: string;
   noteEn: string;
   sortOrder: number;
-} {
+};
+
+export function parseSourceInput(raw: unknown): SourceInput {
   if (!raw || typeof raw !== "object") throw new SourceInputError("href", "输入无效 / Bad input");
   const input = raw as Record<string, unknown>;
 
