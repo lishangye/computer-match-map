@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
 import { catalogIcsEvents, buildIcs } from "@/lib/contest";
 import { selectIcsContests } from "@/lib/ics-filter";
+import { PUBLIC_ICS_CACHE_CONTROL, personalIcsFeedResponse } from "@/lib/personal-ics-response";
 import { listPublicContests } from "@/lib/admin/console.functions";
 import { dictionary } from "@/i18n/dictionary";
 
@@ -19,6 +20,10 @@ import { dictionary } from "@/i18n/dictionary";
  *   `category=<key>`  only one category (oi | algorithm | ctf | systems | dev | online)
  *   `year=YYYY`       only phases starting in this year
  *   `month=1..12`     only phases overlapping this month (defaults to the current year)
+ *   `token=<token>`   personal feed: only the token owner's public favorites.
+ *                     Invalid tokens return 401. Private responses carry
+ *                     `Cache-Control: private, no-store` so a shared CDN never
+ *                     caches one reader's calendar for another.
  */
 export const Route = createFileRoute("/api/ics")({
   server: {
@@ -26,14 +31,31 @@ export const Route = createFileRoute("/api/ics")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const lang: Lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
-        const contests = selectIcsContests(await listPublicContests(), {
+        const t = dictionary[lang];
+        const phaseLabel = (phase: keyof typeof t.phase) => t.phase[phase] ?? phase;
+        const catalog = await listPublicContests();
+
+        if (url.searchParams.has("token")) {
+          const { lookupPersonalIcsToken } = await import("@/lib/personal-ics.server");
+          const personal = await personalIcsFeedResponse({
+            token: url.searchParams.get("token"),
+            lang,
+            catalog,
+            phaseLabel,
+            lookup: lookupPersonalIcsToken,
+          });
+          return new Response(personal.body, {
+            status: personal.status,
+            headers: personal.headers,
+          });
+        }
+
+        const contests = selectIcsContests(catalog, {
           contest: url.searchParams.get("contest"),
           category: url.searchParams.get("category"),
           year: url.searchParams.get("year"),
           month: url.searchParams.get("month"),
         });
-
-        const t = dictionary[lang];
         const events = catalogIcsEvents(contests, lang, (phase) => t.phase[phase] ?? phase);
         const body = buildIcs(events, { name: lang.toUpperCase(), refresh: "P1D" });
 
@@ -41,7 +63,7 @@ export const Route = createFileRoute("/api/ics")({
           headers: {
             "content-type": "text/calendar; charset=utf-8",
             "content-disposition": `inline; filename="atlas-${lang}.ics"`,
-            "cache-control": "public, max-age=3600",
+            "cache-control": PUBLIC_ICS_CACHE_CONTROL,
           },
         });
       },

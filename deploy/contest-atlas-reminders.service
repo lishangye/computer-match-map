@@ -1,0 +1,14 @@
+[Unit]
+Description=Contest Atlas deadline reminder dispatcher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/contest-atlas/app
+EnvironmentFile=/opt/contest-atlas/.env
+ExecStart=/usr/bin/node /opt/contest-atlas/app/scripts/dispatch-reminders.mjs
+# Reminder sends are idempotent via reminder_deliveries; a non-zero exit means
+# the dispatcher itself failed (DB unreachable / unexpected error).
+StandardOutput=journal
+StandardError=journal

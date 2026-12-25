@@ -155,6 +155,42 @@ systemctl enable --now contest-atlas
 systemctl status contest-atlas
 ```
 
+
+### Scheduled deadline reminders (`dispatch-reminders.mjs`)
+
+`scripts/dispatch-reminders.mjs` sends upcoming registration/start reminders for
+readers who enabled reminders and configured email digest and/or a personal
+webhook (generic JSON, Bark, Feishu, Telegram). It reuses `upcomingReminders`,
+validates reader webhook URLs with SSRF protection immediately before every
+request (private, loopback, cloud-metadata and non-http(s) targets are refused),
+and deduplicates deliveries in `reminder_deliveries` via the unique
+`(user_id, contest_slug, phase_key, target_date, channel)` key.
+
+```bash
+# dry run: reads and plans only, sends no request, writes no DB rows,
+# prints counts only (never tokens, hashes or webhook URLs)
+npm run reminders:dispatch -- --dry-run
+
+# one real dispatch (uses DATABASE_URL and ATLAS_MAIL_WEBHOOK / ATLAS_PUBLIC_ORIGIN)
+npm run reminders:dispatch
+```
+
+Install the reference timer/service on a self-hosted node-server host:
+
+```bash
+cp deploy/contest-atlas-reminders.service /etc/systemd/system/
+cp deploy/contest-atlas-reminders.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now contest-atlas-reminders.timer
+systemctl list-timers | grep contest-atlas
+```
+
+The timer runs at 08:00 and 20:00 host time. Digest mail uses
+`ATLAS_MAIL_WEBHOOK`; reader webhook channels are stored per user in
+`reminder_preferences` (raw personal ICS tokens are stored only as SHA-256
+hashes; the subscription URL `/api/ics?token=...` is `Cache-Control: private,
+no-store` and returns 401 for invalid tokens).
+
 ### nginx and TLS
 
 Copy `deploy/nginx.conf` to `/etc/nginx/sites-available/contest-atlas.conf`,

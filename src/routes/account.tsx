@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Lang } from "@/data/types";
@@ -15,8 +15,20 @@ import {
   getAccountState,
   setMyPassword,
 } from "@/lib/account.functions";
-import { getReminders, saveReminderPreferences } from "@/lib/reminders.functions";
-import { MAX_LEAD_DAYS, MIN_LEAD_DAYS } from "@/lib/reminders";
+import {
+  getPersonalIcsInfo,
+  getReminders,
+  revokePersonalIcsToken,
+  rotatePersonalIcsToken,
+  saveReminderPreferences,
+  testMyWebhook,
+} from "@/lib/reminders.functions";
+import {
+  MAX_LEAD_DAYS,
+  MIN_LEAD_DAYS,
+  WEBHOOK_CHANNELS,
+  type WebhookChannel,
+} from "@/lib/reminders";
 import { downloadText } from "@/lib/export";
 import { signOut } from "@/lib/auth/client";
 import { cn } from "@/lib/cn";
@@ -113,6 +125,7 @@ function AccountPage() {
       <EmailCard current={data?.email ?? user.primaryEmail ?? ""} lang={lang} />
       <PasswordCard hasPassword={data?.hasPassword ?? true} lang={lang} />
       <ReminderSettingsCard lang={lang} />
+      <PersonalIcsCard lang={lang} />
       <ExportCard lang={lang} />
       <DangerZoneCard onDeleted={() => setGone(true)} lang={lang} email={data?.email ?? user.primaryEmail ?? ""} />
 
@@ -291,6 +304,18 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
   const pref = query.data?.pref;
   const [draft, setDraft] = useState<null | typeof pref>(null);
   const current = draft ?? pref;
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookChannel, setWebhookChannel] = useState<WebhookChannel>("generic");
+  const [telegramChatId, setTelegramChatId] = useState("");
+  const [webhookLoaded, setWebhookLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!pref || webhookLoaded) return;
+    setWebhookUrl(pref.webhookUrl);
+    setWebhookChannel(pref.webhookChannel);
+    setTelegramChatId(pref.telegramChatId);
+    setWebhookLoaded(true);
+  }, [pref, webhookLoaded]);
 
   const save = useMutation({
     mutationFn: (next: NonNullable<typeof pref>) => saveReminderPreferences({ data: next }),
@@ -299,6 +324,28 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
       await client.invalidateQueries({ queryKey: ["reminders"] });
     },
   });
+
+  const saveWebhook = useMutation({
+    mutationFn: () => {
+      if (!current) throw new Error(t.icsTokenError);
+      return saveReminderPreferences({
+        data: {
+          ...current,
+          webhookUrl: webhookUrl.trim(),
+          webhookChannel,
+          telegramChatId: telegramChatId.trim(),
+        },
+      });
+    },
+    onSuccess: async (saved) => {
+      setWebhookUrl(saved.webhookUrl);
+      setWebhookChannel(saved.webhookChannel);
+      setTelegramChatId(saved.telegramChatId);
+      await client.invalidateQueries({ queryKey: ["reminders"] });
+    },
+  });
+
+  const testWebhook = useMutation({ mutationFn: () => testMyWebhook() });
 
   const update = (patch: Partial<NonNullable<typeof pref>>) => {
     if (!current) return;
@@ -310,6 +357,8 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
   if (query.isPending) {
     return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;
   }
+
+  const testResult = testWebhook.data;
 
   return (
     <Card title={t.reminderSettings} body={t.remindersBody} testId="card-reminders">
@@ -351,8 +400,200 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
               {t.reminderNoMail}
             </p>
           ) : null}
+
+          <div className="space-y-3 border-t border-fg/10 pt-3">
+            <div>
+              <h3 className="text-sm font-semibold">{t.webhookTitle}</h3>
+              <p className="mt-1 text-xs text-muted">{t.webhookBody}</p>
+            </div>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">{t.webhookChannel}</span>
+              <select
+                name="webhookChannel"
+                value={webhookChannel}
+                onChange={(event) => setWebhookChannel(event.target.value as WebhookChannel)}
+                className="h-11 w-full rounded-lg border border-fg/15 bg-surface px-3"
+              >
+                {WEBHOOK_CHANNELS.map((channel) => (
+                  <option key={channel} value={channel}>
+                    {channel === "generic"
+                      ? t.webhookChannelGeneric
+                      : channel === "bark"
+                        ? t.webhookChannelBark
+                        : channel === "feishu"
+                          ? t.webhookChannelFeishu
+                          : t.webhookChannelTelegram}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">{t.webhookUrl}</span>
+              <input
+                name="webhookUrl"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                placeholder="https://"
+                value={webhookUrl}
+                onChange={(event) => setWebhookUrl(event.target.value)}
+                className="h-11 w-full rounded-lg border border-fg/15 bg-surface px-3"
+              />
+              <span className="mt-1 block text-xs text-muted">{t.webhookUrlHint}</span>
+            </label>
+            {webhookChannel === "telegram" ? (
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">{t.webhookTelegramChatId}</span>
+                <input
+                  name="telegramChatId"
+                  autoComplete="off"
+                  value={telegramChatId}
+                  onChange={(event) => setTelegramChatId(event.target.value)}
+                  className="h-11 w-full rounded-lg border border-fg/15 bg-surface px-3"
+                />
+              </label>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={saveWebhook.isPending}
+                onClick={() => saveWebhook.mutate()}
+                className="h-11 rounded-lg border border-fg/15 px-4 text-sm font-medium disabled:opacity-60"
+              >
+                {saveWebhook.isPending ? t.working : t.webhookSave}
+              </button>
+              <button
+                type="button"
+                disabled={testWebhook.isPending || !webhookUrl.trim()}
+                onClick={() => testWebhook.mutate()}
+                className="h-11 rounded-lg border border-accent/50 px-4 text-sm font-medium text-accent disabled:opacity-50"
+              >
+                {testWebhook.isPending ? t.working : t.webhookTest}
+              </button>
+            </div>
+            {saveWebhook.isSuccess ? <Notice tone="ok" text={t.webhookSaved} /> : null}
+            {saveWebhook.isError ? (
+              <Notice tone="error" text={errorText(saveWebhook.error, t.icsTokenError)} />
+            ) : null}
+            {testResult ? (
+              testResult.ok ? (
+                <Notice tone="ok" text={t.webhookTestOk} />
+              ) : (
+                <Notice
+                  tone="error"
+                  text={testResult.reason === "not-configured" ? t.webhookTestNoConfig : t.webhookTestFailed}
+                />
+              )
+            ) : null}
+            {testWebhook.isError ? <Notice tone="error" text={t.webhookTestFailed} /> : null}
+          </div>
         </div>
       ) : null}
+    </Card>
+  );
+}
+
+function PersonalIcsCard({ lang }: { lang: Lang }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const infoQuery = useQuery({ queryKey: ["personal-ics"], queryFn: () => getPersonalIcsInfo() });
+  const [issued, setIssued] = useState<{ token: string; prefix: string; createdAt: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [origin, setOrigin] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
+  const rotate = useMutation({
+    mutationFn: () => rotatePersonalIcsToken(),
+    onSuccess: async (result) => {
+      setIssued(result);
+      setCopied(false);
+      await client.invalidateQueries({ queryKey: ["personal-ics"] });
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: () => revokePersonalIcsToken(),
+    onSuccess: async () => {
+      setIssued(null);
+      setCopied(false);
+      await client.invalidateQueries({ queryKey: ["personal-ics"] });
+    },
+  });
+
+  const info = issued ?? infoQuery.data ?? null;
+  const path = issued
+    ? `/api/ics?${new URLSearchParams({ token: issued.token, lang }).toString()}`
+    : null;
+  const fullUrl = path ? (origin ? `${origin}${path}` : path) : null;
+  const error = rotate.error ?? revoke.error;
+
+  const copy = async () => {
+    if (!fullUrl) return;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <Card title={t.icsTokenTitle} body={t.icsTokenBody} testId="card-personal-ics">
+      {info ? (
+        <div className="space-y-1 text-sm">
+          <p data-testid="ics-token-prefix" className="font-mono text-xs text-muted">
+            {t.icsTokenCurrentPrefix.replace("{n}", info.prefix)}
+          </p>
+          <p className="text-xs text-muted">
+            {t.icsTokenCreated.replace("{n}", info.createdAt.slice(0, 10))}
+          </p>
+        </div>
+      ) : null}
+      {issued && fullUrl ? (
+        <div className="space-y-2">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium">{t.icsTokenUrlLabel}</span>
+            <input
+              readOnly
+              data-testid="ics-token-url"
+              value={fullUrl}
+              className="h-11 w-full rounded-lg border border-fg/15 bg-surface px-3 font-mono text-xs"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => void copy()}
+            className="h-11 rounded-lg border border-fg/15 px-4 text-sm font-medium"
+          >
+            {copied ? t.icsTokenCopied : t.icsTokenCopy}
+          </button>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={rotate.isPending}
+          onClick={() => rotate.mutate()}
+          className="h-11 rounded-lg bg-accent px-4 text-sm font-medium text-bg disabled:opacity-60"
+        >
+          {rotate.isPending ? t.working : info ? t.icsTokenRotate : t.icsTokenGenerate}
+        </button>
+        {info ? (
+          <button
+            type="button"
+            disabled={revoke.isPending}
+            onClick={() => revoke.mutate()}
+            className="h-11 rounded-lg border border-red-500/40 px-4 text-sm font-medium text-red-600 disabled:opacity-60 dark:text-red-400"
+          >
+            {revoke.isPending ? t.working : t.icsTokenRevoke}
+          </button>
+        ) : null}
+      </div>
+      {info ? <p className="text-xs text-muted">{t.icsTokenRotateWarn}</p> : null}
+      {error ? <Notice tone="error" text={errorText(error, t.icsTokenError)} /> : null}
+      <p className="sr-only">{lang}</p>
     </Card>
   );
 }
