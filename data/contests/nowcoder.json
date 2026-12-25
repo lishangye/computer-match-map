@@ -1,0 +1,44 @@
+{
+  "id": "nowcoder",
+  "slug": "nowcoder",
+  "name_zh": "牛客竞赛",
+  "name_en": "Nowcoder Contests",
+  "short_zh": "牛客",
+  "short_en": "Nowcoder",
+  "category": "online",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "牛客网",
+  "organizer_en": "Nowcoder",
+  "summary_zh": "周赛、小白赛、挑战赛，寒暑假还有多校和训练营。题有中文，假期多校更接近区域赛训练。",
+  "summary_en": "Weekly rounds, beginner rounds, and challenges, plus multi-university camps in the holidays. Problems are in Chinese. The holiday series is closer to regional training.",
+  "rules_zh": "多数个人、线上。多校和部分挑战赛可以组队，看当场规则。",
+  "rules_en": "Mostly individual and online. Multi-university rounds and some challenges allow teams.",
+  "focus_zh": "算法，从招聘笔试风格到 ICPC 风格都有。",
+  "focus_en": "Algorithms, from interview style to ICPC style.",
+  "awards_zh": "小奖品或证书不一定有。多校名次在圈内有讨论度，学校不一定认。",
+  "awards_en": "Prizes and certificates are inconsistent. Multi-uni ranks are discussed in the community; schools may ignore them.",
+  "weight_zh": "假期多校值得打。普通周赛就当作业。",
+  "weight_en": "The holiday multi-uni series is worth entering. Ordinary weeklies are homework.",
+  "official_url": "https://ac.nowcoder.com/acm/contest/vip-index",
+  "extra_links": [],
+  "sites_zh": [
+    "线上"
+  ],
+  "sites_en": [
+    "Online"
+  ],
+  "season": [],
+  "periodic": true,
+  "featured": false,
+  "popularity": 82,
+  "tags": [
+    "Nowcoder",
+    "周赛",
+    "多校",
+    "牛客"
+  ]
+}

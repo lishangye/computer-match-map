@@ -1,0 +1,70 @@
+{
+  "id": "csp",
+  "slug": "csp",
+  "name_zh": "CCF 非专业级软件能力认证",
+  "name_en": "CSP-J/S Certification",
+  "short_zh": "CSP-J/S",
+  "short_en": "CSP-J/S",
+  "category": "oi",
+  "audience": "middle",
+  "format": {
+    "team": "individual",
+    "venue": "onsite"
+  },
+  "organizer_zh": "中国计算机学会（CCF）",
+  "organizer_en": "China Computer Federation (CCF)",
+  "summary_zh": "信奥入门台阶。入门组 CSP-J、提高组 CSP-S 各两轮：第一轮笔试，第二轮上机。CSP-S 第二轮成绩通常决定能不能报 NOIP。",
+  "summary_en": "The entry step into informatics olympiad. CSP-J (junior) and CSP-S (senior) each have a written round and a programming round. CSP-S round two is the usual gate to NOIP.",
+  "rules_zh": "个人。第一轮约 2 小时笔试；第二轮上机，J 组约 3.5 小时、S 组约 4 小时，各 4 题。",
+  "rules_en": "Individual. Round one is a written paper of about two hours. Round two is on a computer: about 3.5 hours for J and 4 hours for S, four problems each.",
+  "focus_zh": "J 组考编程基础和简单算法；S 组考数据结构、搜索、动态规划、图论入门。",
+  "focus_en": "J covers programming basics and simple algorithms. S covers data structures, search, DP, and introductory graph theory.",
+  "awards_zh": "按省划一等、二等、三等，不是全国统一分数线。",
+  "awards_en": "First, second, and third awards are cut by province, not by one national score line.",
+  "weight_zh": "想走 NOIP / NOI，这是每年秋天的第一场硬考试。",
+  "weight_en": "If you are aiming at NOIP or NOI, this is the first hard exam of the autumn.",
+  "official_url": "https://www.noi.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "各省认证点，第一轮、第二轮考点以省特派员通知为准"
+  ],
+  "sites_en": [
+    "Provincial test centers. Exact rooms come from the provincial organizer."
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-07-01",
+      "end": "2026-09-10",
+      "note_zh": "报名窗口按省开放，截止日常落在第一轮前。以官网为准。",
+      "note_en": "Registration opens by province and usually closes before round one. Confirm on the official site."
+    },
+    {
+      "year": 2026,
+      "phase": "prelim",
+      "start": "2026-09-19",
+      "end": "2026-09-19",
+      "note_zh": "CSP-J/S 2026 第一轮。",
+      "note_en": "CSP-J/S 2026, round one."
+    },
+    {
+      "year": 2026,
+      "phase": "final",
+      "start": "2026-10-31",
+      "end": "2026-10-31",
+      "note_zh": "CSP-J/S 2026 第二轮。",
+      "note_en": "CSP-J/S 2026, round two."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 90,
+  "tags": [
+    "CSP",
+    "CSP-J",
+    "CSP-S",
+    "信奥",
+    "认证"
+  ]
+}

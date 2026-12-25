@@ -1,0 +1,70 @@
+{
+  "id": "ccpc",
+  "slug": "ccpc",
+  "name_zh": "中国大学生程序设计竞赛",
+  "name_en": "China Collegiate Programming Contest",
+  "short_zh": "CCPC",
+  "short_en": "CCPC",
+  "category": "algorithm",
+  "audience": "college",
+  "format": {
+    "team": "team",
+    "venue": "onsite"
+  },
+  "organizer_zh": "教育部高等学校计算机类专业教学指导委员会等，赛站由高校承办",
+  "organizer_en": "Collegiate computing teaching committees, hosted by universities",
+  "summary_zh": "国内另一条大学生组队算法赛。网络选拔之后是秋季分站，再是总决赛。赛制和 ICPC 接近，题目风格不完全一样。",
+  "summary_en": "The other major Chinese team programming series. An online qualifier leads to autumn regionals, then a final. The format is close to ICPC; the problem style is not identical.",
+  "rules_zh": "3 人一队、一台电脑。分站名额看网络赛和学校分配。",
+  "rules_en": "Three people, one computer. Regional seats depend on the online round and school allocation.",
+  "focus_zh": "算法竞赛综合题，偏实现与思维，偶尔比 ICPC 更「会做题」。",
+  "focus_en": "Mixed algorithm sets. Often a bit more about implementation and craft than a raw ICPC regional.",
+  "awards_zh": "分站金、银、铜、优胜。总决赛另计。",
+  "awards_en": "Regional gold, silver, bronze, and honorable mentions. The final is awarded separately.",
+  "weight_zh": "和 ICPC 一起构成 XCPC。保研、简历上通常并列认可，具体加分看学校。",
+  "weight_en": "Together with ICPC it is what people mean by XCPC. Résumé value is similar; school credit is local policy.",
+  "official_url": "https://ccpc.io/",
+  "extra_links": [],
+  "sites_zh": [
+    "分站城市每年换。近年出现过哈尔滨、济南、郑州、桂林、威海、秦皇岛等"
+  ],
+  "sites_en": [
+    "Host cities change. Recent years included Harbin, Jinan, Zhengzhou, Guilin, Weihai, and Qinhuangdao."
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-08-20",
+      "end": "2026-10-31",
+      "note_zh": "网络赛与分站报名窗口按站公布，这里是赛季跨度，不是单一截止日。",
+      "note_en": "Online rounds and regional entry are posted per site. This is the season span, not one deadline."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-10-17",
+      "end": "2026-12-20",
+      "note_zh": "分站赛季。具体一站一天，以 ccpc.io 为准。",
+      "note_en": "Regional window. Each site is a single weekend; confirm on ccpc.io."
+    },
+    {
+      "year": 2027,
+      "phase": "final",
+      "start": "2027-04-17",
+      "end": "2027-04-19",
+      "note_zh": "总决赛常在次年春天。日期是近年惯例，不是已公布赛历。",
+      "note_en": "The final is often the next spring. This date is the recent pattern, not a published fixture."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 92,
+  "tags": [
+    "CCPC",
+    "XCPC",
+    "分站",
+    "算法",
+    "组队"
+  ]
+}

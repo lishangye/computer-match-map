@@ -1,0 +1,53 @@
+{
+  "id": "cnsoftbei",
+  "slug": "cnsoftbei",
+  "name_zh": "中国软件杯大学生软件设计大赛",
+  "name_en": "China Software Cup",
+  "short_zh": "中国软件杯",
+  "short_en": "Software Cup",
+  "category": "dev",
+  "audience": "college",
+  "format": {
+    "team": "team",
+    "venue": "online"
+  },
+  "organizer_zh": "工业和信息化部、教育部、江苏省人民政府共同主办",
+  "organizer_en": "MIIT, the Ministry of Education, and the Jiangsu government",
+  "summary_zh": "企业出题、学生做软件。分本科组和职业组，还有信创专项。春天公布赛题，夏天截止提交。比的是作品完整度，不是算法速度。",
+  "summary_en": "Companies set problems; students build software. There is an undergraduate group, a vocational group, and an IT-innovation track. Topics drop in spring and submissions close in summer. Completeness beats algorithm speed.",
+  "rules_zh": "团队报名，队长组队。按赛题提交作品，指导老师信息在报名时填写。",
+  "rules_en": "Team entry, led by a captain. Submit against a published topic. Advisor details go on the form.",
+  "focus_zh": "企业场景下的软件设计与实现，含信创环境。",
+  "focus_en": "Software design against an industry brief, including domestic IT stacks.",
+  "awards_zh": "一、二、三等奖，部分赛题有企业专项奖。",
+  "awards_en": "First, second, and third prizes, plus occasional sponsor awards.",
+  "weight_zh": "作品集和校企经历比奖牌本身更有用。题目质量一年一个样。",
+  "weight_en": "The portfolio and the industry brief are worth more than the medal. Topic quality varies by year.",
+  "official_url": "https://www.cnsoftbei.com/",
+  "extra_links": [],
+  "sites_zh": [
+    "全程以线上报名和提交为主，决赛形式看当年通知"
+  ],
+  "sites_en": [
+    "Registration and submission are online. The final format follows that year's notice."
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-03-24",
+      "end": "2026-06-18",
+      "note_zh": "第十五届：通知 3 月下旬，报名与作品提交约在 6 月中截止。",
+      "note_en": "15th edition: notice in late March, registration and submissions closed around mid-June."
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 68,
+  "tags": [
+    "企业命题",
+    "作品赛",
+    "信创",
+    "软件杯"
+  ]
+}

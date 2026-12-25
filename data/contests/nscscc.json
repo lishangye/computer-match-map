@@ -1,0 +1,75 @@
+{
+  "id": "nscscc",
+  "slug": "nscscc",
+  "name_zh": "全国大学生计算机系统能力大赛",
+  "name_en": "Computer System Development Capability Competition",
+  "short_zh": "系统能力大赛",
+  "short_en": "System Contest",
+  "category": "systems",
+  "audience": "college",
+  "format": {
+    "team": "team",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "全国高等学校计算机教育研究会，系统能力培养专家组发起",
+  "organizer_en": "National computer-education association, started by the systems-education group",
+  "summary_zh": "做系统而不是刷题。赛道包括 CPU（龙芯杯）、操作系统、编译系统、数据库。队伍交的是能跑的设计，赛程拉得很长。",
+  "summary_en": "Build systems, don't grind problems. Tracks include CPU (Loongson Cup), operating systems, compilers, and databases. Teams submit a working design over a long season.",
+  "rules_zh": "组队，通常 1 到 4 人。初赛提交、决赛答辩或上板演示，各赛道不同。",
+  "rules_en": "Teams, often 1–4 people. A qualifier submission, then a final defense or a board demo. Tracks differ.",
+  "focus_zh": "计算机系统：处理器、内核、编译器、数据库实现。",
+  "focus_en": "Computer systems: processors, kernels, compilers, and database engines.",
+  "awards_zh": "各赛道分设奖项，全国决赛公布名单。",
+  "awards_en": "Awards per track. National finalists are listed publicly.",
+  "weight_zh": "系统方向保研和简历上很硬。算法选手如果没写过 OS 或 CPU，别把它当周末赛。",
+  "weight_en": "Strong on a systems résumé. Algorithm squads who have never written an OS or a CPU should not treat it as a weekend round.",
+  "official_url": "https://cscc.educg.net/",
+  "extra_links": [
+    {
+      "label_zh": "操作系统赛",
+      "label_en": "OS track",
+      "href": "https://os.educg.net/"
+    },
+    {
+      "label_zh": "编译系统赛",
+      "label_en": "Compiler track",
+      "href": "https://compiler.educg.net/"
+    }
+  ],
+  "sites_zh": [
+    "初赛线上提交",
+    "决赛由当年承办校公布"
+  ],
+  "sites_en": [
+    "Qualifier submissions are online",
+    "The final host is named each year"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-03-18",
+      "end": "2026-06-30",
+      "note_zh": "OS 功能/内核与 CPU 赛的 2026 赛程落在这个区间。",
+      "note_en": "The 2026 OS and CPU tracks ran inside this window."
+    },
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-03-18",
+      "end": "2026-04-30",
+      "note_zh": "2026 各赛道报名大体在春天。CPU 赛报名约到 3 月底。",
+      "note_en": "2026 registration sat in spring. The CPU track's entry was around late March."
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 72,
+  "tags": [
+    "CPU",
+    "OS",
+    "系统能力",
+    "编译",
+    "龙芯杯"
+  ]
+}

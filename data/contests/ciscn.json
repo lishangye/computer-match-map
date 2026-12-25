@@ -1,0 +1,71 @@
+{
+  "id": "ciscn",
+  "slug": "ciscn",
+  "name_zh": "全国大学生信息安全竞赛",
+  "name_en": "China Information Security Contest",
+  "short_zh": "信息安全竞赛",
+  "short_en": "CISCN",
+  "category": "ctf",
+  "audience": "college",
+  "format": {
+    "team": "team",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "教育部高等学校网络空间安全专业教学指导委员会等",
+  "organizer_en": "Cyberspace-security teaching committee and partners",
+  "summary_zh": "信息安全方向的全国赛，通常分作品赛和攻防赛。春天报名，初夏线上，之后是决赛。和纯娱乐 CTF 比，它更「校方认」。",
+  "summary_en": "The national information-security contest, usually split into a works track and an attack-defense track. Register in spring, play online in early summer, then a final. Schools treat it more formally than a casual CTF.",
+  "rules_zh": "组队。作品赛交系统或论文式成果；创新实践/攻防赛是 CTF 或防守题。",
+  "rules_en": "Teams. The works track submits a system or report. The practice track is CTF-style attack and defense.",
+  "focus_zh": "Web、二进制、密码、应急响应，或一套安全产品。",
+  "focus_en": "Web, binary, crypto, incident response — or a security product.",
+  "awards_zh": "分赛道评一、二、三等奖。",
+  "awards_en": "First, second, and third prizes per track.",
+  "weight_zh": "安全专业和安全社团的主赛。算法奖替代不了它，它也替代不了 ICPC。",
+  "weight_en": "The main contest for security majors and clubs. It does not replace ICPC, and ICPC does not replace it.",
+  "official_url": "http://www.ciscn.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "初赛线上",
+    "决赛城市按年公布"
+  ],
+  "sites_en": [
+    "Qualifier online",
+    "Final city announced yearly"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-04-01",
+      "end": "2026-05-20",
+      "note_zh": "报名约在 4 月到 5 月。",
+      "note_en": "Registration is typically April to May."
+    },
+    {
+      "year": 2026,
+      "phase": "prelim",
+      "start": "2026-05-21",
+      "end": "2026-06-15",
+      "note_zh": "线上初赛。",
+      "note_en": "Online qualifier."
+    },
+    {
+      "year": 2026,
+      "phase": "final",
+      "start": "2026-07-10",
+      "end": "2026-07-20",
+      "note_zh": "决赛档期按近年 7 月估计。",
+      "note_en": "Final window estimated from recent Julys."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 74,
+  "tags": [
+    "CISCN",
+    "CTF",
+    "作品赛",
+    "信息安全"
+  ]
+}

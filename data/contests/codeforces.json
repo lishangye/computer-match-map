@@ -1,0 +1,51 @@
+{
+  "id": "codeforces",
+  "slug": "codeforces",
+  "name_zh": "Codeforces 比赛",
+  "name_en": "Codeforces Rounds",
+  "short_zh": "Codeforces",
+  "short_en": "Codeforces",
+  "category": "online",
+  "audience": "open",
+  "format": {
+    "team": "individual",
+    "venue": "online"
+  },
+  "organizer_zh": "Codeforces（ITMO 维护的竞赛平台）",
+  "organizer_en": "Codeforces (contest platform maintained with ITMO)",
+  "summary_zh": "全球最密的算法轮次。Div. 1 到 Div. 4 都有，一轮大约两小时。没有中国赛区奖状，但有 rating。",
+  "summary_en": "The densest algorithm schedule in the world. Div. 1 through Div. 4, a round about two hours. No Chinese award certificate — you get a rating.",
+  "rules_zh": "个人为主。赛时先跑预测试，赛后系统测试。掉分、涨分都算数。",
+  "rules_en": "Mostly individual. Pretests during the round, system tests after. Rating moves both ways.",
+  "focus_zh": "思维和实现速度。Div. 2 / 3 适合周常训练。",
+  "focus_en": "Ideas and implementation speed. Div. 2 and Div. 3 are the weekly habit.",
+  "awards_zh": "无实体奖牌。Rating 和 round 名次。",
+  "awards_en": "No physical medal. Rating and round rank.",
+  "weight_zh": "训练价值高于奖状价值。拿它刷手感，别拿它替代学校认定的比赛。",
+  "weight_en": "Training value beats certificate value. Use it for touch, not as a substitute for a school-listed contest.",
+  "official_url": "https://codeforces.com/contests",
+  "extra_links": [
+    {
+      "label_zh": "赛事日历聚合",
+      "label_en": "Contest calendar",
+      "href": "https://clist.by/"
+    }
+  ],
+  "sites_zh": [
+    "线上"
+  ],
+  "sites_en": [
+    "Online"
+  ],
+  "season": [],
+  "periodic": true,
+  "featured": true,
+  "popularity": 99,
+  "tags": [
+    "CF",
+    "Codeforces",
+    "Div2",
+    "rating",
+    "周赛"
+  ]
+}

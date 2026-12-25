@@ -1,0 +1,124 @@
+{
+  "id": "icpc-asia-east",
+  "slug": "icpc-asia-east",
+  "name_zh": "ICPC 亚洲区域赛（东亚）",
+  "name_en": "ICPC Asia East Regional",
+  "short_zh": "ICPC 区域赛",
+  "short_en": "ICPC Regional",
+  "category": "algorithm",
+  "audience": "college",
+  "format": {
+    "team": "team",
+    "venue": "onsite"
+  },
+  "organizer_zh": "ICPC 基金会，东亚区由各赛站组委会承办",
+  "organizer_en": "ICPC Foundation, hosted by each East Asia site",
+  "summary_zh": "大学生程序设计竞赛的区域赛。三人一队、一台电脑、约 5 小时。中国队伍经网络预选赛和邀请赛拿到赛站名额，秋季到冬季在多个城市轮转。",
+  "summary_en": "The regional tier of the collegiate programming contest. Three people, one computer, about five hours. Chinese teams earn seats through online qualifiers and invitationals, then travel a city circuit from autumn into winter.",
+  "rules_zh": "3 人组队。ICPC 赛制，现场封榜。每校名额有上限。网络预选赛通常在区域赛之前。",
+  "rules_en": "Teams of three. ICPC rules, with a frozen scoreboard on site. Schools have a seat cap. Online qualifiers usually come first.",
+  "focus_zh": "全套算法竞赛题：数据结构、图论、数学、字符串、几何、构造。",
+  "focus_en": "Full contest sets: data structures, graphs, math, strings, geometry, and constructive problems.",
+  "awards_zh": "赛站金、银、铜。成绩影响 EC Final 和 World Finals 资格。",
+  "awards_en": "Gold, silver, and bronze at each site. Results feed EC Final and World Finals qualification.",
+  "weight_zh": "高校算法竞赛里认可度最高的线下系列之一。学校名额和网络赛排名比个人报名更重要。",
+  "weight_en": "One of the most recognized on-site series in university algorithms. School quotas and qualifier rank matter more than an open form.",
+  "official_url": "https://icpc.global/",
+  "extra_links": [
+    {
+      "label_zh": "ICPC 北京总部赛站汇总",
+      "label_en": "ICPC Beijing HQ site list",
+      "href": "https://icpc.pku.edu.cn/"
+    }
+  ],
+  "sites_zh": [
+    "2026 赛季（拟）：西安、成都、武汉、南京、沈阳、上海、南昌、香港"
+  ],
+  "sites_en": [
+    "2026 season (planned): Xi'an, Chengdu, Wuhan, Nanjing, Shenyang, Shanghai, Nanchang, Hong Kong"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-09-01",
+      "end": "2026-10-12",
+      "note_zh": "网络预选与赛站报名。各站截止日不同，以邀请函为准。",
+      "note_en": "Online qualifier and site registration. Deadlines differ by site."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-10-17",
+      "end": "2026-10-18",
+      "note_zh": "西安站（拟）。",
+      "note_en": "Xi'an site (planned)."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-10-24",
+      "end": "2026-10-25",
+      "note_zh": "成都站（拟）。",
+      "note_en": "Chengdu site (planned)."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-10-31",
+      "end": "2026-11-01",
+      "note_zh": "武汉站（拟）。",
+      "note_en": "Wuhan site (planned)."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-11-07",
+      "end": "2026-11-08",
+      "note_zh": "南京站（拟）。",
+      "note_en": "Nanjing site (planned)."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-11-14",
+      "end": "2026-11-15",
+      "note_zh": "沈阳站（拟）。",
+      "note_en": "Shenyang site (planned)."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-12-05",
+      "end": "2026-12-06",
+      "note_zh": "上海站（拟）。",
+      "note_en": "Shanghai site (planned)."
+    },
+    {
+      "year": 2026,
+      "phase": "regional",
+      "start": "2026-12-19",
+      "end": "2026-12-20",
+      "note_zh": "南昌站（拟）。",
+      "note_en": "Nanchang site (planned)."
+    },
+    {
+      "year": 2027,
+      "phase": "regional",
+      "start": "2027-01-09",
+      "end": "2027-01-10",
+      "note_zh": "港澳站（拟）。",
+      "note_en": "Hong Kong / Macau site (planned)."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 98,
+  "tags": [
+    "ACM",
+    "ICPC",
+    "XCPC",
+    "区域赛",
+    "算法"
+  ]
+}

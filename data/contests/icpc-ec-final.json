@@ -1,0 +1,59 @@
+{
+  "id": "icpc-ec-final",
+  "slug": "icpc-ec-final",
+  "name_zh": "ICPC 东亚区总决赛",
+  "name_en": "ICPC Asia East Continent Final",
+  "short_zh": "EC Final",
+  "short_en": "EC Final",
+  "category": "algorithm",
+  "audience": "college",
+  "format": {
+    "team": "team",
+    "venue": "onsite"
+  },
+  "organizer_zh": "ICPC 东亚区组委会",
+  "organizer_en": "ICPC Asia East Continent",
+  "summary_zh": "东亚区各赛站之上的总决赛。名额来自区域赛成绩，不是单独开放报名。",
+  "summary_en": "The continent final above the East Asia regionals. Seats come from regional results, not an open entry form.",
+  "rules_zh": "3 人组队，ICPC 赛制。受邀队伍参赛。",
+  "rules_en": "Teams of three under ICPC rules. Invitation only.",
+  "focus_zh": "与区域赛同级或略难的全套算法题。",
+  "focus_en": "A full algorithm set, at or slightly above regional difficulty.",
+  "awards_zh": "金、银、铜，以及通往世界总决赛的积分参考。",
+  "awards_en": "Gold, silver, bronze, and a reference point toward the World Finals.",
+  "weight_zh": "区域赛打完才用得上。把它当成赛季末的加赛，而不是另一场入门赛。",
+  "weight_en": "Relevant only after regionals. Treat it as the season's extra round, not a beginner contest.",
+  "official_url": "https://icpc.pku.edu.cn/",
+  "extra_links": [
+    {
+      "label_zh": "ICPC 全球站",
+      "label_en": "ICPC global",
+      "href": "https://icpc.global/"
+    }
+  ],
+  "sites_zh": [
+    "2026 赛季总决赛（拟）：杭州，2027 年 1 月下旬"
+  ],
+  "sites_en": [
+    "2026-season final (planned): Hangzhou, late January 2027"
+  ],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "final",
+      "start": "2027-01-26",
+      "end": "2027-01-28",
+      "note_zh": "杭州 EC Final（拟）。名额办法随赛季公布。",
+      "note_en": "Hangzhou EC Final (planned). The quota rule is published with the season."
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 80,
+  "tags": [
+    "EC Final",
+    "ICPC",
+    "总决赛",
+    "杭州"
+  ]
+}
