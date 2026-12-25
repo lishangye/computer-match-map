@@ -606,15 +606,41 @@ export async function importContests({
   let created = 0;
   let updated = 0;
   let unchanged = 0;
+  const actions = [];
 
+  // Preflight every document against existing rows and planned inserts before
+  // any DB write so collisions never leave a partially imported state.
   for (const doc of docs) {
     const existing = bySlug.get(doc.slug);
     if (existing) {
       if (sameDocument(existing.payload, existing, doc)) {
         unchanged += 1;
-        continue;
+        actions.push({ kind: "unchanged", doc });
+      } else {
+        updated += 1;
+        actions.push({ kind: "updated", doc });
       }
-      updated += 1;
+      continue;
+    }
+
+    const idClash = plannedIds.get(doc.id);
+    if (idClash && idClash.slug !== doc.slug) {
+      throw new SyncError(
+        `Contest ${doc.slug} uses id "${doc.id}" already owned by ${idClash.slug}`,
+      );
+    }
+    if (plannedSlugs.has(doc.slug)) {
+      throw new SyncError(`Duplicate slug in import: ${doc.slug}`);
+    }
+    created += 1;
+    plannedSlugs.add(doc.slug);
+    plannedIds.set(doc.id, doc);
+    actions.push({ kind: "created", doc });
+  }
+
+  for (const { kind, doc } of actions) {
+    if (kind === "unchanged") continue;
+    if (kind === "updated") {
       if (dryRun) {
         log(`[dry-run] would update ${doc.slug}`);
         continue;
@@ -635,14 +661,6 @@ export async function importContests({
       `;
       continue;
     }
-
-    const idClash = plannedIds.get(doc.id);
-    if (idClash && idClash.slug !== doc.slug) {
-      throw new SyncError(
-        `Contest ${doc.slug} uses id "${doc.id}" already owned by ${idClash.slug}`,
-      );
-    }
-    created += 1;
     if (dryRun) {
       log(`[dry-run] would create ${doc.slug}`);
       continue;
@@ -660,8 +678,6 @@ export async function importContests({
     `;
     bySlug.set(doc.slug, { ...doc });
     byId.set(doc.id, doc);
-    plannedSlugs.add(doc.slug);
-    plannedIds.set(doc.id, doc);
   }
 
   log(

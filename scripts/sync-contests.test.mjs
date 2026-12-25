@@ -117,6 +117,58 @@ describe("sync-contests export/import", () => {
     assert.equal(Number(rows[0].n), 0);
   });
 
+  it("dry-run rejects two new contest files sharing the same id", async () => {
+    const dir = await freshDir("dry-id-clash");
+    const sharedId = "dry-clash-shared-id";
+    await writeFile(
+      join(dir, "dry-clash-one.json"),
+      JSON.stringify(sampleDoc("dry-clash-one", { id: sharedId })),
+      "utf8",
+    );
+    await writeFile(
+      join(dir, "dry-clash-two.json"),
+      JSON.stringify(sampleDoc("dry-clash-two", { id: sharedId })),
+      "utf8",
+    );
+    await assert.rejects(
+      () => importContests({ sql: db.sql, dir, dryRun: true }),
+      (err) =>
+        err instanceof SyncError &&
+        err.message ===
+          `Contest dry-clash-two uses id "${sharedId}" already owned by dry-clash-one`,
+    );
+    const rows = await db.sql`
+      select count(*)::int as n from contests where slug in ('dry-clash-one', 'dry-clash-two')
+    `;
+    assert.equal(Number(rows[0].n), 0);
+  });
+
+  it("real import rejects two new contest files sharing the same id before inserting any row", async () => {
+    const dir = await freshDir("import-id-clash");
+    const sharedId = "import-clash-shared-id";
+    await writeFile(
+      join(dir, "import-clash-one.json"),
+      JSON.stringify(sampleDoc("import-clash-one", { id: sharedId })),
+      "utf8",
+    );
+    await writeFile(
+      join(dir, "import-clash-two.json"),
+      JSON.stringify(sampleDoc("import-clash-two", { id: sharedId })),
+      "utf8",
+    );
+    await assert.rejects(
+      () => importContests({ sql: db.sql, dir }),
+      (err) =>
+        err instanceof SyncError &&
+        err.message ===
+          `Contest import-clash-two uses id "${sharedId}" already owned by import-clash-one`,
+    );
+    const rows = await db.sql`
+      select count(*)::int as n from contests where slug in ('import-clash-one', 'import-clash-two')
+    `;
+    assert.equal(Number(rows[0].n), 0);
+  });
+
   it("updates data files but preserves hidden, verified stamps and user data", async () => {
     const dir = await freshDir("preserve");
     const doc = sampleDoc("preserve-demo");
