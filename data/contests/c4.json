@@ -1,0 +1,73 @@
+{
+  "id": "c4",
+  "slug": "c4",
+  "name_zh": "中国高校计算机大赛",
+  "name_en": "China Collegiate Computing Contest",
+  "short_zh": "C4",
+  "short_en": "C4",
+  "category": "dev",
+  "audience": "college",
+  "format": {
+    "team": "both",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "高校计算机类教指委、软件工程教指委、大学计算机课程教指委、计算机教育研究会",
+  "organizer_en": "National computing teaching committees and the computer-education association",
+  "summary_zh": "一个牌子下面好几场：团体程序设计天梯赛、大数据挑战赛、移动应用创新赛、网络技术挑战赛、人工智能创意赛等。天梯赛偏算法，其他偏作品或方案。",
+  "summary_en": "Several contests under one name: the team programming ladder, a big-data challenge, mobile-app innovation, a network challenge, and an AI ideas contest. The ladder is algorithms; the others are works or proposals.",
+  "rules_zh": "按子赛报名。天梯赛是团队算法计分；大数据、网挑、移动应用、AI 创意按各自赛制提交。",
+  "rules_en": "Register per track. The ladder scores teams on algorithms. Big data, networking, mobile, and AI ideas each have their own submission rules.",
+  "focus_zh": "从算法速度到大数据方案、网络设计、App 和 AI 创意，看你报的那一项。",
+  "focus_en": "From algorithm speed to data proposals, network design, apps, and AI concepts — it depends on the track.",
+  "awards_zh": "各子赛单独评奖，常见高校、省、全国三层。",
+  "awards_en": "Each track awards on its own, often at school, province, and national level.",
+  "weight_zh": "天梯赛在校内很常见；其他子赛适合想拿作品奖而不是榜单奖的队。",
+  "weight_en": "The ladder is a campus staple. The other tracks suit teams who want a works prize, not a scoreboard medal.",
+  "official_url": "http://www.c4best.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "天梯赛多在高校机房",
+    "创意类决赛城市按年公布"
+  ],
+  "sites_en": [
+    "The ladder is usually in campus labs",
+    "Idea-track finals name a host city each year"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-03-28",
+      "end": "2026-04-26",
+      "note_zh": "团体程序设计天梯赛（惯例在春季）。",
+      "note_en": "Team programming ladder (typically spring)."
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-04-01",
+      "end": "2026-08-20",
+      "note_zh": "大数据挑战赛、网络技术挑战赛的赛季跨度。",
+      "note_en": "Season span for the big-data and network challenges."
+    },
+    {
+      "year": 2026,
+      "phase": "workshop",
+      "start": "2026-08-15",
+      "end": "2026-11-20",
+      "note_zh": "人工智能创意赛常在夏秋。是否仍在提交，以官网为准。",
+      "note_en": "The AI ideas track often runs through summer and autumn. Check whether submissions are still open."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 75,
+  "tags": [
+    "AI创意",
+    "C4",
+    "大数据",
+    "天梯赛",
+    "移动应用",
+    "网挑"
+  ]
+}

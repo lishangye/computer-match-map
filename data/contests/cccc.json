@@ -1,0 +1,69 @@
+{
+  "id": "cccc",
+  "slug": "cccc",
+  "name_zh": "中国大学生计算机设计大赛",
+  "name_en": "Chinese Collegiate Computing Design Competition",
+  "short_zh": "计算机设计大赛",
+  "short_en": "4C Design",
+  "category": "dev",
+  "audience": "college",
+  "format": {
+    "team": "team",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "中国大学生计算机设计大赛组织委员会",
+  "organizer_en": "Collegiate Computing Design Contest committee",
+  "summary_zh": "作品赛，不是算法榜。软件、大数据、人工智能、数媒、物联网等分大类。校赛、省赛之后，国赛在夏天分区决赛。",
+  "summary_en": "A works contest, not a scoreboard grind. Tracks include software, big data, AI, digital media, and IoT. School and province rounds lead to summer national finals.",
+  "rules_zh": "团队提交作品。国赛只收省赛推上来的本科生作品。类别每年会改名，以当年通知为准。",
+  "rules_en": "Teams submit a work. Nationals only take undergraduate entries promoted from the province. Category names change; read that year's notice.",
+  "focus_zh": "做得出能演示的作品：应用、可视化、交互、短片、音乐，而不是 5 小时解题。",
+  "focus_en": "A demoable product: an app, a visualization, interaction, film, or music — not a five-hour problem set.",
+  "awards_zh": "省奖与国赛一、二、三等奖。",
+  "awards_en": "Provincial awards, then national first, second, and third prizes.",
+  "weight_zh": "设计、媒体、应用开发方向比纯算法选手更该看它。评奖看作品，不看刷题量。",
+  "weight_en": "More relevant for design, media, and applied development than for pure algorithm squads. Judged on the work.",
+  "official_url": "http://jsjds.blcu.edu.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "国赛分上海、杭州等地若干决赛区，夏天举行"
+  ],
+  "sites_en": [
+    "National finals split across cities such as Shanghai and Hangzhou, in summer"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-01-20",
+      "end": "2026-05-31",
+      "note_zh": "2026 赛季报名与作品准备。",
+      "note_en": "2026 registration and production window."
+    },
+    {
+      "year": 2026,
+      "phase": "final",
+      "start": "2026-07-17",
+      "end": "2026-07-26",
+      "note_zh": "国赛分区决赛（近年 7 月）。各区日期错开。",
+      "note_en": "National finals by region (typically July). Dates differ by city."
+    },
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-01-15",
+      "end": "2027-05-31",
+      "note_zh": "下一届报名通常年初启动。",
+      "note_en": "The next registration usually starts early in the year."
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 70,
+  "tags": [
+    "4C",
+    "作品赛",
+    "数媒",
+    "计算机设计大赛"
+  ]
+}

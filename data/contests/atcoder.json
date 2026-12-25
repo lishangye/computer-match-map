@@ -1,0 +1,44 @@
+{
+  "id": "atcoder",
+  "slug": "atcoder",
+  "name_zh": "AtCoder 比赛",
+  "name_en": "AtCoder Contests",
+  "short_zh": "AtCoder",
+  "short_en": "AtCoder",
+  "category": "online",
+  "audience": "open",
+  "format": {
+    "team": "individual",
+    "venue": "online"
+  },
+  "organizer_zh": "AtCoder 株式会社",
+  "organizer_en": "AtCoder Inc.",
+  "summary_zh": "日本平台。Beginner（ABC）几乎每周都有，Regular（ARC）更难。题面干净，适合补基础。",
+  "summary_en": "The Japanese platform. Beginner contests (ABC) land almost every week; Regular (ARC) is harder. Statements are clean, which makes them good fundamentals practice.",
+  "rules_zh": "个人，线上。ABC 约 100 分钟。启发式比赛（AHC）是另一条赛道。",
+  "rules_en": "Individual, online. ABC is about 100 minutes. Heuristic contests (AHC) are a separate track.",
+  "focus_zh": "基础算法和实现。ABC 前几题很适合新手。",
+  "focus_en": "Core algorithms and implementation. The early ABC problems are genuinely for beginners.",
+  "awards_zh": "Rating。无国内奖状。",
+  "awards_en": "Rating. No domestic certificate.",
+  "weight_zh": "和 Codeforces 一起当周训。想要学校加分，去打 ICPC、蓝桥或信奥。",
+  "weight_en": "Pair it with Codeforces for weekly practice. For school credit, sit ICPC, Lanqiao, or the olympiad.",
+  "official_url": "https://atcoder.jp/contests/",
+  "extra_links": [],
+  "sites_zh": [
+    "线上"
+  ],
+  "sites_en": [
+    "Online"
+  ],
+  "season": [],
+  "periodic": true,
+  "featured": false,
+  "popularity": 93,
+  "tags": [
+    "ABC",
+    "ARC",
+    "AtCoder",
+    "周赛"
+  ]
+}

@@ -3,6 +3,7 @@ import { listPublic, toPublicContest } from "@/lib/contests-store.server";
 import { alternates, absoluteUrl } from "@/lib/site";
 import { requestOrigin } from "@/lib/site.server";
 import { freshnessOf } from "@/lib/contest";
+import { sitemapPaths } from "@/lib/sitemap";
 
 type Entry = { loc: string; lastmod?: string; alternates?: { hreflang: string; href: string }[] };
 
@@ -20,13 +21,7 @@ export const Route = createFileRoute("/sitemap.xml")({
       GET: async () => {
         const contests = (await listPublic()).map(toPublicContest);
         const origin = requestOrigin();
-        const paths = [
-          "/",
-          "/contest",
-          "/calendar",
-          "/about",
-          ...contests.map((contest) => `/contest/${contest.slug}`),
-        ];
+        const paths = sitemapPaths(contests);
 
         const entries: Entry[] = paths.map((path) => {
           const { zh, en } = alternates(path, origin);

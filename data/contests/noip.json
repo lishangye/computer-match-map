@@ -1,0 +1,61 @@
+{
+  "id": "noip",
+  "slug": "noip",
+  "name_zh": "全国青少年信息学奥林匹克联赛",
+  "name_en": "NOIP",
+  "short_zh": "NOIP",
+  "short_en": "NOIP",
+  "category": "oi",
+  "audience": "middle",
+  "format": {
+    "team": "individual",
+    "venue": "onsite"
+  },
+  "organizer_zh": "中国计算机学会（CCF）",
+  "organizer_en": "China Computer Federation (CCF)",
+  "summary_zh": "面向高中生的省级联赛，一场上机。成绩用于省一、省队选拔。原则上要通过 CSP-S 或学校推荐才能报名。",
+  "summary_en": "A one-day programming league for high-school students. Scores feed provincial awards and the team selection. Entry usually requires CSP-S or a school recommendation.",
+  "rules_zh": "个人，上机约 4.5 小时。同年常有女生赛，日程以通知为准。",
+  "rules_en": "Individual, about 4.5 hours on a computer. A girls' contest often shares the season; check the notice.",
+  "focus_zh": "提高组算法：数据结构、图论、动态规划、数学。",
+  "focus_en": "Senior-division algorithms: data structures, graphs, dynamic programming, and math.",
+  "awards_zh": "省一、省二、省三。省一是冲省队的主要依据之一。",
+  "awards_en": "Provincial first, second, and third prizes. A provincial first is a main input to team selection.",
+  "weight_zh": "高中信奥一年里最关键的联赛，但不是全国决赛。全国决赛看 NOI。",
+  "weight_en": "The key high-school league of the year, not the national final. That is NOI.",
+  "official_url": "https://www.noi.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "各省同时开考，考点由省组织单位公布"
+  ],
+  "sites_en": [
+    "Held in every province. Sites are posted by the provincial organizer."
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-10-08",
+      "end": "2026-11-12",
+      "note_zh": "报名一般在 CSP 第一轮之后。各省截止日不同。",
+      "note_en": "Registration usually opens after CSP round one. Provincial deadlines differ."
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-11-28",
+      "end": "2026-11-28",
+      "note_zh": "NOIP 2026。女生赛常同日或邻近，以通知为准。",
+      "note_en": "NOIP 2026. The girls' contest is often the same day or nearby."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 88,
+  "tags": [
+    "NOIP",
+    "信奥",
+    "省选",
+    "联赛"
+  ]
+}

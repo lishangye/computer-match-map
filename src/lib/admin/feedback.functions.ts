@@ -80,6 +80,8 @@ export type ConsoleFeedback = {
   contestName: string | null;
   body: string;
   contact: string | null;
+  /** Structured payload for `kind = 'submission'`; null for ordinary reports. */
+  payload: Record<string, string> | null;
   status: FeedbackStatus;
   resolution: string | null;
   createdAt: string;
@@ -122,6 +124,7 @@ type FeedbackDbRow = {
   contest_slug: string | null;
   body: string;
   contact: string | null;
+  payload?: unknown;
   status: string;
   resolution: string | null;
   created_at: string;
@@ -130,9 +133,27 @@ type FeedbackDbRow = {
 };
 
 const SELECT_COLUMNS = `
-  f.id, f.kind, f.contest_slug, f.body, f.contact, f.status, f.resolution,
+  f.id, f.kind, f.contest_slug, f.body, f.contact, f.payload, f.status, f.resolution,
   f.created_at::text as created_at, f.resolved_at::text as resolved_at,
   f.user_id is not null as from_member`;
+
+function payloadObject(value: unknown): Record<string, string> | null {
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const out: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(parsed as Record<string, unknown>)) {
+    if (entry == null) continue;
+    out[key] = typeof entry === "string" ? entry : JSON.stringify(entry);
+  }
+  return out;
+}
 
 function mapRow(row: FeedbackDbRow, names: Map<string, string>): ConsoleFeedback {
   return {
@@ -142,6 +163,7 @@ function mapRow(row: FeedbackDbRow, names: Map<string, string>): ConsoleFeedback
     contestName: row.contest_slug ? (names.get(row.contest_slug) ?? null) : null,
     body: row.body,
     contact: row.contact,
+    payload: payloadObject(row.payload),
     status: (FEEDBACK_STATUSES as readonly string[]).includes(row.status) ? (row.status as FeedbackStatus) : "new",
     resolution: row.resolution,
     createdAt: String(row.created_at),
@@ -237,6 +259,76 @@ export const consoleUpdateFeedback = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const consolePromoteSubmission = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as { id?: unknown };
+    const id = typeof raw.id === "number" ? raw.id : Number(raw.id);
+    if (!Number.isInteger(id) || id < 1) throw new Error("Bad input");
+    return { id };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<{ ok: true; slug: string }> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const rows = await sql<{
+      id: number;
+      kind: string;
+      status: string;
+      payload: unknown;
+      resolution: string | null;
+    }>`
+      select id, kind, status, payload, resolution from feedback where id = ${data.id}
+    `;
+    const row = rows[0];
+    if (!row) throw new Error("Unknown report");
+    if (row.kind !== "submission") throw new Error("Not a submission");
+    if (row.status === "resolved" || row.status === "rejected") {
+      throw new Error("Already resolved");
+    }
+    const payload = payloadObject(row.payload);
+    if (!payload) throw new Error("Submission has no structured payload");
+
+    const { listAll, create, validateContestInput } = await import("@/lib/contests-store.server");
+    const { buildContestFromSubmission } = await import("@/lib/submission");
+    const existing = await listAll({ includeHidden: true });
+    const built = buildContestFromSubmission(
+      payload,
+      existing.map((contest) => contest.slug),
+    );
+    const input = validateContestInput(built);
+    const created = await create(input, context.userId);
+
+    const resolution = `已转正为赛事 / Promoted to contest: ${created.slug}`;
+    await sql`
+      update feedback
+      set status = ${"resolved"},
+          resolution = ${resolution},
+          resolved_at = now()
+      where id = ${data.id}
+    `;
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.feedback_promote",
+      targetType: "feedback",
+      targetId: String(data.id),
+      detail: {
+        slug: created.slug,
+        name_zh: created.name_zh,
+        name_en: created.name_en,
+      },
+    });
+    try {
+      const { announceContestWrite } = await import("@/lib/admin/announce.server");
+      const { contestDiff } = await import("@/lib/admin/contest-diff");
+      await announceContestWrite(created, contestDiff({}, created).changed, "contest.created");
+    } catch {
+      // Promotion already committed; notification fan-out must not turn a
+      // successful promotion into an error the operator would retry.
+    }
+    return { ok: true as const, slug: created.slug };
+  });
+
 const EXPORT_MAX = 20_000;
 
 export const consoleExportFeedback = createServerFn({ method: "GET" })
@@ -263,6 +355,7 @@ export const consoleExportFeedback = createServerFn({ method: "GET" })
         { header: "contest_slug", value: (row) => row.contest_slug ?? "" },
         { header: "body", value: (row) => row.body },
         { header: "contact", value: (row) => row.contact ?? "" },
+        { header: "payload", value: (row) => (row.payload == null ? "" : typeof row.payload === "string" ? row.payload : JSON.stringify(row.payload)) },
         { header: "resolution", value: (row) => row.resolution ?? "" },
         { header: "resolved_at", value: (row) => row.resolved_at ?? "" },
       ],

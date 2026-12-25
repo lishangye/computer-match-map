@@ -1,0 +1,58 @@
+{
+  "id": "ctf-calendar",
+  "slug": "ctf-calendar",
+  "name_zh": "国际与国内 CTF 日历",
+  "name_en": "CTF Calendar",
+  "short_zh": "CTF 日历",
+  "short_en": "CTF Calendar",
+  "category": "ctf",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "各战队与安全厂商。日历由 CTFtime、SuperMatch、Hello CTF 汇总",
+  "organizer_en": "Clubs and security vendors. Calendars by CTFtime, SuperMatch, and Hello CTF",
+  "summary_zh": "不是一场比赛，是攻防赛的总日程。国际赛看 CTFtime，国内赛看 SuperMatch 或 Hello CTF。周末几乎总有 Jeopardy。",
+  "summary_en": "Not one contest — the schedule of them. International events live on CTFtime; Chinese events on SuperMatch or Hello CTF. A Jeopardy weekend is rarely empty.",
+  "rules_zh": "常见是解题赛（Jeopardy），也有攻防赛（Attack-Defense）。组队或个人看主办方。",
+  "rules_en": "Usually Jeopardy, sometimes Attack-Defense. Team or solo depends on the host.",
+  "focus_zh": "Web、Pwn、Reverse、Crypto、Misc、取证。",
+  "focus_en": "Web, pwn, reverse, crypto, misc, and forensics.",
+  "awards_zh": "各赛自己发。CTFtime 有积分权重，国内小赛很多没有。",
+  "awards_en": "Each event sets its own prizes. CTFtime weights rating; many small Chinese events do not.",
+  "weight_zh": "想打安全，用日历找下一场，而不是等学校发通知。正式奖状仍要看国赛和 CISCN。",
+  "weight_en": "If you play security, pick the next event off the calendar instead of waiting for a school email. Formal certificates still mean the national contests and CISCN.",
+  "official_url": "https://ctftime.org/",
+  "extra_links": [
+    {
+      "label_zh": "SuperMatch 国内日历",
+      "label_en": "SuperMatch",
+      "href": "https://www.supermatch.fun/"
+    },
+    {
+      "label_zh": "Hello CTF 赛事日历",
+      "label_en": "Hello CTF",
+      "href": "https://hello-ctf.com/sidebar/events.html"
+    }
+  ],
+  "sites_zh": [
+    "多数线上",
+    "决赛有时在主办城市"
+  ],
+  "sites_en": [
+    "Mostly online",
+    "Finals are sometimes in the host city"
+  ],
+  "season": [],
+  "periodic": true,
+  "featured": true,
+  "popularity": 76,
+  "tags": [
+    "CTF",
+    "CTFtime",
+    "Jeopardy",
+    "攻防",
+    "网安"
+  ]
+}

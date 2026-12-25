@@ -53,7 +53,7 @@ export function feedbackQuotaFor(userId: string | null | undefined) {
   return userId ? FEEDBACK_USER_QUOTA : FEEDBACK_ANON_QUOTA;
 }
 
-export const FEEDBACK_KINDS = ["correction", "question", "bug", "other"] as const;
+export const FEEDBACK_KINDS = ["correction", "question", "bug", "other", "submission"] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
 
 export const FEEDBACK_STATUSES = ["new", "ack", "resolved", "rejected"] as const;
@@ -167,6 +167,7 @@ export const FEEDBACK_KIND_LABELS: Record<FeedbackKind, { zh: string; en: string
   question: { zh: "咨询", en: "Question" },
   bug: { zh: "站点问题", en: "Site problem" },
   other: { zh: "其他", en: "Other" },
+  submission: { zh: "新比赛投稿", en: "Contest submission" },
 };
 
 export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, { zh: string; en: string }> = {

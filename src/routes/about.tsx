@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
 import { useI18n } from "@/lib/i18n";
 import { langOf, seoHead } from "@/lib/seo";
@@ -34,7 +34,7 @@ const sources = [
 ];
 
 function AboutPage() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   return (
     <div className="max-w-3xl space-y-8">
       <div>
@@ -44,6 +44,34 @@ function AboutPage() {
       <section>
         <h2 className="text-xl font-semibold">{t.statusTitle}</h2>
         <p className="mt-2 text-sm leading-relaxed text-fg">{t.statusBody}</p>
+      </section>
+      <section>
+        <h2 className="text-xl font-semibold">{t.aboutCommunityTitle}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-fg">{t.aboutCommunityBody}</p>
+        <div className="mt-3 flex flex-wrap gap-2 text-sm">
+          <Link
+            to="/archive"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.aboutArchiveLink}
+          </Link>
+          <Link
+            to="/submit"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.aboutSubmitLink}
+          </Link>
+          <a
+            href="https://github.com/lishangye/computer-match-map"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="inline-flex h-11 items-center rounded-lg bg-accent px-3 font-medium text-bg"
+          >
+            {t.aboutGithubStar}
+          </a>
+        </div>
       </section>
       <section>
         <h2 className="text-xl font-semibold">{t.sourcesTitle}</h2>

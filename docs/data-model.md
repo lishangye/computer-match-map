@@ -15,6 +15,7 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0007_user_agency.sql` | `contests.verified_at`/`verified_by`, notice lifecycle (`active`, `pinned`, `severity`, `expires_at`), `reminder_preferences`, `feedback`, `admin_api_tokens.user_id` |
 | `0008_contest_sources.sql` | `contest_sources` — the information-source registry |
 | `0009_personal_ics_and_reminders.sql` | personal ICS token hash on `reminder_preferences`, multi-channel webhook columns (`webhook_url`, `webhook_channel`, `telegram_chat_id`), `reminder_deliveries` dedupe ledger |
+| `0010_contest_submissions.sql` | `feedback.kind` accepts `submission`; optional `feedback.payload jsonb` for structured contest submissions; `feedback_kind_idx` |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
@@ -67,6 +68,28 @@ contests (
 ```
 
 Runtime reads/writes go through `src/lib/contests-store.server.ts`. Seed: when empty, import `src/data/contests.ts`.
+
+### Declarative contest files (`data/contests/<slug>.json`)
+
+The database is the runtime source of truth, but contest data can also be
+reviewed and contributed as one JSON document per contest under
+`data/contests/<slug>.json`:
+
+- `npm run contests:export` writes every `contests` row to
+  `data/contests/<slug>.json` in stable order (fixed key order, sorted season
+  phases/tags, files sorted by slug, stale files pruned). Files contain only the
+  public contest document — never favorites, private notes, hidden state, or
+  verification stamps.
+- `npm run contests:import -- --dry-run` validates every file first (JSON,
+  slug/filename match, schema, categories, dates) and prints create/update
+  counts without writing.
+- `npm run contests:import` upserts idempotently. Unchanged files are skipped;
+  updates deliberately leave `hidden`, `note_zh`, `note_en`, `verified_at`,
+  `verified_by` and all user-owned tables (`favorites`, `contest_notes`)
+  untouched.
+- The script uses `pg` when `DATABASE_URL` is set and the embedded PGLite
+  fallback (with `migrations/*.sql` applied) otherwise. Export falls back to the
+  seed catalog when the table is empty.
 
 `verified_at` 与 `updated_at` 是两件事，不能合并。重新核对一遍、结果一个字都没改，是一次
 「确认它仍然准确」，不是一次内容变更；把它写进 `updated_at` 会让「多久没动过」和「多久没被
@@ -138,13 +161,22 @@ reminder_deliveries (  -- 0009: 提醒去重账本
 
 feedback (
   id, user_id NULL,   -- 允许匿名：要求登录才能报 typo 是最有效的「收不到反馈」
-  kind CHECK (kind in (...)),
+  kind CHECK (kind in ('correction','question','bug','other','submission')),
   contest_slug NULL,  -- 站内纠错指向某场赛事时填
   body, contact NULL,
+  payload jsonb NULL, -- 0010: kind='submission' 时的结构化投稿字段
   status CHECK (status in (...)),  -- 终态 resolved/rejected 不可回退
   resolution NULL, created_at, resolved_at
 )
 ```
+
+`kind = 'submission'` 来自公开 `/submit` 表单：中英文名、官网 URL、分类（含
+`ai`）、受众、报名/比赛日期、简介与来源链接存进 `payload`，`body` 保存一份可读
+摘要供后台队列直接展示。投稿复用反馈的限流桶（`agent_rate_limits` 中
+`feedback:*` 前缀），后台 `/admin-console/feedback` 的「一键转正」会校验
+`payload`、生成唯一 slug、写入 `contests` 并记录 `audit_logs`，同时把该反馈标记
+为 `resolved`。`/archive` 则直接读取 `contests` 中 `hidden = false` 且
+`statusOf(contest, today) === 'ended'` 的非周期赛事，不另建归档表。
 
 `reminder_preferences` 用「没有行就是默认值」建模，所以读偏好不会在读路径上写库
 （`defaultReminderPrefFor` 是 insert-on-conflict-do-nothing 后再选一次）。写偏好才建行。

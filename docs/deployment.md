@@ -208,6 +208,13 @@ nginx / Cloudflare work alongside `BETTER_AUTH_URL`. The example nginx config
 keeps `/.well-known/acme-challenge/` on the HTTP block so certbot's webroot
 authenticator can renew certificates. Do not alter unrelated nginx sites.
 
+The reference config also sets production security headers on every response:
+`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: SAMEORIGIN`, `Referrer-Policy:
+strict-origin-when-cross-origin`, and a restrictive `Permissions-Policy`.
+HSTS is only honoured over HTTPS; it starts applying once certbot adds the TLS
+server block. Keep the header values in sync when copying the file.
+
 ### Postgres
 
 Any Postgres 13+ works. A small local container bound to loopback is enough:
@@ -219,6 +226,34 @@ docker run -d --name atlas-postgres --restart unless-stopped \
   -e POSTGRES_USER=atlas -e POSTGRES_DB=atlas -e POSTGRES_PASSWORD='***' \
   postgres:16-alpine
 ```
+
+### Postgres backups
+
+`deploy/backup-postgres.sh` takes a compressed daily dump with
+`docker exec atlas-postgres pg_dump`, writes
+`$BACKUP_DIR/atlas-YYYY-MM-DD.sql.gz` with mode `600`, and prunes backups older
+than 14 days. It never hardcodes a password: it relies on the container's local
+Postgres access (or a `PGPASSWORD` exported in the environment and forwarded via
+`docker exec -e`, never echoed or placed on the command line).
+
+```bash
+# preview the command, target path and retention deletions without writing
+deploy/backup-postgres.sh --dry-run
+
+# one real backup (defaults: container atlas-postgres, db atlas, dir /var/backups/contest-atlas)
+BACKUP_DIR=/var/backups/contest-atlas deploy/backup-postgres.sh
+```
+
+Environment overrides: `ATLAS_PG_CONTAINER`, `POSTGRES_USER`, `POSTGRES_DB`,
+`BACKUP_DIR`, `RETENTION_DAYS` (default 14). Example daily cron entry:
+
+```cron
+15 3 * * * /opt/contest-atlas/deploy/backup-postgres.sh >> /var/log/atlas-backup.log 2>&1
+```
+
+Restore a backup with the usual `gunzip -c ... | docker exec -i atlas-postgres psql -U atlas -d atlas`
+(always test a restore on a scratch database first). The script's `--dry-run`
+mode and `bash -n deploy/backup-postgres.sh` are exercised by `npm test`.
 
 ## Production fail-closed
 

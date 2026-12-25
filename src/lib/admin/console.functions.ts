@@ -11,6 +11,7 @@ import {
 } from "@/lib/agent/auth.server";
 import { countWebhookDeliveries, listWebhookDeliveries, type WebhookDeliveryRow } from "@/lib/agent/webhook.server";
 import { writeAudit } from "@/lib/audit.server";
+import { archiveContests } from "@/lib/archive";
 import { CSV_BOM, toCsv } from "@/lib/admin/csv";
 import { contestDiff } from "@/lib/admin/contest-diff";
 import { parseNoticeExpiry, resolveExpiry } from "@/lib/admin/notice-lifecycle";
@@ -1435,6 +1436,18 @@ export const listPublicContests = createServerFn({ method: "GET" }).handler(asyn
   const rows = await listPublic();
   return rows.map(toPublicContest);
 });
+
+/**
+ * Public archive: finished non-periodic contests that are not hidden.
+ * Ended contests are excluded from the live catalog above, but kept here for
+ * historical schedule reference and long-tail search.
+ */
+export const listArchiveContests = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Contest[]> => {
+    const rows = await listAll({ includeHidden: false });
+    return archiveContests(rows).map(toPublicContest);
+  },
+);
 
 /**
  * One public contest, for the detail route's loader.

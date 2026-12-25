@@ -1,0 +1,69 @@
+{
+  "id": "baidu-star",
+  "slug": "baidu-star",
+  "name_zh": "百度之星程序设计大赛",
+  "name_en": "Baidu Star Programming Contest",
+  "short_zh": "百度之星",
+  "short_en": "Baidu Star",
+  "category": "algorithm",
+  "audience": "open",
+  "format": {
+    "team": "individual",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "百度公司",
+  "organizer_en": "Baidu",
+  "summary_zh": "企业办的个人算法赛，初赛线上，决赛线下。中学生和大学生都能打，决赛现场很热闹。已进入高校竞赛目录。",
+  "summary_en": "A company-run individual algorithm contest. Qualifiers are online, the final is on site. Middle-school and university students both enter, and the final is a big room. It sits on the university contest directory.",
+  "rules_zh": "个人。初赛约 3 小时、8 题；决赛更长。语言一般包含 C/C++、Java、Python。常有多场初赛取最好成绩。",
+  "rules_en": "Individual. A qualifier is about three hours and eight problems; the final is longer. C/C++, Java, and Python are typical. Several qualifier slots, best result counts.",
+  "focus_zh": "ACM 赛制算法题，难度从入门到区域赛之间。",
+  "focus_en": "ACM-style algorithm problems, from introductory up toward regional level.",
+  "awards_zh": "决赛一、二、三等奖，另有低龄组奖项。",
+  "awards_en": "Final first, second, and third prizes, plus awards for younger divisions.",
+  "weight_zh": "企业赛里名气大。奖牌好看，但不要把它写成 ICPC 区域赛金牌。",
+  "weight_en": "Famous among company contests. A prize is real; do not write it up as an ICPC regional gold.",
+  "official_url": "https://astar.baidu.com/",
+  "extra_links": [
+    {
+      "label_zh": "报名站",
+      "label_en": "Registration",
+      "href": "https://star.baidu.com/"
+    }
+  ],
+  "sites_zh": [
+    "初赛线上",
+    "决赛城市由百度当年公布"
+  ],
+  "sites_en": [
+    "Qualifiers online",
+    "Baidu names the final city each year"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "prelim",
+      "start": "2026-06-20",
+      "end": "2026-08-16",
+      "note_zh": "初赛多场，近年常在 6 月和 8 月。2026 场次以官网为准。",
+      "note_en": "Several qualifiers, recently in June and August. Confirm the 2026 slots on the site."
+    },
+    {
+      "year": 2026,
+      "phase": "final",
+      "start": "2026-08-22",
+      "end": "2026-08-23",
+      "note_zh": "决赛档期按近年夏末估计。",
+      "note_en": "Final window estimated from recent late summers."
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 78,
+  "tags": [
+    "Astar",
+    "个人",
+    "企业赛",
+    "百度之星"
+  ]
+}

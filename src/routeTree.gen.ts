@@ -14,6 +14,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdminConsoleRouteImport } from './routes/admin-console'
+import { Route as ArchiveRouteImport } from './routes/archive'
 import { Route as AtomDotxmlRouteImport } from './routes/atom[.]xml'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as FeedDotxmlRouteImport } from './routes/feed[.]xml'
@@ -23,6 +24,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SubmitRouteImport } from './routes/submit'
 import { Route as AdminConsoleIndexRouteImport } from './routes/admin-console/index'
 import { Route as AdminConsoleApiTokensRouteImport } from './routes/admin-console/api-tokens'
 import { Route as AdminConsoleBackupRouteImport } from './routes/admin-console/backup'
@@ -74,6 +76,11 @@ const AdminConsoleRoute = AdminConsoleRouteImport.update({
   path: '/admin-console',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ArchiveRoute = ArchiveRouteImport.update({
+  id: '/archive',
+  path: '/archive',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AtomDotxmlRoute = AtomDotxmlRouteImport.update({
   id: '/atom.xml',
   path: '/atom.xml',
@@ -117,6 +124,11 @@ const SavedRoute = SavedRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SubmitRoute = SubmitRouteImport.update({
+  id: '/submit',
+  path: '/submit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminConsoleIndexRoute = AdminConsoleIndexRouteImport.update({
@@ -251,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
+  '/archive': typeof ArchiveRoute
   '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
   '/feed.xml': typeof FeedDotxmlRoute
@@ -260,6 +273,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/submit': typeof SubmitRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
@@ -291,6 +305,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
+  '/archive': typeof ArchiveRoute
   '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
   '/feed.xml': typeof FeedDotxmlRoute
@@ -300,6 +315,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/submit': typeof SubmitRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
@@ -333,6 +349,7 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
+  '/archive': typeof ArchiveRoute
   '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
   '/feed.xml': typeof FeedDotxmlRoute
@@ -342,6 +359,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/submit': typeof SubmitRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
@@ -376,6 +394,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/admin-console'
+    | '/archive'
     | '/atom.xml'
     | '/calendar'
     | '/feed.xml'
@@ -385,6 +404,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/saved'
     | '/sitemap.xml'
+    | '/submit'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
     | '/admin-console/contests'
@@ -416,6 +436,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/account'
     | '/admin'
+    | '/archive'
     | '/atom.xml'
     | '/calendar'
     | '/feed.xml'
@@ -425,6 +446,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/saved'
     | '/sitemap.xml'
+    | '/submit'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
     | '/admin-console/contests'
@@ -457,6 +479,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/admin-console'
+    | '/archive'
     | '/atom.xml'
     | '/calendar'
     | '/feed.xml'
@@ -466,6 +489,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/saved'
     | '/sitemap.xml'
+    | '/submit'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
     | '/admin-console/contests'
@@ -499,6 +523,7 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   AdminConsoleRoute: typeof AdminConsoleRouteWithChildren
+  ArchiveRoute: typeof ArchiveRoute
   AtomDotxmlRoute: typeof AtomDotxmlRoute
   CalendarRoute: typeof CalendarRoute
   FeedDotxmlRoute: typeof FeedDotxmlRoute
@@ -508,6 +533,7 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SavedRoute: typeof SavedRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SubmitRoute: typeof SubmitRoute
   ApiIcsRoute: typeof ApiIcsRoute
   ApiMailStatusRoute: typeof ApiMailStatusRoute
   ContestSlugRoute: typeof ContestSlugRoute
@@ -557,6 +583,13 @@ declare module '@tanstack/react-router' {
       path: '/admin-console'
       fullPath: '/admin-console'
       preLoaderRoute: typeof AdminConsoleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/archive': {
+      id: '/archive'
+      path: '/archive'
+      fullPath: '/archive'
+      preLoaderRoute: typeof ArchiveRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/atom.xml': {
@@ -620,6 +653,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/submit': {
+      id: '/submit'
+      path: '/submit'
+      fullPath: '/submit'
+      preLoaderRoute: typeof SubmitRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin-console/': {
@@ -861,6 +901,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   AdminConsoleRoute: AdminConsoleRouteWithChildren,
+  ArchiveRoute: ArchiveRoute,
   AtomDotxmlRoute: AtomDotxmlRoute,
   CalendarRoute: CalendarRoute,
   FeedDotxmlRoute: FeedDotxmlRoute,
@@ -870,6 +911,7 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SavedRoute: SavedRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SubmitRoute: SubmitRoute,
   ApiIcsRoute: ApiIcsRoute,
   ApiMailStatusRoute: ApiMailStatusRoute,
   ContestSlugRoute: ContestSlugRoute,

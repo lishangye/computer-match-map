@@ -12,7 +12,11 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 
 ## 单元测试
 
-`node --experimental-strip-types --test`，跑在裸 Node 上。**因此被测模块不能有 `@/` 别名的值导入**——裸 Node 解析不了别名，只有 `import type` 会被擦除。已按相对路径（`./site.ts`）写的模块：`contest.ts`、`export.ts`、`seo.ts`、`slug.ts`、`search.ts`。
+分别以 `node --test`（`scripts/**/*.test.mjs`）和
+`node --experimental-strip-types --test`（`src/**/*.test.ts`）在裸 Node 上运行。
+**因此被测模块不能有 `@/` 别名的值导入**——裸 Node 解析不了别名，只有 `import type` 会被擦除。已按相对路径（`./site.ts`）写的模块：`contest.ts`、`export.ts`、`seo.ts`、`slug.ts`、`search.ts`。
+
+`npm test` 通过 `scripts/run-tests.mjs` 自动递归发现这两类测试文件，新增测试不需要再手动往 `package.json` 的文件清单里加名字。
 
 | 文件 | 覆盖 |
 | --- | --- |
@@ -40,6 +44,10 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/lib/feedback.test.ts` | 未知 kind 降级而不是丢弃（反馈稀缺，丢一条比归错类更糟）、slug 走 `SLUG_RE`（它会进后台列表和链接）、联系方式不按邮箱校验、**终态不可回退**（`resolved` 不能改成 `rejected`，那是改写历史） |
 | `src/lib/notify.test.ts` | 没东西可说就**不发信**（空摘要会教会读者屏蔽发件人）、赛段日期移动报成「移动」而不是「新增+移除」、长文本截断（变更通知会被转发，整条记录不该进收件箱） |
 | `src/lib/account-input.test.ts` | 邮箱拒绝换行（**邮件头注入**）、改邮箱拒绝无变化、密码长度边界、**注销确认短语要一字不差**（`删除我的帐号` 这种形近词必须被拒） |
+| `scripts/sync-contests.test.mjs` | `data/contests/<slug>.json` 导出/导入往返、幂等、dry-run、保留 `hidden`/`verified_*`/收藏/笔记、拒绝非法 JSON/slug/schema |
+| `src/lib/submission.test.ts` | 站内投稿校验（分类含 `ai`、日期范围、URL、必填项）与一键转正（唯一 slug、来源链接、赛段生成） |
+| `src/lib/archive.test.ts` / `src/lib/sitemap.test.ts` | `/archive` 只收已结束非周期且未隐藏赛事、年份/分类筛选，以及 `sitemap.xml` 包含 `/archive` |
+| `scripts/backup-postgres.test.mjs` | `deploy/backup-postgres.sh` 的 `bash -n` 语法检查、`--dry-run` 不落盘、无硬编码密码 |
 
 ## E2E
 

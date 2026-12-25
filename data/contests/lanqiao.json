@@ -1,0 +1,71 @@
+{
+  "id": "lanqiao",
+  "slug": "lanqiao",
+  "name_zh": "蓝桥杯全国软件和信息技术专业人才大赛",
+  "name_en": "Lanqiao Cup",
+  "short_zh": "蓝桥杯",
+  "short_en": "Lanqiao Cup",
+  "category": "algorithm",
+  "audience": "college",
+  "format": {
+    "team": "individual",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "工业和信息化部人才交流中心",
+  "organizer_en": "MIIT Talent Exchange Center",
+  "summary_zh": "覆盖面很大的软件人才赛。软件类个人算法赛最常见：省赛约在 4 月，国赛约在 6 月。另有电子类、项目类和职业院校赛道。",
+  "summary_en": "A very wide software-talent contest. The common path is an individual algorithm round: provincial around April, national around June. Electronics, project, and vocational tracks also exist.",
+  "rules_zh": "软件类算法赛道为个人赛，支持 C/C++、Java、Python。先省赛再国赛。",
+  "rules_en": "The software algorithm track is individual, in C/C++, Java, or Python. Province first, then nationals.",
+  "focus_zh": "算法与编程基础，难度通常低于 ICPC 区域赛，适合第一次打正式比赛。",
+  "focus_en": "Algorithms and programming fundamentals, usually below an ICPC regional. A reasonable first formal contest.",
+  "awards_zh": "省赛、国赛各设一、二、三等奖。",
+  "awards_en": "First, second, and third prizes at both provincial and national rounds.",
+  "weight_zh": "参与人多，省一以上在不少学校能算竞赛加分，但含金量低于 ICPC / CCPC 奖牌。",
+  "weight_en": "Huge entry list. A provincial first counts at many schools, but a medal here is not an ICPC or CCPC medal.",
+  "official_url": "https://dasai.lanqiao.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "省赛在各省设点",
+    "国赛集中在若干城市，近年常在 6 月"
+  ],
+  "sites_en": [
+    "Provincial sites in each province",
+    "Nationals cluster in a few cities, often in June"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "prelim",
+      "start": "2026-04-11",
+      "end": "2026-04-12",
+      "note_zh": "2026 省赛（惯例档期）。",
+      "note_en": "2026 provincial round (typical window)."
+    },
+    {
+      "year": 2026,
+      "phase": "final",
+      "start": "2026-06-13",
+      "end": "2026-06-14",
+      "note_zh": "2026 国赛（惯例档期）。",
+      "note_en": "2026 national final (typical window)."
+    },
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-10-20",
+      "end": "2027-03-20",
+      "note_zh": "下一届报名常从秋冬开到次年 3 月。具体以官网为准。",
+      "note_en": "The next edition often opens registration from autumn through March. Confirm on the site."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 85,
+  "tags": [
+    "Lanqiao",
+    "个人赛",
+    "省赛",
+    "蓝桥杯"
+  ]
+}

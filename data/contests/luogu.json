@@ -1,0 +1,44 @@
+{
+  "id": "luogu",
+  "slug": "luogu",
+  "name_zh": "洛谷月赛",
+  "name_en": "Luogu Monthly Contests",
+  "short_zh": "洛谷",
+  "short_en": "Luogu",
+  "category": "online",
+  "audience": "open",
+  "format": {
+    "team": "individual",
+    "venue": "online"
+  },
+  "organizer_zh": "洛谷",
+  "organizer_en": "Luogu",
+  "summary_zh": "国内信息学社区的自办比赛，月赛分 Div. 难度。题解多，适合中文选手跟赛后复盘。",
+  "summary_en": "Contests run by the main Chinese informatics community. Monthlies are split by division. Editorials are plentiful, which helps a Chinese-language post-contest review.",
+  "rules_zh": "个人，线上，OI 或 IOI 赛制都有，看当场说明。",
+  "rules_en": "Individual and online. OI or IOI rules, stated on the round.",
+  "focus_zh": "从入门到提高的算法题，也有主题赛。",
+  "focus_en": "Algorithm problems from beginner to intermediate, plus themed rounds.",
+  "awards_zh": "站内 rating 或月赛奖项，一般不进高校竞赛目录。",
+  "awards_en": "On-site rating or monthly prizes. Generally not on the university contest directory.",
+  "weight_zh": "练中文题面和复盘很值。别把月赛奖写进保研栏。",
+  "weight_en": "Excellent for Chinese statements and editorials. Do not list a monthly prize as graduate-admission credit.",
+  "official_url": "https://www.luogu.com.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "线上"
+  ],
+  "sites_en": [
+    "Online"
+  ],
+  "season": [],
+  "periodic": true,
+  "featured": false,
+  "popularity": 84,
+  "tags": [
+    "Luogu",
+    "OI",
+    "月赛",
+    "洛谷"
+  ]
+}

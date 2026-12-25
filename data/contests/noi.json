@@ -1,0 +1,54 @@
+{
+  "id": "noi",
+  "slug": "noi",
+  "name_zh": "全国青少年信息学奥林匹克竞赛",
+  "name_en": "National Olympiad in Informatics",
+  "short_zh": "NOI",
+  "short_en": "NOI",
+  "category": "oi",
+  "audience": "middle",
+  "format": {
+    "team": "individual",
+    "venue": "onsite"
+  },
+  "organizer_zh": "中国计算机学会（CCF）",
+  "organizer_en": "China Computer Federation (CCF)",
+  "summary_zh": "中学信息学竞赛的全国决赛。省队选手两天机试，金牌前列进入国家集训队，是信奥升学路径里最重的一场。",
+  "summary_en": "The national final of China's secondary-school informatics olympiad. Provincial teams sit two contest days; the top gold medalists enter the national training camp.",
+  "rules_zh": "个人赛。正式选手通常两试，每试约 5 小时，中间隔一天。另有夏令营与非正式名额，规则以当年章程为准。",
+  "rules_en": "Individual. Formal contestants usually take two five-hour rounds on separate days. Camp and unofficial quotas follow that year's regulations.",
+  "focus_zh": "算法与数据结构、数学推理、代码实现。难度对齐 NOI / IOI 训练水平。",
+  "focus_en": "Algorithms, data structures, mathematical reasoning, and implementation at NOI / IOI training level.",
+  "awards_zh": "金、银、铜牌。金牌约前 50 名进入国家集训队，并与保送、强基政策相关。",
+  "awards_en": "Gold, silver, and bronze. Roughly the top 50 gold medalists enter the national training team, which matters for admission policy.",
+  "weight_zh": "中学信奥含金量最高的一站。名额按省分配，不是开放报名。",
+  "weight_en": "The heaviest stop on the middle-school informatics path. Entry is by provincial quota, not open registration.",
+  "official_url": "https://www.noi.cn/",
+  "extra_links": [],
+  "sites_zh": [
+    "2026 决赛：青岛城阳第一高级中学（以通知为准）"
+  ],
+  "sites_en": [
+    "2026 final: Chengyang No.1 Senior High, Qingdao (confirm the notice)"
+  ],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-07-18",
+      "end": "2026-07-24",
+      "note_zh": "NOI 2026 决赛周。日期来自当年公开日程，入场安排以通知为准。",
+      "note_en": "NOI 2026 final week. Dates follow the published calendar; check the notice for check-in."
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 95,
+  "tags": [
+    "CCF",
+    "NOI",
+    "OI",
+    "信奥",
+    "信息学"
+  ]
+}
