@@ -11,8 +11,12 @@ const links = [
   { to: "/", key: "navHome" },
   { to: "/contest", key: "navContests" },
   { to: "/calendar", key: "navCalendar" },
+  { to: "/archive", key: "navArchive" },
+  { to: "/submit", key: "navSubmit" },
   { to: "/about", key: "navAbout" },
 ] as const;
+
+const REPO_URL = "https://github.com/lishangye/computer-match-map";
 
 const categories = [
   { id: "oi", key: "catOi" },
@@ -188,7 +192,29 @@ export function Shell({ children }: { children: ReactNode }) {
       <main className="mx-auto w-full max-w-6xl px-4 py-6">{children}</main>
 
       <footer className="border-t border-fg/10">
-        <p className="mx-auto max-w-6xl px-4 py-6 text-sm leading-relaxed text-muted">{t.disclaimer}</p>
+        <div className="mx-auto max-w-6xl space-y-3 px-4 py-6">
+          <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+            <Link to="/archive" search={{ lang }} className="hover:text-fg">
+              {t.navArchive}
+            </Link>
+            <Link to="/submit" search={{ lang }} className="hover:text-fg">
+              {t.navSubmit}
+            </Link>
+            <Link to="/about" search={{ lang }} className="hover:text-fg">
+              {t.navAbout}
+            </Link>
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="text-accent underline-offset-4 hover:underline"
+              data-testid="footer-github"
+            >
+              {t.navGithub} · {t.navContribute}
+            </a>
+          </nav>
+          <p className="text-sm leading-relaxed text-muted">{t.disclaimer}</p>
+        </div>
       </footer>
     </div>
   );

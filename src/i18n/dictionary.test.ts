@@ -53,6 +53,8 @@ test("the nested seo block covers every page the routes can request", () => {
     "contest",
     "calendar",
     "about",
+    "archive",
+    "submit",
     "saved",
     "login",
     "forgotPassword",

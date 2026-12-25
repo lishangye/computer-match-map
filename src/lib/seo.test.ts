@@ -17,6 +17,8 @@ const PAGES: SeoPage[] = [
   "contest",
   "calendar",
   "about",
+  "archive",
+  "submit",
   "saved",
   "login",
   "forgotPassword",

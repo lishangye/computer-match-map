@@ -6,7 +6,11 @@ export type Dict = {
   navHome: string;
   navContests: string;
   navCalendar: string;
+  navArchive: string;
+  navSubmit: string;
   navAbout: string;
+  navGithub: string;
+  navContribute: string;
   searchPlaceholder: string;
   search: string;
   thisMonthCount: string;
@@ -70,9 +74,43 @@ export type Dict = {
   disclaimer: string;
   aboutTitle: string;
   aboutLead: string;
+  aboutCommunityTitle: string;
+  aboutCommunityBody: string;
+  aboutArchiveLink: string;
+  aboutSubmitLink: string;
+  aboutGithubStar: string;
   sourcesTitle: string;
   statusTitle: string;
   statusBody: string;
+  archiveTitle: string;
+  archiveLead: string;
+  archiveEmpty: string;
+  archiveYear: string;
+  archiveAllYears: string;
+  archivePastHint: string;
+  submitTitle: string;
+  submitLead: string;
+  submitNameZh: string;
+  submitNameEn: string;
+  submitOfficialUrl: string;
+  submitCategory: string;
+  submitAudience: string;
+  submitRegStart: string;
+  submitRegEnd: string;
+  submitContestStart: string;
+  submitContestEnd: string;
+  submitSummaryZh: string;
+  submitSummaryEn: string;
+  submitSourceUrl: string;
+  submitContact: string;
+  submitContactHint: string;
+  submitButton: string;
+  submitWorking: string;
+  submitSent: string;
+  submitSentBody: string;
+  submitFailed: string;
+  submitRequiredHint: string;
+  submitSourceHint: string;
   notFound: string;
   notFoundBody: string;
   results: string;
@@ -338,7 +376,11 @@ export const dictionary: Record<Lang, Dict> = {
     navHome: "首页",
     navContests: "赛事",
     navCalendar: "年历",
+    navArchive: "历史归档",
+    navSubmit: "投稿比赛",
     navAbout: "关于",
+    navGithub: "GitHub 开源仓库",
+    navContribute: "贡献比赛数据",
     searchPlaceholder: "搜名称、简称或标签",
     search: "搜索",
     thisMonthCount: "本月有节点",
@@ -403,10 +445,46 @@ export const dictionary: Record<Lang, Dict> = {
     aboutTitle: "这是一张竞赛地图，不是比赛本身",
     aboutLead:
       "赛图把国内常见计算机比赛的介绍和大致时间放在一处：信奥、ICPC / CCPC、蓝桥、设计开发、系统、安全和在线周赛。日期能精确的写精确，只能精确到月份的就标明是惯例。",
+    aboutCommunityTitle: "开源与社区",
+    aboutCommunityBody:
+      "赛图是开源项目，比赛数据以可审阅的 JSON 文件维护在仓库里。发现遗漏或错误，可以直接投稿、提 Issue，或者在 GitHub 上贡献数据。",
+    aboutArchiveLink: "浏览历史归档",
+    aboutSubmitLink: "投稿新比赛",
+    aboutGithubStar: "GitHub 开源仓库 · Star / 贡献比赛数据",
     sourcesTitle: "数据从哪来",
     statusTitle: "状态怎么算",
     statusBody:
       "正在报名：今天落在报名区间。进行中：今天落在初赛、分站、决赛或赛季窗口。即将开始：后面还有节点，但今天不在窗口里。本季已结束：列出的节点都过去了。周期性：每周或每月都有，不占一个决赛日。",
+    archiveTitle: "历史归档",
+    archiveLead: "已经结束的非周期赛事。往届时间留作参考，也方便搜索往年的报名与比赛节点。",
+    archiveEmpty: "这个筛选下没有已结束的赛事。",
+    archiveYear: "年份",
+    archiveAllYears: "全部年份",
+    archivePastHint: "往届时间仅供参考，报名和开赛仍以官网通知为准。",
+    submitTitle: "投稿新比赛",
+    submitLead:
+      "发现赛图还没收录的比赛？无需 GitHub 账号，填好下面几项就会进入后台审核队列，运营者核对官网后一键转正。",
+    submitNameZh: "比赛名称（中文）",
+    submitNameEn: "比赛名称（English）",
+    submitOfficialUrl: "官网 URL",
+    submitCategory: "分类",
+    submitAudience: "面向人群",
+    submitRegStart: "报名开始日期",
+    submitRegEnd: "报名截止日期",
+    submitContestStart: "比赛开始日期",
+    submitContestEnd: "比赛结束日期",
+    submitSummaryZh: "简介（中文）",
+    submitSummaryEn: "Summary (English)",
+    submitSourceUrl: "来源链接",
+    submitContact: "联系方式（选填）",
+    submitContactHint: "留了联系方式才能回复你；不留也能提交。",
+    submitButton: "提交投稿",
+    submitWorking: "提交中",
+    submitSent: "已收到投稿，谢谢。",
+    submitSentBody: "运营者会核对官网信息；通过后会在赛事列表里出现。",
+    submitFailed: "提交失败，请检查必填项后重试。",
+    submitRequiredHint: "带 * 的为必填项；日期格式为 YYYY-MM-DD。",
+    submitSourceHint: "官网或主办方发布赛程的页面。",
     notFound: "没有这场比赛",
     notFoundBody: "链接可能写错了。回列表再挑一场。",
     results: "场",
@@ -699,10 +777,18 @@ export const dictionary: Record<Lang, Dict> = {
       title: "找回密码 · 赛图 Contest Atlas",
       desc: "重置赛图账号密码。",
     },
-    resetPassword: {
+      resetPassword: {
       title: "设置新密码 · 赛图 Contest Atlas",
       desc: "为赛图账号设置一个新密码。",
     },
+      archive: {
+        title: "历史归档 · 赛图 Contest Atlas",
+        desc: "已结束的非周期计算机竞赛归档，按年份与分类查看往届报名和比赛时间，作为新赛季参考。",
+      },
+      submit: {
+        title: "投稿新比赛 · 赛图 Contest Atlas",
+        desc: "无需 GitHub 账号，填写比赛中英文名、官网、分类、受众、报名与比赛日期，向赛图投稿新比赛。",
+      },
       notFound: {
         title: "页面不存在 · 赛图 Contest Atlas",
         desc: "链接可能写错了，回首页或赛事列表。",
@@ -715,7 +801,11 @@ export const dictionary: Record<Lang, Dict> = {
     navHome: "Home",
     navContests: "Contests",
     navCalendar: "Calendar",
+    navArchive: "Archive",
+    navSubmit: "Submit",
     navAbout: "About",
+    navGithub: "GitHub repository",
+    navContribute: "Contribute contest data",
     searchPlaceholder: "Search name, short name, or tag",
     search: "Search",
     thisMonthCount: "On the calendar this month",
@@ -780,10 +870,46 @@ export const dictionary: Record<Lang, Dict> = {
     aboutTitle: "A map of contests, not the contest",
     aboutLead:
       "Contest Atlas keeps introductions and rough calendars for the computer contests students in China actually meet: olympiad, ICPC / CCPC, Lanqiao, design and software, systems, security, and the weekly online series. Precise dates stay precise. Month-only habits are labeled as habits.",
+    aboutCommunityTitle: "Open source & community",
+    aboutCommunityBody:
+      "Contest Atlas is open source, and contest data lives in reviewable JSON files in the repository. If something is missing or wrong, submit it here, open an issue, or contribute data on GitHub.",
+    aboutArchiveLink: "Browse the archive",
+    aboutSubmitLink: "Submit a contest",
+    aboutGithubStar: "GitHub repository · Star / contribute data",
     sourcesTitle: "Where the dates come from",
     statusTitle: "How status is decided",
     statusBody:
       "Registration open: today sits inside a registration window. In progress: today sits inside a qualifier, regional, final, or season window. Coming up: a later node exists, and today is outside it. Season over: every listed node is in the past. Recurring: weekly or monthly, with no single final day.",
+    archiveTitle: "Archive",
+    archiveLead: "Finished non-recurring contests, kept as a reference for past schedules and registration windows.",
+    archiveEmpty: "No ended contests match these filters.",
+    archiveYear: "Year",
+    archiveAllYears: "All years",
+    archivePastHint: "Past dates are for reference only. Registration and start times follow the official notice.",
+    submitTitle: "Submit a contest",
+    submitLead:
+      "Missing a contest? No GitHub account needed — fill in the fields below and it enters the moderation queue. An operator checks the official site and promotes it in one click.",
+    submitNameZh: "Chinese name",
+    submitNameEn: "English name",
+    submitOfficialUrl: "Official URL",
+    submitCategory: "Category",
+    submitAudience: "Audience",
+    submitRegStart: "Registration opens",
+    submitRegEnd: "Registration closes",
+    submitContestStart: "Contest starts",
+    submitContestEnd: "Contest ends",
+    submitSummaryZh: "Summary (Chinese)",
+    submitSummaryEn: "Summary (English)",
+    submitSourceUrl: "Source URL",
+    submitContact: "How to reach you (optional)",
+    submitContactHint: "Leave a contact only if you want a reply. The submission works either way.",
+    submitButton: "Submit contest",
+    submitWorking: "Submitting",
+    submitSent: "Submission received — thank you.",
+    submitSentBody: "An operator will check the official site; once promoted it appears in the contest list.",
+    submitFailed: "Could not submit. Check the required fields and try again.",
+    submitRequiredHint: "Fields marked * are required; dates use YYYY-MM-DD.",
+    submitSourceHint: "The official page or organizer notice with the schedule.",
     notFound: "No such contest",
     notFoundBody: "The link may be wrong. Go back to the list.",
     results: "contests",
@@ -1078,6 +1204,14 @@ export const dictionary: Record<Lang, Dict> = {
       resetPassword: {
         title: "Set a new password · Contest Atlas",
         desc: "Choose a new password for your Contest Atlas account.",
+      },
+      archive: {
+        title: "Archive · Contest Atlas",
+        desc: "Finished non-recurring computer contests, browsable by year and category as a reference for past registration and contest dates.",
+      },
+      submit: {
+        title: "Submit a contest · Contest Atlas",
+        desc: "Suggest a missing computer contest without a GitHub account: names, official URL, category, audience, dates and a source link.",
       },
       notFound: {
         title: "Page not found · Contest Atlas",
