@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
 import { filterContests, publicContests, todayISO } from "@/lib/contest";
+import { resultsCount } from "@/lib/plural";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
@@ -88,9 +89,7 @@ function ContestListPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{t.navContests}</h1>
-        <p className="mt-2 text-sm text-muted">
-          {results.length} {t.results}
-        </p>
+        <p className="mt-2 text-sm text-muted">{resultsCount(results.length, lang, t.results)}</p>
       </div>
 
       <div className="grid gap-3 rounded-card border border-fg/10 bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">

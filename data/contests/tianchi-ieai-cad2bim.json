@@ -1,0 +1,58 @@
+{
+  "id": "tianchi-ieai-cad2bim",
+  "slug": "tianchi-ieai-cad2bim",
+  "name_zh": "第二届国际工程智能大赛 · CAD2BIM 三维重建",
+  "name_en": "Int'l Engineering AI Competition - CAD2BIM",
+  "short_zh": "CAD2BIM 三维重建",
+  "short_en": "CAD2BIM",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "team",
+    "venue": "online"
+  },
+  "organizer_zh": "阿里云天池、华建集团",
+  "organizer_en": "Alibaba Cloud Tianchi, Arcplus Group",
+  "summary_zh": "¥100,000 CNY 奖金；基于成套 DXF 建筑/结构施工图自动构建符合 IFC 标准的 BIM 三维模型智能体。",
+  "summary_en": "CNY 100,000 Tianchi track building CAD2BIM agents from DXF drawings to IFC-compliant 3D building models.",
+  "rules_zh": "比赛期 2026-11-30 ~ 2027-03-11 CST；报名与初赛截止 2027-02-15（公开赛事页，精确时刻以官网为准），2027-02-16 起方案提交与复核。",
+  "rules_en": "Competition period Nov 30 2026 – Mar 11 2027 CST; registration and preliminary submission close Feb 15 2027 (public listings; exact time on official site), with solution submission and review from Feb 16 2027.",
+  "focus_zh": "CAD、BIM、IFC、计算机视觉、Agent",
+  "focus_en": "CAD, BIM, IFC, computer vision, agents",
+  "awards_zh": "¥100,000 CNY",
+  "awards_en": "CNY 100,000",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://tianchi.aliyun.com/competition/entrance/532538/introduction",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-11-30",
+      "end": "2027-03-11",
+      "note_zh": "比赛期 2026-11-30 ~ 2027-03-11 CST（精确时刻以官网为准）",
+      "note_en": "Competition period Nov 30 2026 – Mar 11 2027 CST (exact times on official site)"
+    },
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-02-15",
+      "end": "2027-02-15",
+      "note_zh": "报名与初赛截止 2027-02-15（公开赛事页；开始日未单列，以截止日作里程碑）",
+      "note_en": "Registration and preliminary submission close Feb 15 2027 (public listings; start date not listed, deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 70,
+  "tags": [
+    "agent",
+    "bim",
+    "cad",
+    "china",
+    "tianchi"
+  ]
+}

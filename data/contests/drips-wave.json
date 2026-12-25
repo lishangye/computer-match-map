@@ -1,0 +1,55 @@
+{
+  "id": "drips-wave",
+  "slug": "drips-wave",
+  "name_zh": "Drips Wave 开源赏金（Stellar Wave）",
+  "name_en": "Drips Wave (Stellar Wave)",
+  "short_zh": "Drips Wave",
+  "short_en": "Drips Wave",
+  "category": "dev",
+  "audience": "open",
+  "format": {
+    "team": "individual",
+    "venue": "online"
+  },
+  "organizer_zh": "Drips Network、Stellar Development Foundation",
+  "organizer_en": "Drips Network, Stellar Development Foundation",
+  "summary_zh": "月度周期性开源贡献赏金冲刺（每期约 7 天），修复指定开源仓库 Issue 并按复杂度积分瓜分奖池；参与前须完成 Sumsub KYC。",
+  "summary_en": "Recurring monthly ~7-day open-source bounty sprints where contributors fix issues to earn points and rewards; upfront Sumsub KYC required.",
+  "rules_zh": "每月一期，每期约 7 天；参与前须完成 Sumsub KYC。Wave 12 已结束（$75,000 奖池）；Wave 13 预计 2027-01 开放，精确日期待官宣。",
+  "rules_en": "Monthly ~7-day sprint; upfront Sumsub KYC required. Wave 12 ended ($75,000 pool); Wave 13 expected Jan 2027, exact dates TBD.",
+  "focus_zh": "开源贡献、赏金冲刺、KYC",
+  "focus_en": "Open-source bounties, monthly sprint, KYC",
+  "awards_zh": "$75,000 奖池（Wave 12；后续以官网为准）",
+  "awards_en": "$75,000 pool (Wave 12; see official site)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.drips.network/wave/stellar",
+  "extra_links": [
+    {
+      "label_zh": "公开报道",
+      "label_en": "Public report",
+      "href": "https://lumenloop.com/news/ahead-stellar-wave-12-we-talked-drips-we-uncovered"
+    }
+  ],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-16",
+      "end": "2026-12-23",
+      "note_zh": "Wave 12（已结束，$75,000 奖池）",
+      "note_en": "Wave 12 ended ($75,000 pool)"
+    }
+  ],
+  "periodic": true,
+  "featured": false,
+  "popularity": 50,
+  "tags": [
+    "bounty",
+    "kyc-required",
+    "monthly",
+    "open-source"
+  ]
+}

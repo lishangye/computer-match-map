@@ -1,0 +1,48 @@
+{
+  "id": "aphp-myocardia",
+  "slug": "aphp-myocardia",
+  "name_zh": "MYOCARDIA 心脏 MRI 心肌炎病灶分割",
+  "name_en": "MYOCARDIA: Segment Myocarditis Lesions in Cardiac MRI",
+  "short_zh": "MYOCARDIA",
+  "short_en": "MYOCARDIA",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "team",
+    "venue": "online"
+  },
+  "organizer_zh": "AP-HP / MIRACL.ai",
+  "organizer_en": "AP-HP / MIRACL.ai",
+  "summary_zh": "€25,000 EUR（12k/8k/5k），在心脏 MRI 中分割心肌炎病灶。",
+  "summary_en": "EUR 25,000 cardiac MRI myocarditis lesion segmentation challenge by AP-HP / MIRACL.ai.",
+  "rules_zh": "终稿 2027-03-31（原时区/精确时刻以官网为准；开始日未公布）；1–5 人组队。",
+  "rules_en": "Deadline Mar 31 2027 (timezone/exact time and start date TBD; confirm on official site); teams of 1–5.",
+  "focus_zh": "医学影像、分割、MRI",
+  "focus_en": "Medical imaging, segmentation, MRI",
+  "awards_zh": "€25,000 EUR（12k/8k/5k）",
+  "awards_en": "EUR 25,000 (12k/8k/5k)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.aphp-data-challenges.org/en/myocardia/",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-03-31",
+      "end": "2027-03-31",
+      "note_zh": "终稿 2027-03-31（时区/精确时刻以官网为准）（开始日未公布，以截止日作里程碑）",
+      "note_en": "Deadline Mar 31 2027 (timezone/exact time on official site) (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 45,
+  "tags": [
+    "medical-imaging",
+    "mri",
+    "segmentation"
+  ]
+}

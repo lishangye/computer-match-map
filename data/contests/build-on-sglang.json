@@ -1,0 +1,67 @@
+{
+  "id": "build-on-sglang",
+  "slug": "build-on-sglang",
+  "name_zh": "Build on SGLang 线上黑客松",
+  "name_en": "Build on SGLang Hackathon",
+  "short_zh": "Build on SGLang",
+  "short_en": "Build on SGLang",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "team",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "SGLang、Datawhale、AMD、魔搭社区",
+  "organizer_en": "SGLang, Datawhale, AMD, ModelScope",
+  "summary_zh": "基于自建 SGLang 推理服务开发离线一键运行的 Agent/垂类应用（主线），可选改框架/Kernel 做推理优化（支线）；主办方提供 AMD 算力支持。",
+  "summary_en": "Online hackathon on SGLang serving and agent apps with AMD GPU sponsorship, plus an optional kernel/inference optimization track.",
+  "rules_zh": "报名/组队/ADP 绑定截止 2027-01-04 16:00 CST；开赛与算力下发 2027-01-11；提交截止 2027-01-15 24:00 CST 并释放实例（公开资讯，以官网为准）；路演与颁奖 2027-01-17（公开资讯称结合杭州线下 AMD 开发者日）。",
+  "rules_en": "Registration/team lock & ADP binding closes Jan 4 2027 16:00 CST; sprint Jan 11–15 2027; demo day & awards Jan 17 2027 (public reports; confirm with official site).",
+  "focus_zh": "SGLang、LLM 推理、Agent、AMD 算力",
+  "focus_en": "SGLang, LLM serving, agents, AMD compute",
+  "awards_zh": "以官网公布为准",
+  "awards_en": "See official site",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://modelscope.cn/events/451",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-12-12",
+      "end": "2027-01-04",
+      "note_zh": "报名/组队/ADP 绑定截止 2027-01-04 16:00 CST",
+      "note_en": "Registration/team/ADP binding closes Jan 4 2027 16:00 CST"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-11",
+      "end": "2027-01-15",
+      "note_zh": "开赛与算力下发 01-11；提交截止 01-15 24:00 CST（公开资讯）",
+      "note_en": "Sprint Jan 11–15 2027; submission deadline Jan 15 24:00 CST (public reports)"
+    },
+    {
+      "year": 2027,
+      "phase": "final",
+      "start": "2027-01-17",
+      "end": "2027-01-17",
+      "note_zh": "路演与颁奖（公开资讯称杭州 AMD 开发者日）",
+      "note_en": "Demo day & awards (public reports: Hangzhou AMD developer day)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 75,
+  "tags": [
+    "agent",
+    "amd",
+    "china",
+    "hackathon",
+    "llm-inference",
+    "sglang"
+  ]
+}

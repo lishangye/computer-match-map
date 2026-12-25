@@ -36,17 +36,17 @@
       "year": 2026,
       "phase": "registration",
       "start": "2026-10-08",
-      "end": "2026-11-12",
-      "note_zh": "报名一般在 CSP 第一轮之后。各省截止日不同。",
-      "note_en": "Registration usually opens after CSP round one. Provincial deadlines differ."
+      "end": "2026-11-09",
+      "note_zh": "CCF 通知：选手报名至 11 月 9 日 14:00；各省另有安排，以本省通知为准。",
+      "note_en": "CCF notice: contestant registration closes 9 Nov 14:00; provincial arrangements may differ."
     },
     {
       "year": 2026,
       "phase": "contest",
       "start": "2026-11-28",
       "end": "2026-11-28",
-      "note_zh": "NOIP 2026。女生赛常同日或邻近，以通知为准。",
-      "note_en": "NOIP 2026. The girls' contest is often the same day or nearby."
+      "note_zh": "NOIP 2026（11 月 28 日 8:30–13:00）；第六届女生竞赛同日同步举行。",
+      "note_en": "NOIP 2026 (28 Nov, 08:30–13:00); the 6th Girls' Contest runs on the same day."
     }
   ],
   "periodic": false,

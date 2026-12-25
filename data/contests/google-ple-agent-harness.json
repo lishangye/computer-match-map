@@ -1,0 +1,57 @@
+{
+  "id": "google-ple-agent-harness",
+  "slug": "google-ple-agent-harness",
+  "name_zh": "Google 物理工程最终考试 Agent Harness 挑战赛",
+  "name_en": "Google - Agent Harness on Physical-Engineering's Last Exam",
+  "short_zh": "Google PLE Agent Harness",
+  "short_en": "Google PLE Agent Harness",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "Google、Kaggle",
+  "organizer_en": "Google, Kaggle",
+  "summary_zh": "$400,000 USD（#1 $250k），构建开源自主 Agent Harness 求解 85 道工程长程任务，限 1 次最终提交。",
+  "summary_en": "$400,000 Kaggle challenge to build open-source autonomous agent harnesses solving 85 long-horizon engineering tasks.",
+  "rules_zh": "终稿截止 2027-01-05 23:59 UTC（2027-01-06 07:59 CST），限 1 次最终提交；Stage 1 评审完成 2027-01-19；Stage 2 评测与获奖公布 2027-01-26；最多 5 人组队。",
+  "rules_en": "Final deadline Jan 5 2027 23:59 UTC; single final submission. Stage 1 judging Jan 19; Stage 2 & winners Jan 26 2027; teams up to 5.",
+  "focus_zh": "Agent、工程推理、长程任务",
+  "focus_en": "Agents, engineering reasoning, long-horizon tasks",
+  "awards_zh": "$400,000 USD（#1 $250k）",
+  "awards_en": "$400,000 USD (#1 $250k)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/physical-engineerings-last-exam/overview",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-11-09",
+      "end": "2027-01-06",
+      "note_zh": "终稿截止 2027-01-05 23:59 UTC（2027-01-06 07:59 CST）",
+      "note_en": "Final deadline Jan 5 2027 23:59 UTC"
+    },
+    {
+      "year": 2027,
+      "phase": "final",
+      "start": "2027-01-19",
+      "end": "2027-01-26",
+      "note_zh": "Stage 1 评审完成 01-19；Stage 2 评测与获奖公布 01-26",
+      "note_en": "Stage 1 judging Jan 19; winners Jan 26 2027"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 75,
+  "tags": [
+    "agent",
+    "engineering",
+    "google",
+    "kaggle"
+  ]
+}

@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { submitFeedback } from "@/lib/reminders.functions";
-import { FEEDBACK_KIND_LABELS, type FeedbackKind } from "@/lib/feedback";
+import {
+  feedbackKindLabel,
+  feedbackOnContestSuffix,
+  type FeedbackKind,
+} from "@/lib/feedback";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
@@ -28,7 +32,7 @@ export function FeedbackForm({
   defaultKind?: FeedbackKind;
   className?: string;
 }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [body, setBody] = useState("");
   const [contact, setContact] = useState("");
   const [kind, setKind] = useState<FeedbackKind>(defaultKind);
@@ -84,7 +88,7 @@ export function FeedbackForm({
         >
           {(["correction", "question", "bug", "other"] as const).map((value) => (
             <option key={value} value={value}>
-              {FEEDBACK_KIND_LABELS[value].zh}
+              {feedbackKindLabel(value, lang)}
             </option>
           ))}
         </select>
@@ -93,7 +97,9 @@ export function FeedbackForm({
       <label className="block text-sm">
         <span className="mb-1 block font-medium">
           {t.feedbackBody}
-          {contestSlug ? <span className="ml-1 font-normal text-muted">（{t.feedbackOnContest}）</span> : null}
+          {contestSlug ? (
+            <span className="font-normal text-muted">{feedbackOnContestSuffix(lang, t.feedbackOnContest)}</span>
+          ) : null}
         </span>
         <textarea
           name="feedbackBody"

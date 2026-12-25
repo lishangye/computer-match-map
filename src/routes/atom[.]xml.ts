@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { listNotices } from "@/lib/atlas.functions";
-import { buildAtomFeed, type FeedItem, type FeedMeta } from "@/lib/feed";
+import { buildAtomFeed, feedDescription, type FeedItem, type FeedMeta } from "@/lib/feed";
 import { requestOrigin } from "@/lib/site.server";
 import { dictionary } from "@/i18n/dictionary";
 
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/atom.xml")({
         const copy = dictionary.en;
         const meta: FeedMeta = {
           title: `${copy.siteName} · Notices`,
-          description: copy.seo.home.desc,
+          description: feedDescription("en"),
           siteUrl: origin,
           feedUrl: `${origin.replace(/\/+$/, "")}/atom.xml`,
           lang: "en",

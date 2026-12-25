@@ -1,0 +1,48 @@
+{
+  "id": "drivendata-speaking-fast-slow",
+  "slug": "drivendata-speaking-fast-slow",
+  "name_zh": "Speaking Fast and Slow 语速转换评测赛",
+  "name_en": "Speaking Fast and Slow",
+  "short_zh": "Speaking Fast and Slow",
+  "short_en": "Speaking Fast and Slow",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "Mozilla Data Collective、DrivenData",
+  "organizer_en": "Mozilla Data Collective, DrivenData",
+  "summary_zh": "$10,000 USD，评测放慢英语语速同时保持说话人身份与韵律的系统。",
+  "summary_en": "$10,000 DrivenData challenge evaluating speech rate conversion preserving speaker identity and prosody.",
+  "rules_zh": "截止 2027-01-19（原时区/精确时刻以官网为准；开始日未公布）。",
+  "rules_en": "Deadline Jan 19 2027 (timezone/exact time and start date TBD; confirm on official site).",
+  "focus_zh": "语音、语速转换、评测",
+  "focus_en": "Speech, prosody, evaluation",
+  "awards_zh": "$10,000 USD",
+  "awards_en": "$10,000 USD",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://competitions.mozilladatacollective.com/competitions/6/speaking-fast-and-slow/page/17/",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-19",
+      "end": "2027-01-19",
+      "note_zh": "截止 2027-01-19（时区/精确时刻以官网为准）（开始日未公布，以截止日作里程碑）",
+      "note_en": "Deadline Jan 19 2027 (timezone/exact time on official site) (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 50,
+  "tags": [
+    "drivendata",
+    "mozilla",
+    "speech"
+  ]
+}

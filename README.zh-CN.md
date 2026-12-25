@@ -3,7 +3,7 @@
 [![CI](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-计算机竞赛聚合站。一场比赛一份中英数据，页面只是把它摊开：介绍、赛程、筛选、年历。仓库名：**computer-match-map**。
+计算机竞赛聚合站，覆盖算法、AI / 数据科学、安全与系统赛事，整理 2026–2027 赛程。一场比赛一份中英数据，页面只是把它摊开：介绍、赛程、筛选、年历。仓库名：**computer-match-map**。
 
 [English README](./README.md) · [在线站点](https://atlas.ztyrlsy.site) · [文档索引](./docs/README.md)
 

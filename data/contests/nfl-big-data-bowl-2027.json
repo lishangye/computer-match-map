@@ -1,0 +1,48 @@
+{
+  "id": "nfl-big-data-bowl-2027",
+  "slug": "nfl-big-data-bowl-2027",
+  "name_zh": "NFL Big Data Bowl 2027",
+  "name_en": "NFL Big Data Bowl 2027",
+  "short_zh": "NFL Big Data Bowl 2027",
+  "short_en": "NFL Big Data Bowl 2027",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "NFL、Kaggle",
+  "organizer_en": "NFL, Kaggle",
+  "summary_zh": "$100,000 USD（含通用与高校赛道），挖掘 Combine 传感器追踪与常规赛表现的关联。",
+  "summary_en": "$100,000 Kaggle analytics competition linking NFL Combine tracking data to regular-season performance.",
+  "rules_zh": "终稿 2027-01-06 UTC（精确时刻以官网为准），预计 2027-01-26 公布获奖。",
+  "rules_en": "Submission deadline Jan 6 2027 UTC (exact time on official site); winners expected Jan 26 2027.",
+  "focus_zh": "体育分析、传感器数据、机器学习",
+  "focus_en": "Sports analytics, tracking data, ML",
+  "awards_zh": "$100,000 USD（含通用与高校赛道）",
+  "awards_en": "$100,000 USD (open + university tracks)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/nfl-big-data-bowl-2027",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-06",
+      "end": "2027-01-06",
+      "note_zh": "终稿 2027-01-06 UTC（精确时刻以官网为准）（开始日未公布，以截止日作里程碑）",
+      "note_en": "Final submission Jan 6 2027 UTC (exact time on official site) (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": true,
+  "featured": false,
+  "popularity": 55,
+  "tags": [
+    "analytics",
+    "kaggle",
+    "sports"
+  ]
+}

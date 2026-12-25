@@ -51,12 +51,20 @@
       "note_en": "2026 national final (typical window)."
     },
     {
-      "year": 2026,
+      "year": 2027,
       "phase": "registration",
-      "start": "2026-10-20",
-      "end": "2027-03-20",
-      "note_zh": "下一届报名常从秋冬开到次年 3 月。具体以官网为准。",
-      "note_en": "The next edition often opens registration from autumn through March. Confirm on the site."
+      "start": "2026-10-08",
+      "end": "2026-12-18",
+      "note_zh": "第十八届省赛报名：软件赛、电子赛、人工智能赛、鸿蒙专项 2026-10-08 10:00 至 2026-12-18 14:00；视觉艺术设计赛、数字科技创新赛至 2027-04-26 14:00。",
+      "note_en": "18th edition provincial registration: software, electronics, AI and HarmonyOS tracks 8 Oct 2026 10:00 to 18 Dec 2026 14:00; visual design and digital innovation tracks until 26 Apr 2027 14:00."
+    },
+    {
+      "year": 2027,
+      "phase": "prelim",
+      "start": "2027-04-10",
+      "end": "2027-04-24",
+      "note_zh": "第十八届省赛：软件赛 4 月 10 日，电子类（单片机/嵌入式/EDA/FPGA）4 月 11 日，软件测试、网络安全、物联网、5G、人工智能、鸿蒙等 4 月 24 日。",
+      "note_en": "18th edition provincial rounds: software 10 Apr, electronics 11 Apr, software testing / cybersecurity / IoT / 5G / AI / HarmonyOS 24 Apr."
     }
   ],
   "periodic": false,

@@ -1,0 +1,65 @@
+{
+  "id": "kaggle-squares-in-squares",
+  "slug": "kaggle-squares-in-squares",
+  "name_zh": "Squares in Squares 正方形最优打包",
+  "name_en": "Squares in Squares (Optimal Square Packing)",
+  "short_zh": "Squares in Squares",
+  "short_en": "Squares in Squares",
+  "category": "algorithm",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "Kaggle（具体赞助方待公布）",
+  "organizer_en": "Kaggle (sponsor TBD)",
+  "summary_zh": "$50,000 USD（含两次 $5k 阶段奖），在正方形中不重叠打包子正方形的数学/几何组合优化赛。",
+  "summary_en": "$50,000 Kaggle combinatorial geometry optimization competition on optimal square packing.",
+  "rules_zh": "第 3 月阶段奖截止 2027-01-17 UTC（另有 2027-04-18 第 6 月阶段奖）；报名/组队截止 2027-07-11 UTC；终稿截止 2027-07-18 UTC；精确时刻以官网为准。",
+  "rules_en": "3-month milestone prize Jan 17 2027 UTC (6-month milestone Apr 18 2027); entry/merger deadline Jul 11 2027 UTC; final deadline Jul 18 2027 UTC; exact times on official site.",
+  "focus_zh": "组合优化、几何、数学",
+  "focus_en": "Combinatorial optimization, geometry, math",
+  "awards_zh": "$50,000 USD（含两次 $5k 阶段奖）",
+  "awards_en": "$50,000 USD (incl. two $5k milestone prizes)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/squares-in-squares",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-17",
+      "end": "2027-01-17",
+      "note_zh": "第 3 月阶段奖截止（里程碑，非终稿）2027-01-17 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "3-month milestone prize deadline Jan 17 2027 UTC (not final) (start date not published; deadline shown as milestone)"
+    },
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-07-11",
+      "end": "2027-07-11",
+      "note_zh": "报名/组队截止 2027-07-11 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Entry/merger deadline Jul 11 2027 UTC (start date not published; deadline shown as milestone)"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-07-18",
+      "end": "2027-07-18",
+      "note_zh": "终稿截止 2027-07-18 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Final deadline Jul 18 2027 UTC (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 50,
+  "tags": [
+    "geometry",
+    "kaggle",
+    "math",
+    "optimization"
+  ]
+}

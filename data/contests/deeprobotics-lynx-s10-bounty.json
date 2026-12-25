@@ -1,0 +1,50 @@
+{
+  "id": "deeprobotics-lynx-s10-bounty",
+  "slug": "deeprobotics-lynx-s10-bounty",
+  "name_zh": "云深处科技 山猫 S10 开源系统 open question 悬赏",
+  "name_en": "DeepRobotics Lynx S10 Open Source Bounty",
+  "short_zh": "Lynx S10 悬赏",
+  "short_en": "Lynx S10 Bounty",
+  "category": "systems",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "云深处科技、魔搭社区",
+  "organizer_en": "DeepRobotics, ModelScope",
+  "summary_zh": "总奖金 ¥45,000 CNY（单题 1–2 万，首批 3 项），征求山猫 S10 开源机器人系统运动控制、软件与建图优化方案，采纳后全部开源。",
+  "summary_en": "CNY 45,000 open-source robotics bounty on locomotion, software and mapping for DeepRobotics Lynx S10.",
+  "rules_zh": "报名截止 2027-12-30 16:00 CST；评审/结题日待官网公布；方案采纳后全部开源。",
+  "rules_en": "Registration closes Dec 30 2027 16:00 CST; review/final dates TBD; accepted work is open-sourced.",
+  "focus_zh": "机器人、运动控制、建图、开源",
+  "focus_en": "Robotics, locomotion, mapping, open source",
+  "awards_zh": "总奖金 ¥45,000 CNY（单题 1–2 万，首批 3 项）",
+  "awards_en": "CNY 45,000 total (1–2万 per topic, first 3 topics)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://modelscope.cn/events/452",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-12-30",
+      "end": "2027-12-30",
+      "note_zh": "报名截止 2027-12-30 16:00 CST（开始日未公布，以截止日作里程碑）",
+      "note_en": "Registration closes Dec 30 2027 16:00 CST (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 50,
+  "tags": [
+    "bounty",
+    "china",
+    "modelscope",
+    "open-source",
+    "robotics"
+  ]
+}

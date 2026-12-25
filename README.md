@@ -3,7 +3,7 @@
 [![CI](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-Bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record — intros, schedules, filters, and a calendar. Built as **computer-match-map**.
+Bilingual (zh-CN / en) computer-contest atlas covering algorithms, AI & data science, security and systems contests, with 2026–2027 schedules: one contest, one bilingual record — intros, schedules, filters, and a calendar. Built as **computer-match-map**.
 
 [中文说明](./README.zh-CN.md) · [Live site](https://atlas.ztyrlsy.site) · [Documentation index](./docs/README.md)
 

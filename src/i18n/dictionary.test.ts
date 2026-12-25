@@ -178,6 +178,23 @@ test("seo titles carry the site name so search results are branded", () => {
   }
 });
 
+test("login copy no longer advertises removed Google or X sign-in", () => {
+  for (const locale of LOCALES) {
+    assert.doesNotMatch(dictionary[locale].loginLead, /Google|\bX\b/, `${locale}.loginLead`);
+  }
+});
+
+test("home SEO copy describes current coverage without a hardcoded contest count", () => {
+  const zh = dictionary.zh.seo.home.desc;
+  const en = dictionary.en.seo.home.desc;
+  assert.doesNotMatch(zh, /18\s*场|2026\s*全年/);
+  assert.doesNotMatch(en, /18\s+computer contests|2026 schedules for 18/);
+  for (const desc of [zh, en]) {
+    assert.match(desc, /2026[–-]2027/);
+    assert.match(desc, /AI/);
+  }
+});
+
 test("categories referenced by the data have labels in both locales", () => {
   // Guards the filter panel rendering a raw enum value.
   const CATEGORIES: Record<Category, string> = {

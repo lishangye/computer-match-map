@@ -1,0 +1,49 @@
+{
+  "id": "drivendata-social-science-league",
+  "slug": "drivendata-social-science-league",
+  "name_zh": "AI 与社会科学预测联赛",
+  "name_en": "AI & Social Science Prediction League",
+  "short_zh": "AI & Social Science League",
+  "short_en": "AI & Social Science League",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "The Agency Fund、Stanford、University of Toronto、Northwestern、3ie、SSPP、SSRC、DrivenData",
+  "organizer_en": "The Agency Fund, Stanford, University of Toronto, Northwestern, 3ie, SSPP, SSRC, DrivenData",
+  "summary_zh": "$500,000 USD，多轮预测 300+ 项即将发布结果的社会科学随机对照试验（RCT）；设 Open 与 Reproducible 双赛道。",
+  "summary_en": "$500,000 multi-round league forecasting results of 300+ forthcoming social science RCTs, with Open and Reproducible divisions.",
+  "rules_zh": "2026-12 开放注册；2027-01 下旬开放提交；首次锁定日 2027-03-01 23:59:59 UTC（北京时间 2027-03-02 07:59），须提交完整初始预测才有总奖资格；随后 Round 1–3 约 2027-03~11，最终阶段截止 2028-01-01 ~ 2028-03-01 之间，2028 年初公布获奖。禁止在官方标记关闭前使用试验结果。",
+  "rules_en": "Registration opens Dec 2026; submissions open late Jan 2027; first lock date Mar 1 2027 23:59:59 UTC (Mar 2 07:59 CST) for overall prize eligibility. Rounds Mar–Nov 2027; final stretch ends between Jan 1 and Mar 1 2028; winners early 2028. Using results before organizers mark a trial closed is prohibited.",
+  "focus_zh": "社会科学预测、RCT、概率预测、LLM 与统计建模",
+  "focus_en": "Social science forecasting, RCTs, probabilistic forecasting, LLMs and statistics",
+  "awards_zh": "$500,000 USD 总奖池：Open/Reproducible 双赛道各 $220,000 总奖（$80k/$50k/$40k/$30k/$20k 等）+ 前三轮每轮每赛道 $10,000",
+  "awards_en": "$500,000 total: $220,000 overall prizes per division ($80k/$50k/$40k/$30k/$20k) plus $10,000 per round per division for the first three rounds",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.drivendata.org/competitions/317/ai-social-science-prediction-league/",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-03-02",
+      "end": "2027-03-02",
+      "note_zh": "首次锁定日/完整初始预测截止 2027-03-01 23:59:59 UTC（2027-03-02 07:59 CST）；报名自 2026-12 开放（开始日未公布，以截止日作里程碑）",
+      "note_en": "First lock date / complete initial forecasts due Mar 1 2027 23:59:59 UTC (Mar 2 07:59 CST); registration opened Dec 2026 (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 65,
+  "tags": [
+    "drivendata",
+    "forecasting",
+    "llm",
+    "social-science"
+  ]
+}

@@ -163,6 +163,7 @@ export type Dict = {
   forgotSubmit: string;
   forgotSent: string;
   forgotNoMail: string;
+  forgotNoMailNotice: string;
   forgotSpam: string;
   backToLogin: string;
   resetTitle: string;
@@ -372,7 +373,8 @@ export type Dict = {
 export const dictionary: Record<Lang, Dict> = {
   zh: {
     brand: "赛图",
-    tagline: "把计算机竞赛的介绍和时间表摊在一张图上。不是对阵树，也不是考点地图。",
+    tagline:
+      "把计算机竞赛的介绍和 2026–2027 赛程摊在一张图上：覆盖算法、AI / 数据科学、安全与系统赛事。不是对阵树，也不是考点地图。",
     navHome: "首页",
     navContests: "赛事",
     navCalendar: "年历",
@@ -444,7 +446,7 @@ export const dictionary: Record<Lang, Dict> = {
     disclaimer: "赛程按近年公开信息整理，会变。报名和开赛以官网通知为准。",
     aboutTitle: "这是一张竞赛地图，不是比赛本身",
     aboutLead:
-      "赛图把国内常见计算机比赛的介绍和大致时间放在一处：信奥、ICPC / CCPC、蓝桥、设计开发、系统、安全和在线周赛。日期能精确的写精确，只能精确到月份的就标明是惯例。",
+      "赛图把常见计算机比赛的介绍和大致时间放在一处：算法、AI / 数据科学、安全、系统，以及信奥、设计开发和在线周赛。日期能精确的写精确，只能精确到月份的就标明是惯例。",
     aboutCommunityTitle: "开源与社区",
     aboutCommunityBody:
       "赛图是开源项目，比赛数据以可审阅的 JSON 文件维护在仓库里。发现遗漏或错误，可以直接投稿、提 Issue，或者在 GitHub 上贡献数据。",
@@ -523,7 +525,7 @@ export const dictionary: Record<Lang, Dict> = {
     saved: "已收藏",
     saveLocked: "登录后收藏",
     loginTitle: "登录",
-    loginLead: "收藏和私人备忘跟着账号走。也可以用 Google 或 X。",
+    loginLead: "收藏和私人备忘跟着账号走，用邮箱和密码登录即可。",
     registerTitle: "注册",
     email: "邮箱",
     password: "密码",
@@ -538,6 +540,8 @@ export const dictionary: Record<Lang, Dict> = {
     forgotSent: "如果这个邮箱有账号，重置链接已经在路上了。",
     forgotNoMail:
       "没收到？这个站目前没配置发信服务，所以邮件其实并没有发出去。开发时给进程设上 ATLAS_MAIL_LOG_TOKEN=1，重置链接会打到服务器日志里。",
+    forgotNoMailNotice:
+      "当前站点未配置找回密码邮件服务，暂时无法发送重置链接。请联系站点维护者（页脚或 GitHub 仓库中可找到联系方式）协助重置密码。",
     forgotSpam: "几分钟内没收到的话，先看看垃圾邮件，或者换个邮箱再试一次。",
     backToLogin: "返回登录",
     resetTitle: "设置新密码",
@@ -751,7 +755,7 @@ export const dictionary: Record<Lang, Dict> = {
     seo: {
       home: {
         title: "赛图 Contest Atlas · 计算机竞赛介绍与赛程",
-        desc: "18 场计算机竞赛的中英双语介绍与 2026 全年赛程：信奥、算法、安全攻防、系统、设计开发、在线常设，可筛选、可订阅日历。",
+        desc: "计算机竞赛的中英双语介绍与 2026–2027 赛程：覆盖算法、AI / 数据科学、安全与系统赛事，以及信奥、设计开发和在线常设，可筛选、可订阅日历。",
       },
       contest: {
         title: "赛事列表 · 赛图 Contest Atlas",
@@ -797,7 +801,8 @@ export const dictionary: Record<Lang, Dict> = {
   },
   en: {
     brand: "Contest Atlas",
-    tagline: "Introductions and schedules for computer contests, laid out in one place. Not a bracket, not a venue map.",
+    tagline:
+      "Introductions and 2026–2027 schedules for computer contests across algorithms, AI & data science, security and systems, laid out in one place. Not a bracket, not a venue map.",
     navHome: "Home",
     navContests: "Contests",
     navCalendar: "Calendar",
@@ -869,7 +874,7 @@ export const dictionary: Record<Lang, Dict> = {
     disclaimer: "Dates are compiled from recent public schedules and they move. Registration and start times follow the official notice.",
     aboutTitle: "A map of contests, not the contest",
     aboutLead:
-      "Contest Atlas keeps introductions and rough calendars for the computer contests students in China actually meet: olympiad, ICPC / CCPC, Lanqiao, design and software, systems, security, and the weekly online series. Precise dates stay precise. Month-only habits are labeled as habits.",
+      "Contest Atlas keeps introductions and rough calendars for the computer contests students in China actually meet: algorithms, AI & data science, security, systems, olympiad, design and software, and the weekly online series. Precise dates stay precise. Month-only habits are labeled as habits.",
     aboutCommunityTitle: "Open source & community",
     aboutCommunityBody:
       "Contest Atlas is open source, and contest data lives in reviewable JSON files in the repository. If something is missing or wrong, submit it here, open an issue, or contribute data on GitHub.",
@@ -948,7 +953,7 @@ export const dictionary: Record<Lang, Dict> = {
     saved: "Saved",
     saveLocked: "Sign in to save",
     loginTitle: "Sign in",
-    loginLead: "Saves and private notes follow the account. Google and X work too.",
+    loginLead: "Saves and private notes follow the account. Sign in with your email and password.",
     registerTitle: "Create account",
     email: "Email",
     password: "Password",
@@ -963,6 +968,8 @@ export const dictionary: Record<Lang, Dict> = {
     forgotSent: "If that address has an account, a reset link is on its way.",
     forgotNoMail:
       "Nothing yet? This site has no mail service wired up, so no email actually went out. During development, set ATLAS_MAIL_LOG_TOKEN=1 on the server process and the reset link will be printed to its log.",
+    forgotNoMailNotice:
+      "This site has no password-recovery email service configured, so reset emails cannot be sent. Contact the site maintainer (see the footer or the GitHub repository) to reset your password.",
     forgotSpam: "Not here in a few minutes? Check spam, or try a different address.",
     backToLogin: "Back to sign in",
     resetTitle: "Set a new password",
@@ -1175,7 +1182,7 @@ export const dictionary: Record<Lang, Dict> = {
     seo: {
       home: {
         title: "Contest Atlas · Computer contest introductions and schedules",
-        desc: "Bilingual notes and 2026 schedules for 18 computer contests: olympiad, algorithms, security, systems, build & design, and online series. Filterable and subscribable.",
+        desc: "Bilingual notes and 2026–2027 schedules for computer contests across algorithms, AI & data science, security and systems, olympiad, build & design, and online series. Filterable and subscribable.",
       },
       contest: {
         title: "Contest list · Contest Atlas",

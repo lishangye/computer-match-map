@@ -170,6 +170,19 @@ export const FEEDBACK_KIND_LABELS: Record<FeedbackKind, { zh: string; en: string
   submission: { zh: "新比赛投稿", en: "Contest submission" },
 };
 
+/** Dropdown label for a feedback kind in the reader's current language. */
+export function feedbackKindLabel(kind: FeedbackKind, lang: "zh" | "en"): string {
+  return FEEDBACK_KIND_LABELS[kind]?.[lang] ?? FEEDBACK_KIND_LABELS.correction[lang];
+}
+
+/**
+ * Parenthetical suffix attached to the feedback field when a report is attached
+ * to a contest. English uses ASCII space/parentheses; Chinese keeps full-width.
+ */
+export function feedbackOnContestSuffix(lang: "zh" | "en", label: string): string {
+  return lang === "zh" ? `（${label}）` : ` (${label})`;
+}
+
 export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, { zh: string; en: string }> = {
   new: { zh: "待处理", en: "New" },
   ack: { zh: "已确认", en: "Acknowledged" },

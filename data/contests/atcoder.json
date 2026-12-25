@@ -31,7 +31,118 @@
   "sites_en": [
     "Online"
   ],
-  "season": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-24",
+      "end": "2026-12-24",
+      "note_zh": "AWC0229 Beta（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/awc0229",
+      "note_en": "AWC0229 Beta (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/awc0229",
+      "start_time": "19:00",
+      "end_time": "20:00"
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-25",
+      "end": "2026-12-25",
+      "note_zh": "AWC0230 Beta（AtCoder Weekday Contest 0230 Beta，来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/awc0230",
+      "note_en": "AWC0230 Beta (AtCoder Weekday Contest 0230 Beta; Source: AtCoder official schedule, CST) https://atcoder.jp/contests/awc0230",
+      "start_time": "19:00",
+      "end_time": "20:00"
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-26",
+      "end": "2026-12-26",
+      "note_zh": "AHC076（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/ahc076",
+      "note_en": "AHC076 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/ahc076",
+      "start_time": "14:00",
+      "end_time": "18:00"
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-26",
+      "end": "2026-12-26",
+      "note_zh": "ABC490（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/abc490",
+      "note_en": "ABC490 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/abc490",
+      "start_time": "20:00",
+      "end_time": "21:40"
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-27",
+      "end": "2026-12-27",
+      "note_zh": "AGC081（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/agc081",
+      "note_en": "AGC081 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/agc081",
+      "start_time": "20:00",
+      "end_time": "23:00"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-02",
+      "end": "2027-01-02",
+      "note_zh": "ABC491（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/abc491",
+      "note_en": "ABC491 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/abc491",
+      "start_time": "20:00",
+      "end_time": "21:40"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-09",
+      "end": "2027-01-09",
+      "note_zh": "ABC492（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/abc492",
+      "note_en": "ABC492 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/abc492",
+      "start_time": "20:00",
+      "end_time": "21:40"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-10",
+      "end": "2027-01-10",
+      "note_zh": "ARC235（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/arc235",
+      "note_en": "ARC235 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/arc235",
+      "start_time": "20:00",
+      "end_time": "22:00"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-11",
+      "end": "2027-01-11",
+      "note_zh": "AALC002（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/aalc002",
+      "note_en": "AALC002 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/aalc002",
+      "start_time": "12:00",
+      "end_time": "18:00"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-17",
+      "end": "2027-01-17",
+      "note_zh": "AGC082（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/agc082",
+      "note_en": "AGC082 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/agc082",
+      "start_time": "20:00",
+      "end_time": "23:00"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-24",
+      "end": "2027-01-24",
+      "note_zh": "AGC083（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/agc083",
+      "note_en": "AGC083 (Source: AtCoder official schedule, CST) https://atcoder.jp/contests/agc083",
+      "start_time": "20:00",
+      "end_time": "23:00"
+    }
+  ],
   "periodic": true,
   "featured": false,
   "popularity": 93,

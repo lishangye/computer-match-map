@@ -5,6 +5,7 @@ import { SavedExportBar } from "@/components/saved-export";
 import { useAtlas } from "@/lib/atlas-state";
 import { publicContests, todayISO } from "@/lib/contest";
 import { useI18n } from "@/lib/i18n";
+import { resultsCount } from "@/lib/plural";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 
@@ -42,9 +43,7 @@ function SavedPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{t.savedTitle}</h1>
-        <p className="mt-2 text-sm text-muted">
-          {items.length} {t.results}
-        </p>
+        <p className="mt-2 text-sm text-muted">{resultsCount(items.length, lang, t.results)}</p>
       </div>
       <SavedExportBar />
       {items.length === 0 ? (

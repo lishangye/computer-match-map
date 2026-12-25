@@ -4,6 +4,7 @@ import {
   ATOM_CONTENT_TYPE,
   buildAtomFeed,
   buildRssFeed,
+  feedDescription,
   RSS_CONTENT_TYPE,
   type FeedItem,
   type FeedMeta,
@@ -168,6 +169,17 @@ describe("buildAtomFeed", () => {
     const xml = buildAtomFeed(meta, []);
     assertParses(xml);
     assert.doesNotMatch(xml, /<entry>/);
+  });
+});
+
+describe("feed description", () => {
+  it("shares the current home-page SEO coverage copy in both languages", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const desc = feedDescription(lang);
+      assert.match(desc, /2026[–-]2027/);
+      assert.match(desc, /AI/);
+      assert.doesNotMatch(desc, /18\s*场|18 computer|2026 全年/);
+    }
   });
 });
 

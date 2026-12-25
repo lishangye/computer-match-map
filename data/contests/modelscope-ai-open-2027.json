@@ -1,0 +1,84 @@
+{
+  "id": "modelscope-ai-open-2027",
+  "slug": "modelscope-ai-open-2027",
+  "name_zh": "魔搭 AI 公开赛 2027",
+  "name_en": "ModelScope AI Hackathon Tour 2027",
+  "short_zh": "魔搭 AI 公开赛",
+  "short_en": "AIHT 2027",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "魔搭社区及 SGLang、vLLM、LlamaFactory、HKUDS、OpenBMB、Google LiteRT、Simplex AI、PyTRIO、DCAI@PKU、国家天文台等",
+  "organizer_en": "ModelScope with SGLang, vLLM, LlamaFactory, HKUDS, OpenBMB, Google LiteRT, Simplex AI, PyTRIO, DCAI@PKU and partners",
+  "summary_zh": "8 大方向 26 个真实开源课题（Infra、Post-training、推理经济性、RSI、Personal Agent、AI4S、Edge AI、数据工具），须双向开源至魔搭与 GitHub，设现金池、5 万元 Token Grant 冲刺及实习校招通道。",
+  "summary_en": "A 3-month open-source hackathon tour with 26 real-world tasks across 8 tracks; dual open-source on ModelScope and GitHub, cash pool, CNY 50k token grants and internship channel.",
+  "rules_zh": "选手报名截止 2027-01-10 18:00 CST；实战至 2027-03 上旬统一交付（精确日待官宣；其中课题 4.3 约 2027-02-20 冻结进入两周封闭赛季）；3 月中旬课题评审、3 月下旬总决赛（精确日待官宣）。须双向开源至魔搭社区与 GitHub 并互附链接。",
+  "rules_en": "Registration closes Jan 10 2027 18:00 CST; hacking until early March 2027 (Track 4.3 freezes ~Feb 20). Mid-March judging, late-March finals (exact dates TBD). Dual open-source required.",
+  "focus_zh": "开源、Agent、RSI、vLLM、SGLang、AI4S",
+  "focus_en": "Open source, agents, RSI, vLLM, SGLang, AI4S",
+  "awards_zh": "现金池、5 万元 Token Grant 冲刺及实习/校招通道（具体以官网为准）",
+  "awards_en": "Cash pool, CNY 50,000 token grants, internship channel (see official site)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://msdo-aiht2027-desk.ms.show/",
+  "extra_links": [
+    {
+      "label_zh": "官方公告",
+      "label_en": "Announcement",
+      "href": "https://www.modelscope.cn/posts/440482"
+    },
+    {
+      "label_zh": "活动页",
+      "label_en": "Event page",
+      "href": "https://modelscope.cn/events/455"
+    },
+    {
+      "label_zh": "报名页",
+      "label_en": "Signup",
+      "href": "https://modelscope.cn/events/455/signup"
+    }
+  ],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-12-12",
+      "end": "2027-01-10",
+      "note_zh": "选手报名截止 2027-01-10 18:00 CST",
+      "note_en": "Registration closes Jan 10 2027 18:00 CST"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-10",
+      "end": "2027-03-10",
+      "note_zh": "实战至 2027-03 上旬统一交付（精确日待官宣；课题 4.3 约 2027-02-20 冻结）",
+      "note_en": "Hacking until early March 2027 (Track 4.3 freezes ~Feb 20)"
+    },
+    {
+      "year": 2027,
+      "phase": "final",
+      "start": "2027-03-20",
+      "end": "2027-03-31",
+      "note_zh": "3 月中旬评审、3 月下旬总决赛（精确日待官宣，此处为 3 月下旬月份区间示意）",
+      "note_en": "Mid-March judging, late-March finals (exact dates TBD; March range shown)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 80,
+  "tags": [
+    "agent",
+    "china",
+    "modelscope",
+    "open-source",
+    "rsi",
+    "sglang",
+    "vllm"
+  ]
+}

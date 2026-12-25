@@ -4,6 +4,7 @@ import { CATEGORY_LABEL_KEYS, CATEGORIES } from "@/data/enums";
 import { listArchiveContests } from "@/lib/admin/console.functions";
 import { archiveLabel, archiveYears, filterArchive } from "@/lib/archive";
 import { formatRange, timelinePhases } from "@/lib/contest";
+import { resultsCount } from "@/lib/plural";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useI18n } from "@/lib/i18n";
@@ -69,6 +70,7 @@ function ArchivePage() {
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{t.archiveTitle}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{t.archiveLead}</p>
+        <p className="mt-2 text-sm text-muted">{resultsCount(rows.length, lang, t.results)}</p>
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-card border border-fg/10 bg-surface p-4">
