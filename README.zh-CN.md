@@ -12,7 +12,7 @@
 - 赛事目录与筛选（类型、对象、个人/组队、线上/线下、状态、月份、搜索）
 - 详情页（赛制、考察内容、奖项、时间线、站点、相关比赛、`.ics` 导出）
 - 年历视图与中英界面切换（`localStorage` 键 `atlas-lang`，或 `?lang=zh` / `?lang=en`）
-- 账号：邮箱/密码，以及经 Grok 鉴权中介的 Google / X
+- 账号：基于 Better Auth 1.7 的邮箱/密码体系（注册、登录、找回密码、账号自助管理）
 - 按账号存储的收藏与私人备忘
 - 独立 **管理控制台**（`/admin-console`）：用户、会话、公告、赛事 CRUD、API Token、审计日志
 - **Agent API**（`/api/agent/v1`）：Bearer Token 的赛事读写 HTTP 接口
@@ -24,7 +24,7 @@
 |------|------|
 | UI | React 19、Tailwind CSS 4 |
 | 应用 / 路由 | Vite 8、TanStack Router、TanStack Start、TanStack Query |
-| 鉴权 | better-auth（邮箱密码 + Grok OAuth 中介） |
+| 鉴权 | better-auth 1.7（邮箱密码） |
 | 数据 | Postgres（`DATABASE_URL`）或本地 PGLite 回退 |
 | 部署 | Nitro / Vercel（`vercel.json`），或独立 Node 服务（`NITRO_PRESET=node-server`） |
 
@@ -37,7 +37,7 @@ npm install
 npm run dev
 ```
 
-开发服务通过 `scripts/with-app-env.mjs` 监听 `0.0.0.0:8080`（启动 Vite 前合并 `.grok/app-env.json` 中的 `VITE_*`）。浏览器打开 `http://localhost:8080`。
+开发服务监听 `0.0.0.0:8080`。浏览器打开 `http://localhost:8080`。
 
 ```bash
 npm run build      # vite build + db:migrate
@@ -60,16 +60,13 @@ npm test
 | `ATLAS_PUBLIC_ORIGIN` | 站点公开 Origin，用于 canonical / feed 链接（生产建议必填）。 |
 | `BOOTSTRAP_ADMIN_EMAIL` | 管理控制台引导管理员邮箱。 |
 | `BOOTSTRAP_ADMIN_PASSWORD` | 该账号密码；生产环境请使用 **≥ 8 位**。 |
-| `VITE_AUTH_ENABLED` | 构建期公开开关；自托管登录设为 `"true"`。 |
-| `VITE_GROK_AUTH_ENABLED` | 构建期公开开关；未接 Grok 中介时设为 `"false"` 隐藏 Google/X 按钮（默认显示）。 |
+| `VITE_AUTH_ENABLED` | 构建期公开开关；默认 `"true"`（开启真实邮箱密码登录）。 |
 
-### 可选 / 联邦登录
+### 可选
 
 | 变量 | 作用 |
 |------|------|
-| `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | 可选的 Grok OAuth 中介客户端（Google/X）。两者同时提供才会挂载 OAuth；不提供则只用邮箱密码。 |
-| `GROK_AUTH_ISSUER` | OAuth 中介 Issuer（可选，有默认值）。 |
-| `GROK_PROJECT_ID` | Grok App Builder 部署方注入；标记为已部署（非 preview）模式。自托管 Vercel 在 `NODE_ENV=production` 时无需设置。 |
+| `BETTER_AUTH_TRUSTED_PROXY_HEADERS` | 默认启用（Better Auth 1.7 `advanced.trustedProxyHeaders: true`），确保 nginx / Cloudflare / Vercel 反代下的 `x-forwarded-host` / `x-forwarded-proto` 生效。仅在无受信任反代直连部署时设为 `"false"`。 |
 | `ATLAS_AGENT_TOKEN` 或 `ADMIN_API_TOKEN` | Agent API 可选环境 Bearer（除个人资源外的全部 scope；个人端点仍需绑定用户的令牌）。 |
 | `ATLAS_AGENT_WEBHOOK_URL` / `ATLAS_WEBHOOK_SECRET` | 可选：环境令牌的回调地址，以及 webhook 投递的 HMAC-SHA256 签名密钥（`X-Atlas-Signature`）。 |
 | `ATLAS_AGENT_CORS_ORIGINS` | 可选：允许浏览器调用 Agent API 的精确 Origin（逗号分隔）；未设置时关闭 CORS。 |
@@ -108,7 +105,7 @@ src/
   i18n/             # 界面文案词典
 migrations/         # 0001_auth … 0008_contest_sources
 docs/               # 项目文档
-scripts/            # with-app-env、migrate、preview 等
+scripts/            # migrate、migration-plan、sign-out-plan、auth-config 测试
 ```
 
 ## 新增 / 维护赛事

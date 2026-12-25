@@ -14,8 +14,10 @@
  *     first hydration entry script stays pending forever, React never mounts,
  *     and the page sits on its SSR skeleton with zero network activity and
  *     zero console errors. It looks exactly like an application bug. So the
- *     runner uses Playwright with the *system* Chrome
- *     (`channel: "chrome"`); bundled Chromium is not downloaded here.
+ *     runner uses Playwright with system Chrome when available
+ *     (`channel: "chrome"`), falling back to Playwright's Chromium build when
+ *     Chrome is not installed; set `ATLAS_E2E_EXECUTABLE_PATH` to pick a
+ *     specific browser binary.
  *  2. **A 200 is not a render.** Every route is checked for actual text, for a
  *     resolved skeleton, for console errors, and for horizontal overflow at
  *     both a laptop and a phone viewport.
@@ -28,6 +30,7 @@
  *   ATLAS_E2E_MAIL_DIR   dump directory of tests/e2e/receiver.mjs; enables the
  *                        password-reset end-to-end chain. The server itself must
  *                        run with ATLAS_MAIL_WEBHOOK pointed at the receiver.
+ *   ATLAS_E2E_EXECUTABLE_PATH  explicit browser binary for Playwright (optional).
  */
 
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -1106,6 +1109,9 @@ async function suiteAdmin(browser) {
   // ---- contests: batch, season editor, popularity preview -------------------
   await page.goto(`${BASE}/admin-console/contests`, { waitUntil: "domcontentloaded" });
   await settle(page);
+  // The contest list has no skeleton pulse: it renders the page shell first
+  // and fills rows when the server fn resolves. Wait for a row before reading.
+  await page.waitForFunction(() => document.body.innerText.includes("noip"), undefined, { timeout: 15000 }).catch(() => {});
   const contestsText = await text();
   record("admin", "contests page renders", contestsText.includes("赛事数据管理"));
   record("admin", "ended contests remain listed in the admin console", contestsText.includes("noip"), "");
@@ -1681,7 +1687,19 @@ if (!(await waitForServer())) {
   process.exit(2);
 }
 
-const browser = await chromium.launch({ channel: "chrome", args: ["--no-sandbox"] });
+async function launchBrowser() {
+  const executablePath = process.env.ATLAS_E2E_EXECUTABLE_PATH?.trim() || undefined;
+  if (executablePath) {
+    return chromium.launch({ executablePath, args: ["--no-sandbox"] });
+  }
+  try {
+    return await chromium.launch({ channel: "chrome", args: ["--no-sandbox"] });
+  } catch {
+    return chromium.launch({ args: ["--no-sandbox"] });
+  }
+}
+
+const browser = await launchBrowser();
 try {
   await suiteRoutes(browser);
   await suiteSeo();

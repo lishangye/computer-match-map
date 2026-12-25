@@ -12,7 +12,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 
 ## 单元测试
 
-`node --experimental-strip-types --test`，跑在裸 Node 上。**因此被测模块不能有 `@/` 别名的值导入**——裸 Node 解析不了别名，只有 `import type` 会被擦除。已按相对路径（`./site.ts`）写的模块：`contest.ts`、`export.ts`、`seo.ts`、`slug.ts`、`search.ts`、`app-data/*`。
+`node --experimental-strip-types --test`，跑在裸 Node 上。**因此被测模块不能有 `@/` 别名的值导入**——裸 Node 解析不了别名，只有 `import type` 会被擦除。已按相对路径（`./site.ts`）写的模块：`contest.ts`、`export.ts`、`seo.ts`、`slug.ts`、`search.ts`。
 
 | 文件 | 覆盖 |
 | --- | --- |
@@ -21,8 +21,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/lib/site.test.ts` | canonical/hreflang 构造、剥 query、**无法被构造路径带离本站**、`SLUG_RE` 拒绝可逃逸路由的输入 |
 | `src/lib/seo.ts` → `seo.test.ts` | 每页唯一 title/description、无 `og:*`、三个 hreflang 齐备、JSON-LD 可解析且 `</` 已转义、`@id` 唯一且挂在页面节点下 |
 | `src/lib/auth/mailer.test.ts` | token 默认脱敏（仅显式 opt-in 才落日志）、未配置/失败/成功三种投递语义、**永不抛异常** |
-| `src/lib/preview-embedder-origin.test.ts` | postMessage 来源白名单：相似域名拒绝、沙箱预览配对规则、畸形 host 拒绝 |
-| `src/lib/app-data/errors.test.ts` | 连接器错误分类的**优先级顺序**（pending/login 先于消息规则）、大小写不敏感、无消息时仍有可用文案 |
+| `scripts/auth-config.test.mjs` | 生产 fail-closed 鉴权配置、`BETTER_AUTH_URL` / `trustedOrigins` 规范化，以及 Better Auth 1.7 `trustedProxyHeaders` 反代头解析 |
 | `src/lib/agent/webhook-url.test.ts` | SSRF 防护：云元数据地址、私有段、非 https、URL 内嵌凭证、RFC1918 边界（172.15/172.32 不误伤） |
 | `src/lib/agent/rate-limit.test.ts` | 固定窗口计数、窗口滚动、remaining 不为负、key 独立、过期清理 |
 | `src/lib/search.test.ts` | 多词 AND、加权排序、名称前缀加权、纯标点查询不退化为「匹配全部」 |
@@ -55,6 +54,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `ATLAS_E2E_MAIL_DIR` | 指向 `tests/e2e/receiver.mjs` 的邮件落盘目录（服务端需配置 `ATLAS_MAIL_WEBHOOK`），打开密码重置全链路 |
 | `ATLAS_E2E_NEW_PASSWORD` | 可选：重置链路中设置的新密码（默认生成一个唯一值） |
 | `ATLAS_E2E_BASE` | 默认 `http://127.0.0.1:8080` |
+| `ATLAS_E2E_EXECUTABLE_PATH` | 可选：指定 Playwright 使用的浏览器可执行文件（未设置时优先系统 Chrome，缺失则回退到 Playwright Chromium） |
 
 ### 十六条套件
 
@@ -75,7 +75,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 
 ### 四条必须知道的约束
 
-1. **不能用内置浏览器跑这个项目。** 它加载不了 Vite 模块图，首个 hydration 入口脚本永远 pending，React 不挂载，页面停在 SSR 骨架屏——**0 个网络请求、0 条 console 错误**，看起来和真 bug 一模一样。E2E 用 Playwright 驱动**系统 Chrome**（`channel: "chrome"`），本机没下载 bundled Chromium。
+1. **不能用内置浏览器跑这个项目。** 它加载不了 Vite 模块图，首个 hydration 入口脚本永远 pending，React 不挂载，页面停在 SSR 骨架屏——**0 个网络请求、0 条 console 错误**，看起来和真 bug 一模一样。E2E 用 Playwright 优先驱动**系统 Chrome**（`channel: "chrome"`），未安装时回退到 Playwright Chromium；也可用 `ATLAS_E2E_EXECUTABLE_PATH` 指定浏览器二进制。
 2. **200 不等于渲染出来了。** 每条路由都查：真实文本长度、h1、未卡住的骨架屏、横向溢出（1440×900 和 390×844 两个视口）、console 无错误。
 3. **等状态，不要等时间。** `settle()` 只等骨架屏消失；后台那些分页列表**没有骨架屏**，它们先渲染空壳、等 server fn 回来再填。所以读「共 N 条」之前必须 `waitForTotal()`，否则拿到的是 `共 0 条`，后面每条断言都变成「和 0 比较」，会因为错误的原因通过。
 4. **跑 E2E 期间不要改任何源文件。** 改一下 Vite 就推一次 `page reload`，被测页面从 SSR 重新开始，所有「骨架屏消失了吗」这类断言读到的都是**水合前**的树——于是一个完全正常的页面报成「20 个骨架屏卡住 20 秒」。本项目已经被这个骗过一次：那次失败指向了应用的水合、auth、catalog，全都不是。runner 现在会统计 `goto` 之后到达的主文档导航，文档被换掉就重测一次并在日志里明写；**没有 reload 却始终不 settle 的，仍然判失败**。

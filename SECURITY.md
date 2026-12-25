@@ -39,15 +39,13 @@ Server-only variables that must **never** be exposed to the browser include:
 - `BOOTSTRAP_ADMIN_PASSWORD`
 - `ATLAS_AGENT_TOKEN` (and the legacy alias `ADMIN_API_TOKEN`)
 - `ATLAS_WEBHOOK_SECRET` (signs Agent API webhook deliveries)
-- `GROK_AUTH_CLIENT_SECRET` and any other `GROK_AUTH_*` credentials
-- any other OAuth, database, or broker credentials
+- any other database or mail webhook credentials
 
-Do **not** put these values (or any other secret) in `VITE_*` variables,
-`.grok/app-env.json`, or client code. `VITE_*` values are build-time public
-flags inlined into the client bundle (for example `VITE_AUTH_ENABLED` and
-`VITE_GROK_AUTH_ENABLED`); they are not a secret store. Configure production
-secrets in the hosting provider's server-side environment. Use placeholders
-such as `atlas_…` or `$TOKEN` in docs, commits, and examples.
+Do **not** put these values (or any other secret) in `VITE_*` variables or
+client code. `VITE_*` values are build-time public flags inlined into the
+client bundle (for example `VITE_AUTH_ENABLED`); they are not a secret store.
+Configure production secrets in the hosting provider's server-side environment.
+Use placeholders such as `atlas_…` or `$TOKEN` in docs, commits, and examples.
 
 ## Bootstrap admin account
 

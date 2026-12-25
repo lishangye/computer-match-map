@@ -8,10 +8,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { isMigrationFile, migrationName, pendingMigrations } from "./migration-plan.mjs";
-import { projectRoot } from "./with-app-env.mjs";
+
+const PROJECT_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const AUTH_MIGRATION = "0001_auth.sql";
 
@@ -57,7 +59,7 @@ test("non-.sql entries are dropped (readdir also yields the auth/ directory)", (
 });
 
 test("auth-on workspace keeps source schema under migrations/auth and applies copies from migrations/", () => {
-  const migrationsDir = join(projectRoot(), "migrations");
+  const migrationsDir = join(PROJECT_ROOT, "migrations");
   const pending = pendingMigrations(readdirSync(migrationsDir), []);
   // Auth is on: 0001_auth.sql (+ atlas / admin migrations) live in the globbed dir.
   assert.ok(pending.some((m) => m.name === "0001_auth.sql"));
@@ -68,7 +70,7 @@ test("auth-on workspace keeps source schema under migrations/auth and applies co
 test("this workspace's auth schema copy is byte-identical to its source", () => {
   // An edited copy diverges silently: basename keying skips it on a database
   // that already ran the original, and applies it on a fresh PGLite preview.
-  const pair = authSchemaCopy(projectRoot());
+  const pair = authSchemaCopy(PROJECT_ROOT);
   if (pair === null) return; // sign-in off — nothing has been copied up
   assert.equal(
     pair.copy,

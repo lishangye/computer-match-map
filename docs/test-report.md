@@ -258,7 +258,7 @@ Vary: Origin      Access-Control-Allow-Origin: null
 
 写下来是为了说明覆盖到过，不是「应该没问题」。
 
-- **postMessage 来源校验**（`preview-embedder-origin`，14 条）：相似域名（`evilgrok.com`、`grok.com.evil.example`）全部拒绝；`.preview.` 配对规则不能被畸形 host 滥用；`parentIsSelf` 时任何 referrer 都无法伪造父窗口。沙箱 guest 接受任意父域是**有意的例外**，已单独立测试记录，让它是一个能被人看到的决定而不是意外。
+- **postMessage 来源校验**（`preview-embedder-origin`，14 条，模块已在 2026-12-25 P0 模板清理中随 Grok App Builder 预览脚手架一并删除）：相似域名（`evilgrok.com`、`grok.com.evil.example`）全部拒绝；`.preview.` 配对规则不能被畸形 host 滥用；`parentIsSelf` 时任何 referrer 都无法伪造父窗口。沙箱 guest 接受任意父域是**有意的例外**，已单独立测试记录，让它是一个能被人看到的决定而不是意外。
 - **webhook SSRF 防护**（14 条）：云元数据地址 169.254.169.254、私有段、URL 内嵌凭证全部拒绝；RFC1918 边界没写错（172.15 / 172.32 不误伤）。
 - **Agent API 限流**：无 5xx；401 有正常服务；429 不晚于配置上限且之后保持；429 带齐 `Retry-After` / `X-RateLimit-*` / `Vary`，且不泄露 CORS 授权。
 - **CORS 收紧**：未列入白名单的 origin 拿不到任何 `Access-Control-Allow-Origin`（普通请求、预检、429 三种场景都验证过），`Vary: Origin` 始终发送。
@@ -293,7 +293,7 @@ Vary: Origin      Access-Control-Allow-Origin: null
 
 | 缺口 | 原因 |
 | --- | --- |
-| `multiplayer/p2p.ts`（21KB WebRTC 信令） | 依赖 `RTCPeerConnection`，裸 Node 无法测；需要真实浏览器多端环境 |
+| `multiplayer/p2p.ts`（21KB WebRTC 信令，已在 2026-12-25 P0 模板清理中删除） | 属于 Grok App Builder 游戏模板遗留，与 Contest Atlas 无关；删除前因依赖 `RTCPeerConnection` 无法用裸 Node 测试 |
 | 通知栏 `notices` 的增删改 | 同上，属控制台 |
 | `webcal://` 的 https 分支 | 本地是 http，无法触发 |
 | 邮件真实投递 | 无 SMTP/provider。应用侧逻辑已用本地接收端验证，投递本身未验证 |

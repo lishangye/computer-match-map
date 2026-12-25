@@ -72,7 +72,7 @@ export type AccountState = {
   email: string;
   name: string;
   createdAt: string;
-  /** False for a federated (broker) identity that has never set a password. */
+  /** False for an account that has never set a password credential. */
   hasPassword: boolean;
   favoriteCount: number;
   noteCount: number;
@@ -82,7 +82,7 @@ export type AccountState = {
   mailConfigured: boolean;
 };
 
-async function loadState(userId: string, bearerToken?: string): Promise<AccountState> {
+async function loadState(userId: string): Promise<AccountState> {
   const { hasPasswordCredential } = await import("@/lib/auth/self-service.server");
   const { mailConfigured } = await import("@/lib/auth/mailer");
   const sql = await getSql();
@@ -105,7 +105,7 @@ async function loadState(userId: string, bearerToken?: string): Promise<AccountS
     email: row.email,
     name: row.name,
     createdAt: String(row.created_at),
-    hasPassword: await hasPasswordCredential(bearerToken),
+    hasPassword: await hasPasswordCredential(),
     favoriteCount: Number(favorites[0]?.n ?? 0),
     noteCount: Number(notes[0]?.n ?? 0),
     feedbackCount: Number(feedback[0]?.n ?? 0),
@@ -116,7 +116,7 @@ async function loadState(userId: string, bearerToken?: string): Promise<AccountS
 
 export const getAccountState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<AccountState> => loadState(context.userId, context.bearerToken));
+  .handler(async ({ context }): Promise<AccountState> => loadState(context.userId));
 
 export const changeMyEmail = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
@@ -128,9 +128,9 @@ export const changeMyEmail = createServerFn({ method: "POST" })
     const { auth } = await import("@/lib/auth/server");
     const { selfAuthHeaders, describeSelfServiceError } = await import("@/lib/auth/self-service.server");
     const { writeAudit } = await import("@/lib/audit.server");
-    const before = await loadState(context.userId, context.bearerToken);
+    const before = await loadState(context.userId);
     const email = assertEmailChange(data.newEmail as string, before.email);
-    const headers = await selfAuthHeaders(context.bearerToken);
+    const headers = await selfAuthHeaders();
     try {
       await auth.api.changeEmail({ body: { newEmail: email }, headers });
     } catch (err) {
@@ -163,7 +163,7 @@ export const changeMyPassword = createServerFn({ method: "POST" })
     const { auth } = await import("@/lib/auth/server");
     const { selfAuthHeaders, describeSelfServiceError } = await import("@/lib/auth/self-service.server");
     const { writeAudit } = await import("@/lib/audit.server");
-    const headers = await selfAuthHeaders(context.bearerToken);
+    const headers = await selfAuthHeaders();
     try {
       await auth.api.changePassword({
         // revoking the other sessions is the point: a reader changing a
@@ -184,11 +184,7 @@ export const changeMyPassword = createServerFn({ method: "POST" })
   });
 
 /**
- * First password for a federated identity.
- *
- * Sign-in is brokered (Google, X, …), so most readers arrive with an OAuth
- * account and no credential. Without this, "I forgot my password" is a dead end
- * for exactly the readers who never had one.
+ * Set an initial password for an account that does not have a credential row yet.
  */
 export const setMyPassword = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
@@ -200,7 +196,7 @@ export const setMyPassword = createServerFn({ method: "POST" })
     const { auth } = await import("@/lib/auth/server");
     const { selfAuthHeaders, describeSelfServiceError } = await import("@/lib/auth/self-service.server");
     const { writeAudit } = await import("@/lib/audit.server");
-    const headers = await selfAuthHeaders(context.bearerToken);
+    const headers = await selfAuthHeaders();
     try {
       await auth.api.setPassword({ body: { newPassword: data.newPassword }, headers });
     } catch (err) {
@@ -225,7 +221,7 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     const { auth } = await import("@/lib/auth/server");
     const { selfAuthHeaders, describeSelfServiceError } = await import("@/lib/auth/self-service.server");
     const { writeAudit } = await import("@/lib/audit.server");
-    const state = await loadState(context.userId, context.bearerToken);
+    const state = await loadState(context.userId);
     assertDeleteConfirmation(data.confirm, state.email);
     // Written BEFORE the delete: the `user` row is about to disappear, and an
     // audit row whose `actor_id` points at a user that no longer exists is the
@@ -237,7 +233,7 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
       targetId: context.userId,
       detail: { favorites: state.favoriteCount, notes: state.noteCount },
     });
-    const headers = await selfAuthHeaders(context.bearerToken);
+    const headers = await selfAuthHeaders();
     try {
       await auth.api.deleteUser({ body: {}, headers });
     } catch (err) {
@@ -274,7 +270,7 @@ export const exportMyData = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<PersonalExport> => {
     const { getBySlug, listPublic } = await import("@/lib/contests-store.server");
     const sql = await getSql();
-    const state = await loadState(context.userId, context.bearerToken);
+    const state = await loadState(context.userId);
     const pref = await readPref(context.userId);
 
     const noteRows = await sql<{ contest_slug: string; body: string; updated_at: string }>`

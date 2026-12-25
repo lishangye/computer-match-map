@@ -8,19 +8,17 @@ import { getRequest } from "@tanstack/react-start/server";
  * client/server module under a non-`.server` name, Vite ships it to the browser
  * and the app dies with: `AsyncLocalStorage is not a constructor`.
  *
- * Apps deployed on `*.grok.me` are "same-site" to each other but MUTUALLY
- * UNTRUSTED, and a `SameSite=Lax` session cookie IS sent on same-site
- * subrequests — so without this, a malicious sibling could make a SCRIPTED
- * (fetch/XHR/form-POST) request to this app's server functions and ride this
- * app's session cookie.
+ * A `SameSite=Lax` session cookie is still sent on same-site subrequests (for
+ * example from sibling subdomains under a shared parent domain) — so without
+ * this, a sibling host could make a SCRIPTED (fetch/XHR/form-POST) request to
+ * this app's server functions and ride this app's session cookie.
  *
  * We allow only: same-origin requests (this app's own client), non-browser
  * requests (SSR / server-to-server, which send no `Sec-Fetch-Site`), and
- * top-level GET navigations (how the OAuth callback and normal page loads
- * arrive). Every cross-site / same-site *scripted* request is rejected.
- * Together with `__Host-` cookies and Better Auth's `trustedOrigins`, this
- * closes the sibling-tenant attack surface. Enforced at the `authMiddleware`
- * chokepoint (see `middleware.ts`).
+ * top-level GET navigations (normal page loads). Every cross-site / same-site
+ * *scripted* request is rejected. Together with `__Host-` cookies and Better
+ * Auth's `trustedOrigins`, this closes the sibling-tenant / CSRF attack
+ * surface. Enforced at the `authMiddleware` chokepoint (see `middleware.ts`).
  */
 export class CrossSiteRequestError extends Error {
   readonly status = 403;

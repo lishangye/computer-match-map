@@ -39,10 +39,15 @@ export const Route = createFileRoute("/contest/$slug")({
     const sources = await getContestSources({ data: { slug: params.slug } }).catch(() => []);
     return { contest, sources, ...(await seoOriginLoader()) };
   },
-  head: ({ match, params, loaderData }) => {
+  head: ({ match, matches, params, loaderData }) => {
     const lang = langOf(match.search);
     const contest = loaderData?.contest ?? null;
     const brand = dictionary[lang].siteName;
+    // `loaderData` is absent when the loader throws `notFound()` (missing,
+    // hidden, or ended contest), but the route still renders a canonical head.
+    // Fall back to the root loader's origin so 404 responses never advertise
+    // the invalid fallback host.
+    const rootOrigin = (matches[0]?.loaderData as { origin?: string } | undefined)?.origin;
     return seoHead({
       page: "contest",
       lang,
@@ -50,7 +55,7 @@ export const Route = createFileRoute("/contest/$slug")({
       title: contest ? `${lang === "zh" ? contest.name_zh : contest.name_en} - ${brand}` : brand,
       description: contest ? (lang === "zh" ? contest.summary_zh : contest.summary_en) : undefined,
       jsonLd: contest ? contestJsonLd(contest, lang, todayISO()) : undefined,
-      origin: loaderData?.origin,
+      origin: loaderData?.origin ?? rootOrigin,
     });
   },
   notFoundComponent: ContestNotFound,

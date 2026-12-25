@@ -1,8 +1,7 @@
-import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { signOut } from "@/lib/auth/client";
-import { hasGateSessionMarker } from "@/lib/auth/gate-session-marker";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
@@ -253,9 +252,6 @@ function AuthLinks({
   );
 }
 
-const subscribeToNothing = () => () => {};
-const noGateSessionOnServer = () => false;
-
 function AuthMark({
   lang,
   pending,
@@ -300,8 +296,6 @@ function AuthMark({
 function SignOutControl({ className, onDone }: { className: string; onDone?: () => void }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const gateSession = useSyncExternalStore(subscribeToNothing, hasGateSessionMarker, noGateSessionOnServer);
-  if (gateSession) return null;
   return (
     <button
       type="button"

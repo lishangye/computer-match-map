@@ -105,7 +105,7 @@ export const sendMyDigest = createServerFn({ method: "POST" })
     const { writeAudit } = await import("@/lib/audit.server");
 
     if (!mailConfigured()) return { ok: false as const, reason: "not-configured" as const };
-    const user = await getSessionUser(context.bearerToken);
+    const user = await getSessionUser();
     if (!user?.email) return { ok: false as const, reason: "no-email" as const };
 
     const catalog = await listPublicContests();
