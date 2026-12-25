@@ -106,15 +106,25 @@ valuable (and easiest) ways to help. / **无需写代码。** 贡献赛事数据
   link the official source for the expected value. / 使用
   [Data correction 模板](./.github/ISSUE_TEMPLATE/data_correction.md)，并附上支持
   期望值的官方来源链接。
-- **Submit a data PR or update via API / 通过 PR 或 API 更新:** for seed data,
-  edit `src/data/contests.ts` in a PR; for runtime data, maintainers apply
-  changes through the Admin Console ([docs/admin-console.md](./docs/admin-console.md))
-  or the Agent API ([docs/agent-api.md](./docs/agent-api.md)). You can also
-  propose the exact values in an issue and let a maintainer apply them. / 种子数据可在
-  PR 中修改 `src/data/contests.ts`；线上数据由维护者通过管理控制台
-  （[docs/admin-console.md](./docs/admin-console.md)）或 Agent API
-  （[docs/agent-api.md](./docs/agent-api.md)）维护。也可以在 Issue 中给出期望值，
-  由维护者代为录入。
+- **Submit a data PR or update via API / 通过 PR 或 API 更新:** contest data can
+  be reviewed as JSON files under `data/contests/<slug>.json`. Run
+  `npm run contests:export` to write the current database catalog into that
+  directory, edit the relevant `<slug>.json`, then open a PR. Maintainers can
+  review the diff and apply it with `npm run contests:import -- --dry-run` and
+  `npm run contests:import`; import is idempotent and never overwrites an
+  existing row's `hidden` flag, verification stamps, favorites, or private
+  notes. You can also submit a new contest through the in-site
+  [`/submit`](http://localhost:8080/submit) form, open an issue, or propose the
+  exact values and let a maintainer apply them through the Admin Console
+  ([docs/admin-console.md](./docs/admin-console.md)) or Agent API
+  ([docs/agent-api.md](./docs/agent-api.md)). The legacy seed file
+  `src/data/contests.ts` is only used when the `contests` table is empty. /
+  赛事数据可以用 `data/contests/<slug>.json` 以 JSON 文件形式提交 PR：运行
+  `npm run contests:export` 从数据库导出当前目录，修改对应 `<slug>.json` 后提交；
+  维护者用 `npm run contests:import -- --dry-run` 校验、`npm run contests:import`
+  幂等入库（不会覆盖已有记录的 `hidden`、核对时间/核对人、用户收藏与私人备忘）。
+  也可以在站内 [`/submit`](http://localhost:8080/submit) 表单投稿，或通过 Issue /
+  管理控制台 / Agent API 提交；`src/data/contests.ts` 仅作为空库时的种子数据。
 
 Look for issues labelled `good first issue`, `data`, or `help wanted`. Ready-to-use
 good-first-issue ideas live in [docs/community-growth.md](./docs/community-growth.md).

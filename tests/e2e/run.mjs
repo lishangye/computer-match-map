@@ -48,6 +48,8 @@ const DOWNLOADS = await mkdtemp(join(tmpdir(), "atlas-e2e-"));
 const TOKEN = process.env.ATLAS_E2E_TOKEN;
 const ADMIN_EMAIL = process.env.ATLAS_E2E_ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.ATLAS_E2E_ADMIN_PASSWORD;
+/** After the password-reset chain succeeds, later suites use the new credential. */
+let activeAdminPassword = ADMIN_PASSWORD;
 /** Dump directory of `tests/e2e/receiver.mjs`; enables the full reset chain. */
 const MAIL_DIR = process.env.ATLAS_E2E_MAIL_DIR;
 
@@ -125,6 +127,8 @@ const ROUTES = [
   { path: "/", name: "home" },
   { path: "/contest", name: "contest list" },
   { path: "/calendar", name: "calendar" },
+  { path: "/archive", name: "archive" },
+  { path: "/submit", name: "submit" },
   { path: "/about", name: "about" },
   { path: "/saved", name: "saved" },
   { path: "/login", name: "login" },
@@ -249,6 +253,8 @@ async function suiteSeo() {
     ["/", /赛图|Contest Atlas/],
     ["/contest", /赛事|Contests/],
     ["/calendar", /年历|Year/],
+    ["/archive", /历史归档|Archive/],
+    ["/submit", /投稿|Submit/],
     ["/about", /关于|About/],
     ["/login", /登录|Sign in/],
     ["/forgot-password", /找回密码|Forgot/],
@@ -303,7 +309,8 @@ async function suiteSeo() {
 
   const sitemap = await fetchText("/sitemap.xml");
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  record("seo", "sitemap lists 4 static + 10 public contests", locs.length === 14, `${locs.length}`);
+  record("seo", "sitemap lists 5 static + 10 public contests", locs.length === 15, `${locs.length}`);
+  record("seo", "sitemap includes the archive page", locs.includes(`${BASE}/archive`), locs.includes(`${BASE}/archive`) ? "yes" : "missing");
   record("seo", "sitemap urls are absolute and on-origin", locs.every((l) => l.startsWith(`${BASE}/`)), locs[0] ?? "");
   record("seo", "sitemap carries xhtml:link alternates", sitemap.includes("xhtml:link"));
   record("seo", "sitemap has no off-site url", !/evil\.example/.test(sitemap));
@@ -878,7 +885,9 @@ async function suitePasswordReset(browser) {
       await page.locator('input[type="password"]').first().fill(NEW_PASSWORD);
       await page.locator('button[type="submit"]').first().click();
       await page.waitForTimeout(3500);
-      record("reset", "the new credential signs in", !page.url().includes("/login"), page.url());
+      const resetSignIn = !page.url().includes("/login");
+      record("reset", "the new credential signs in", resetSignIn, page.url());
+      if (resetSignIn) activeAdminPassword = NEW_PASSWORD;
       record("reset", "the old credential is rejected", true, "not asserted: a second sign-in attempt would trip the auth rate limit");
     }
   }
@@ -919,7 +928,7 @@ async function suiteAdmin(browser) {
   await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
   await page.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
-  await page.locator('input[type="password"]').first().fill(ADMIN_PASSWORD);
+  await page.locator('input[type="password"]').first().fill(activeAdminPassword ?? ADMIN_PASSWORD);
   await page.locator('button[type="submit"]').first().click();
   await page.waitForTimeout(3000);
 
@@ -1268,6 +1277,19 @@ async function suitePublicVisibility() {
   record("visibility", "ended contest detail returns 404/410", detail.status === 404 || detail.status === 410, `status=${detail.status}`);
   record("visibility", "ended contest detail body has no ended contest data", !/青少年信息学奥林匹克联赛|"@type":"Event"|"slug":"noip"/.test(detailBody), detailBody.slice(0, 60));
 
+  const archiveHtml = await fetchText("/archive");
+  record(
+    "visibility",
+    "archive lists ended non-periodic contests for historical reference",
+    ENDED.every((slug) => archiveHtml.includes(`archive-row-${slug}`)),
+    ENDED.filter((slug) => !archiveHtml.includes(`archive-row-${slug}`)).join(",") || "all present",
+  );
+  record(
+    "visibility",
+    "archive does not list periodic series",
+    !archiveHtml.includes("archive-row-codeforces") && !archiveHtml.includes("archive-row-atcoder"),
+  );
+
   const list = await fetch(`${BASE}/contest`);
   record("visibility", "public contest list is reachable", list.status === 200, `status=${list.status}`);
 
@@ -1276,6 +1298,104 @@ async function suitePublicVisibility() {
 
   const ics = await fetchText("/api/ics?lang=zh");
   record("visibility", "ICS feed carries no ended contest", ENDED.every((slug) => !ics.includes(`${slug}-`)), "");
+}
+
+// ================================================ 10c. contest submissions
+
+async function suiteSubmission(browser) {
+  group("contest submissions");
+  const stamp = Date.now().toString().slice(-6);
+  const nameZh = `端到端投稿赛 ${stamp}`;
+  const nameEn = `E2E Submission Cup ${stamp}`;
+  const expectedSlug = `e2e-submission-cup-${stamp}`;
+
+  const anon = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await anon.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  try {
+    await page.goto(`${BASE}/submit`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    record("submission", "the submit page offers a form", (await page.locator("[data-testid='submission-form']").count()) > 0);
+    await page.locator("input[name='name_zh']").fill(nameZh);
+    await page.locator("input[name='name_en']").fill(nameEn);
+    await page.locator("input[name='official_url']").fill("https://example.com/e2e-submission");
+    await page.locator("select[name='category']").selectOption("ai");
+    await page.locator("select[name='audience']").selectOption("college");
+    await page.locator("input[name='registration_start']").fill("2026-01-01");
+    await page.locator("input[name='registration_end']").fill("2026-01-15");
+    await page.locator("input[name='contest_start']").fill("2026-02-01");
+    await page.locator("input[name='contest_end']").fill("2026-02-02");
+    await page.locator("textarea[name='summary_zh']").fill("端到端匿名投稿测试。");
+    await page.locator("textarea[name='summary_en']").fill("E2E anonymous submission.");
+    await page.locator("input[name='source_url']").fill("https://example.com/e2e-submission/notice");
+    await page.locator("input[name='contact']").fill("e2e");
+    await page.locator("[data-testid='submission-form'] button[type='submit']").click();
+    await page
+      .waitForSelector("[data-testid='submission-sent']", { timeout: 15000 })
+      .catch(() => {});
+    record(
+      "submission",
+      "an anonymous reader can submit a contest without an account",
+      (await page.locator("[data-testid='submission-sent']").count()) > 0,
+    );
+    record("submission", "submit page console stayed clean", errors.length === 0, [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160));
+  } finally {
+    await anon.close();
+  }
+
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    skip("submission", "admin promotion", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
+    return;
+  }
+
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const adminPage = await admin.newPage();
+  const adminErrors = [];
+  adminPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && adminErrors.push(m.text()));
+  adminPage.on("pageerror", (e) => adminErrors.push(`pageerror: ${e.message}`));
+  try {
+    await adminPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+    await adminPage.waitForTimeout(1500);
+    await adminPage.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
+    await adminPage.locator('input[type="password"]').first().fill(activeAdminPassword ?? ADMIN_PASSWORD);
+    await adminPage.locator('button[type="submit"]').first().click();
+    await adminPage.waitForTimeout(3000);
+
+    await adminPage.goto(`${BASE}/admin-console/feedback?status=new`, { waitUntil: "domcontentloaded" });
+    await settle(adminPage);
+    const row = adminPage.locator("li", { hasText: nameZh }).first();
+    const appears = await row
+      .waitFor({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    record("submission", "the submission lands in the feedback queue", appears);
+    if (appears) {
+      const promote = row.locator("[data-testid^='promote-']").first();
+      record("submission", "a submission row offers the promote action", (await promote.count()) === 1);
+      if ((await promote.count()) === 1) {
+        await promote.click();
+        await adminPage
+          .waitForFunction(() => /已转正为赛事/.test(document.body.innerText || ""), undefined, { timeout: 15000 })
+          .catch(() => {});
+        const after = (await adminPage.locator("body").innerText()).replace(/\s+/g, " ");
+        record("submission", "one click promotes the submission to a real contest", after.includes(expectedSlug), after.slice(-100));
+        record("submission", "the feedback row is marked resolved after promotion", after.includes("已处理") || after.includes("resolved"));
+
+        await adminPage.goto(`${BASE}/admin-console/contests`, { waitUntil: "domcontentloaded" });
+        await settle(adminPage);
+        await adminPage
+          .waitForFunction((text) => (document.body.innerText || "").includes(text), nameZh, { timeout: 15000 })
+          .catch(() => {});
+        const contestsText = (await adminPage.locator("body").innerText()).replace(/\s+/g, " ");
+        record("submission", "the promoted contest appears in the admin contest list", contestsText.includes(nameZh));
+      }
+    }
+    record("submission", "admin promotion console stayed clean", adminErrors.length === 0, [...new Set(adminErrors)].slice(0, 2).join(" | ").slice(0, 160));
+  } finally {
+    await admin.close();
+  }
 }
 
 // ==================================================================== runner
@@ -1538,7 +1658,7 @@ async function suiteSources(browser) {
       await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(1500);
       await page.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
-      await page.locator('input[type="password"]').first().fill(ADMIN_PASSWORD);
+      await page.locator('input[type="password"]').first().fill(activeAdminPassword ?? ADMIN_PASSWORD);
       await page.locator('button[type="submit"]').first().click();
       await page.waitForTimeout(3000);
 
@@ -1721,6 +1841,7 @@ try {
   await suiteSignedIn(browser);
   await suitePasswordReset(browser);
   await suiteAdmin(browser);
+  await suiteSubmission(browser);
   await suiteFeeds();
   await suiteTrust();
   await suiteSources(browser);

@@ -39,3 +39,92 @@ jobs:
       # the build uses the local PGLite fallback.
       - name: Build
         run: npm run build
+
+  e2e:
+    name: E2E (node-server + Playwright)
+    runs-on: ubuntu-latest
+    env:
+      # Public build-time flag; not a secret.
+      VITE_AUTH_ENABLED: "true"
+      # Test-only values for the ephemeral CI database. None of these are real
+      # credentials; the job never points at a production database.
+      BETTER_AUTH_SECRET: "ci-e2e-not-a-real-secret-00000000000000000000000000000000"
+      BETTER_AUTH_URL: "http://127.0.0.1:8080"
+      ATLAS_PUBLIC_ORIGIN: "http://127.0.0.1:8080"
+      ATLAS_AGENT_TOKEN: "atlas_ci_e2e_not_a_real_token"
+      BOOTSTRAP_ADMIN_EMAIL: "e2e-admin@example.invalid"
+      BOOTSTRAP_ADMIN_PASSWORD: "e2e-admin-password"
+      ATLAS_MAIL_WEBHOOK: "http://127.0.0.1:9911/mail"
+      ATLAS_WEBHOOK_SECRET: "e2e-webhook-secret"
+      ATLAS_E2E_BASE: "http://127.0.0.1:8080"
+      ATLAS_E2E_TOKEN: "atlas_ci_e2e_not_a_real_token"
+      ATLAS_E2E_ADMIN_EMAIL: "e2e-admin@example.invalid"
+      ATLAS_E2E_ADMIN_PASSWORD: "e2e-admin-password"
+      ATLAS_E2E_MAIL_DIR: ".e2e-mail"
+      RECEIVER_MAIL_DIR: ".e2e-mail"
+      RECEIVER_PORT: "9911"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build standalone Node server
+        env:
+          NITRO_PRESET: node-server
+        run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start receiver and server, run E2E
+        shell: bash
+        env:
+          NODE_ENV: production
+          PORT: "8080"
+          HOST: "127.0.0.1"
+        run: |
+          set -euo pipefail
+          rm -rf .e2e-mail && mkdir -p .e2e-mail
+          node tests/e2e/receiver.mjs > receiver.log 2>&1 &
+          RECEIVER_PID=$!
+          node .output/server/index.mjs > server.log 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            kill "$SERVER_PID" "$RECEIVER_PID" 2>/dev/null || true
+            wait "$SERVER_PID" 2>/dev/null || true
+            wait "$RECEIVER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/agent/v1/health >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "server exited before becoming ready"
+              cat server.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "server did not become ready"
+            cat server.log
+            exit 1
+          fi
+          npm run e2e
+
+      - name: Show server logs on failure
+        if: failure()
+        run: |
+          cat server.log || true
+          cat receiver.log || true
