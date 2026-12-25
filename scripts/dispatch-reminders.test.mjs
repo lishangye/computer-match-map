@@ -248,13 +248,56 @@ it("rejects loopback/private/metadata webhook URLs before claiming or fetching",
   assert.equal(Number(stillNoRows[0]?.n ?? 0), 0);
 });
 
-it("parseArgs and the CLI --dry-run mode work without leaking URLs or secrets", () => {
+it("parseArgs rejects unknown options, positional arguments, missing values, and invalid values", () => {
+  assert.throws(() => parseArgs(["--dryrun"]), /Unknown option: --dryrun/);
+  assert.throws(() => parseArgs(["unexpected"]), /Unexpected positional argument: unexpected/);
+  assert.throws(() => parseArgs(["--today"]), /--today requires a value/);
+  assert.throws(() => parseArgs(["--today", "--lang=en"]), /--today requires a value/);
+  assert.throws(() => parseArgs(["--lang"]), /--lang requires a value/);
+  assert.throws(() => parseArgs(["--site-url"]), /--site-url requires a value/);
+  assert.throws(() => parseArgs(["--site-url", "--dry-run"]), /--site-url requires a value/);
+  for (const badDate of ["2026-1-1", "2026-02-30", "2026-13-01"]) {
+    assert.throws(() => parseArgs([`--today=${badDate}`]), /--today must be a real calendar date/);
+    assert.throws(() => parseArgs(["--today", badDate]), /--today must be a real calendar date/);
+  }
+  assert.throws(() => parseArgs(["--lang=fr"]), /--lang must be one of zh or en/);
+  assert.throws(() => parseArgs(["--lang", "fr"]), /--lang must be one of zh or en/);
+  assert.throws(() => parseArgs(["--site-url=not-a-url"]), /--site-url must be a valid http\(s\) URL/);
+  assert.throws(() => parseArgs(["--site-url=ftp://example.com"]), /--site-url must use http or https/);
+  assert.throws(() => parseArgs(["--site-url="]), /--site-url requires a non-empty http\(s\) URL/);
+});
+
+it("parseArgs accepts valid options while the CLI rejects invalid flags with exit code 2", () => {
   assert.deepEqual(parseArgs(["--dry-run", "--today=2026-10-01", "--lang=en"]), {
     dryRun: true,
     today: "2026-10-01",
     lang: "en",
     siteUrl: undefined,
   });
+  assert.deepEqual(
+    parseArgs([
+      "--dry-run",
+      "--today=2026-12-26",
+      "--lang=en",
+      "--site-url=https://atlas.ztyrlsy.site",
+    ]),
+    {
+      dryRun: true,
+      today: "2026-12-26",
+      lang: "en",
+      siteUrl: "https://atlas.ztyrlsy.site",
+    },
+  );
+  assert.deepEqual(
+    parseArgs(["--today", "2026-12-26", "--lang", "zh", "--site-url", "http://example.test"]),
+    {
+      dryRun: false,
+      today: "2026-12-26",
+      lang: "zh",
+      siteUrl: "http://example.test",
+    },
+  );
+
   const cli = spawnSync(
     process.execPath,
     ["scripts/dispatch-reminders.mjs", "--dry-run", "--today=2026-10-01"],
@@ -268,4 +311,15 @@ it("parseArgs and the CLI --dry-run mode work without leaking URLs or secrets", 
   assert.equal(cli.status, 0, cli.stderr);
   assert.match(cli.stdout, /mode=dry-run/);
   assert.equal(/https?:\/\//.test(`${cli.stdout}${cli.stderr}`), false, "output must not print a URL");
+
+  const badCli = spawnSync(process.execPath, ["scripts/dispatch-reminders.mjs", "--dryrun"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { ...process.env, DATABASE_URL: "" },
+    timeout: 30000,
+  });
+  assert.equal(badCli.status, 2, badCli.stderr);
+  assert.match(badCli.stderr, /Unknown option: --dryrun/);
+  assert.match(badCli.stderr, /Usage:/);
+  assert.equal(badCli.stdout.trim(), "", "invalid flags must not run dispatch");
 });

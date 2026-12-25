@@ -87,36 +87,98 @@ export async function openSql(env = process.env) {
   };
 }
 
+export class CliArgsError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CliArgsError";
+  }
+}
+
+const STRICT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isStrictCalendarDate(value) {
+  if (typeof value !== "string" || !STRICT_DATE_RE.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function validateToday(value) {
+  if (!isStrictCalendarDate(value)) {
+    throw new CliArgsError(`--today must be a real calendar date in YYYY-MM-DD format: ${JSON.stringify(value)}`);
+  }
+  return value;
+}
+
+function validateLang(value) {
+  if (value !== "zh" && value !== "en") {
+    throw new CliArgsError(`--lang must be one of zh or en: ${JSON.stringify(value)}`);
+  }
+  return value;
+}
+
+function validateSiteUrl(value) {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new CliArgsError("--site-url requires a non-empty http(s) URL");
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new CliArgsError(`--site-url must be a valid http(s) URL: ${JSON.stringify(value)}`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new CliArgsError(`--site-url must use http or https: ${JSON.stringify(value)}`);
+  }
+  return value;
+}
+
+function requireValue(argv, index, option) {
+  const value = argv[index + 1];
+  if (value === undefined || value === "" || value.startsWith("-")) {
+    throw new CliArgsError(`${option} requires a value`);
+  }
+  return value;
+}
+
 export function parseArgs(argv) {
   const args = { dryRun: false, today: undefined, lang: "zh", siteUrl: undefined };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--today") {
-      const value = argv[i + 1];
-      if (value && !value.startsWith("-")) {
-        args.today = value;
-        i += 1;
-      }
-    } else if (arg.startsWith("--today=")) args.today = arg.slice("--today=".length);
-    else if (arg === "--lang") {
-      const value = argv[i + 1];
-      if (value === "zh" || value === "en") {
-        args.lang = value;
-        i += 1;
-      }
+      args.today = validateToday(requireValue(argv, i, "--today"));
+      i += 1;
+    } else if (arg.startsWith("--today=")) {
+      args.today = validateToday(arg.slice("--today=".length));
+    } else if (arg === "--lang") {
+      args.lang = validateLang(requireValue(argv, i, "--lang"));
+      i += 1;
     } else if (arg.startsWith("--lang=")) {
-      const value = arg.slice("--lang=".length);
-      if (value === "zh" || value === "en") args.lang = value;
+      args.lang = validateLang(arg.slice("--lang=".length));
     } else if (arg === "--site-url") {
-      const value = argv[i + 1];
-      if (value && !value.startsWith("-")) {
-        args.siteUrl = value;
-        i += 1;
-      }
-    } else if (arg.startsWith("--site-url=")) args.siteUrl = arg.slice("--site-url=".length);
+      args.siteUrl = validateSiteUrl(requireValue(argv, i, "--site-url"));
+      i += 1;
+    } else if (arg.startsWith("--site-url=")) {
+      args.siteUrl = validateSiteUrl(arg.slice("--site-url=".length));
+    } else if (arg.startsWith("-")) {
+      throw new CliArgsError(`Unknown option: ${arg}`);
+    } else {
+      throw new CliArgsError(`Unexpected positional argument: ${arg}`);
+    }
   }
   return args;
+}
+
+function usage() {
+  return [
+    "Usage:",
+    "  node scripts/dispatch-reminders.mjs [--dry-run] [--today YYYY-MM-DD] [--lang zh|en] [--site-url URL]",
+  ].join("\n");
 }
 
 function parseContestRow(row) {
@@ -400,7 +462,17 @@ export function formatStats(stats) {
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  let args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    if (err instanceof CliArgsError) {
+      console.error(err.message);
+      console.error(usage());
+      process.exit(2);
+    }
+    throw err;
+  }
   const { sql, close } = await openSql(process.env);
   try {
     const stats = await dispatchReminders({
