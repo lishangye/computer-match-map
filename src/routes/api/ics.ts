@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
-import { catalogIcsEvents, buildIcs, overlapsMonth } from "@/lib/contest";
+import { catalogIcsEvents, buildIcs } from "@/lib/contest";
+import { selectIcsContests } from "@/lib/ics-filter";
 import { listPublicContests } from "@/lib/admin/console.functions";
 import { dictionary } from "@/i18n/dictionary";
 
@@ -17,7 +18,7 @@ import { dictionary } from "@/i18n/dictionary";
  *   `contest=<slug>`  only this contest (overrides `category`/`year`/`month`)
  *   `category=<key>`  only one category (oi | algorithm | ctf | systems | dev | online)
  *   `year=YYYY`       only phases starting in this year
- *   `month=1..12`     only phases overlapping this month (implies `year`)
+ *   `month=1..12`     only phases overlapping this month (defaults to the current year)
  */
 export const Route = createFileRoute("/api/ics")({
   server: {
@@ -25,26 +26,12 @@ export const Route = createFileRoute("/api/ics")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const lang: Lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
-        const slug = url.searchParams.get("contest");
-        const category = url.searchParams.get("category");
-        const year = Number(url.searchParams.get("year"));
-        const month = Number(url.searchParams.get("month"));
-
-        let contests = await listPublicContests();
-        if (slug) {
-          contests = contests.filter((contest) => contest.slug === slug);
-        } else if (category && category !== "all") {
-          contests = contests.filter((contest) => contest.category === category);
-        }
-        if (!slug && month >= 1 && month <= 12 && Number.isInteger(year)) {
-          contests = contests.filter((contest) =>
-            contest.season.some((phase) => overlapsMonth(phase, year, month)),
-          );
-        } else if (!slug && Number.isInteger(year) && year >= 2000) {
-          contests = contests.filter((contest) =>
-            contest.season.some((phase) => phase.start.startsWith(`${year}-`)),
-          );
-        }
+        const contests = selectIcsContests(await listPublicContests(), {
+          contest: url.searchParams.get("contest"),
+          category: url.searchParams.get("category"),
+          year: url.searchParams.get("year"),
+          month: url.searchParams.get("month"),
+        });
 
         const t = dictionary[lang];
         const events = catalogIcsEvents(contests, lang, (phase) => t.phase[phase] ?? phase);
