@@ -1,0 +1,66 @@
+{
+  "id": "frontieror-challenge",
+  "slug": "frontieror-challenge",
+  "name_zh": "FrontierOR 运筹优化挑战赛",
+  "name_en": "FrontierOR Challenge",
+  "short_zh": "FrontierOR",
+  "short_en": "FrontierOR",
+  "category": "algorithm",
+  "audience": "open",
+  "format": {
+    "team": "team",
+    "venue": "online"
+  },
+  "organizer_zh": "FrontierOR、MIT、Alpha Z",
+  "organizer_en": "FrontierOR, MIT, Alpha Z",
+  "summary_zh": "面向运筹优化与 Agentic 算法设计的国际竞赛，Stage 1 含 4 周共 40 道优化题，按可行性与目标函数评分。",
+  "summary_en": "An operations research and agentic algorithm design competition featuring four weekly qualification rounds (10 problems/week).",
+  "rules_zh": "报名/组队/赛道锁定截止 2026-12-29 23:59 EST（北京时间 12-30 12:59）。Stage 1 资格赛 2027-01-04 至 2027-01-30（Round 1–4，每周一 00:00 EST 发 10 题、周五 23:59 EST 截稿）。Stage 2 决赛 2027-02-08 ~ 2027-02-14，评测须完全自主运行，详细规则 2027-02-01 公布。",
+  "rules_en": "Registration/team/track lock closes Dec 29 2026 23:59 EST. Stage 1 qualification runs Jan 4–30 2027 with four weekly rounds (10 problems each). Stage 2 final runs Feb 8–14 2027 with autonomous evaluation; detailed rules publish Feb 1 2027.",
+  "focus_zh": "运筹优化、Agentic 算法、highspy",
+  "focus_en": "Operations research, agentic algorithms, highspy",
+  "awards_zh": "总奖池 $21,000 USD（Main track）：冠军 $10,000、亚军 $5,000、第 3–6 名 Merit Award 各 $1,500；另设 Best New Problem / Instance 与 Best Write-Up 专项奖。",
+  "awards_en": "$21,000 total (Main track): $10,000 winner, $5,000 runner-up, four $1,500 Merit Awards; plus Best New Problem / Instance and Best Write-Up awards.",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://frontieror-challenge.com/",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-12-30",
+      "end": "2026-12-30",
+      "note_zh": "报名/组队/赛道锁定截止 2026-12-29 23:59 EST（2026-12-30 12:59 CST）（开始日未公布，以截止日作里程碑）",
+      "note_en": "Registration/team/track lock closes Dec 29 2026 23:59 EST (Dec 30 12:59 CST) (start date not published; deadline shown as milestone)"
+    },
+    {
+      "year": 2027,
+      "phase": "prelim",
+      "start": "2027-01-04",
+      "end": "2027-01-30",
+      "note_zh": "Stage 1 资格赛（Round 1–4，每周一 00:00 EST 发 10 题、周五 23:59 EST 截稿）",
+      "note_en": "Stage 1 qualification: 4 weekly rounds, Jan 4–29 2027 EST"
+    },
+    {
+      "year": 2027,
+      "phase": "final",
+      "start": "2027-02-08",
+      "end": "2027-02-14",
+      "note_zh": "Stage 2 决赛（2027-02-08 ~ 02-14，评测须完全自主运行；详细规则 2027-02-01 公布）",
+      "note_en": "Stage 2 final (Feb 8–14 2027, autonomous evaluation; detailed rules publish Feb 1 2027)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 80,
+  "tags": [
+    "agent",
+    "highspy",
+    "local-track",
+    "optimization",
+    "or"
+  ]
+}

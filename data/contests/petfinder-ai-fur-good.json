@@ -1,0 +1,50 @@
+{
+  "id": "petfinder-ai-fur-good",
+  "slug": "petfinder-ai-fur-good",
+  "name_zh": "PetFinder.my - AI Fur Good 公益黑客松",
+  "name_en": "PetFinder.my - AI Fur Good",
+  "short_zh": "AI Fur Good",
+  "short_en": "AI Fur Good",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "PetFinder.my、Kaggle",
+  "organizer_en": "PetFinder.my, Kaggle",
+  "summary_zh": "总奖金 $50,000 USD 的公益 AI 黑客松，设计低成本纯数字筹款方案帮助救助站在线筹款，须提交 Writeup、Notebook 与在线 Demo。",
+  "summary_en": "A $50,000 Kaggle hackathon building AI-powered digital fundraising solutions for PetFinder.my, shelters and rescuers.",
+  "rules_zh": "终稿截止 2027-02-28 23:59 UTC（2027-03-01 07:59 CST），需提交 Writeup、Notebook 与在线 Demo；严禁抓取 PetFinder.my 线上站点，仅使用官方数据集。获奖公布预计 2027-04-30。",
+  "rules_en": "Final deadline Feb 28 2027 23:59 UTC; submit writeup, notebook and online demo. Do not scrape PetFinder.my; use official dataset only. Winners expected Apr 30 2027.",
+  "focus_zh": "公益、数字筹款、AI 应用、Kaggle",
+  "focus_en": "Nonprofit fundraising, AI apps, Kaggle",
+  "awards_zh": "$50,000 USD（主赛道 $35k + 专项奖 $15k）",
+  "awards_en": "$50,000 USD ($35k main + $15k special awards)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/petfinder-ai-fur-good/overview",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2026-12-15",
+      "end": "2027-03-01",
+      "note_zh": "终稿截止 2027-02-28 23:59 UTC（2027-03-01 07:59 CST）",
+      "note_en": "Final submission deadline Feb 28 2027 23:59 UTC"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 70,
+  "tags": [
+    "ai",
+    "fundraising",
+    "hackathon",
+    "kaggle",
+    "web"
+  ]
+}

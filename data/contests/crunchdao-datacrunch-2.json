@@ -1,0 +1,40 @@
+{
+  "id": "crunchdao-datacrunch-2",
+  "slug": "crunchdao-datacrunch-2",
+  "name_zh": "DataCrunch Equity Market Neutral #2 量化预测周赛",
+  "name_en": "DataCrunch Equity Market Neutral #2",
+  "short_zh": "DataCrunch #2",
+  "short_en": "DataCrunch #2",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "individual",
+    "venue": "online"
+  },
+  "organizer_zh": "CrunchDAO",
+  "organizer_en": "CrunchDAO",
+  "summary_zh": "持续滚动周赛（$1,000 USDC/周 + 年度奖池），预测美股约 3,000 只流动股的截面收益排名。",
+  "summary_en": "Ongoing weekly market-neutral tournament predicting cross-sectional US equity returns ($1,000 USDC/week pool).",
+  "rules_zh": "每周滚动开放（常规周五 20:00 UTC ~ 周二 12:00 UTC），无一次性终截。",
+  "rules_en": "Rolling weekly cadence (Fri 20:00 UTC – Tue 12:00 UTC), no single final deadline.",
+  "focus_zh": "量化金融、股票收益预测",
+  "focus_en": "Quant finance, equity return forecasting",
+  "awards_zh": "$1,000 USDC/周 + 年度奖池",
+  "awards_en": "$1,000 USDC/week + annual pool",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://hub.crunchdao.com/competitions/datacrunch-2",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [],
+  "periodic": true,
+  "featured": false,
+  "popularity": 45,
+  "tags": [
+    "finance",
+    "ml",
+    "quant",
+    "rolling"
+  ]
+}

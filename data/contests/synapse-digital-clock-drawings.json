@@ -1,0 +1,48 @@
+{
+  "id": "synapse-digital-clock-drawings",
+  "slug": "synapse-digital-clock-drawings",
+  "name_zh": "数字时钟绘图认知结局预测赛",
+  "name_en": "Predict Cognitive Outcomes from Digital Clock Drawings",
+  "short_zh": "Synapse Clock",
+  "short_en": "Synapse Clock",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "Synapse（具体机构待公布）",
+  "organizer_en": "Synapse (organizer TBD)",
+  "summary_zh": "从数字时钟绘图预测认知结局的医学协作赛（奖金以官网为准）。",
+  "summary_en": "Medical modeling challenge predicting cognitive outcomes from digital clock drawings on Synapse.",
+  "rules_zh": "截止 2027-02-17（原时区/精确时刻以官网为准；开始日未公布）。",
+  "rules_en": "Deadline Feb 17 2027 (timezone/exact time and start date TBD; confirm on official site).",
+  "focus_zh": "医学、认知评估、机器学习",
+  "focus_en": "Medical, cognition, ML",
+  "awards_zh": "以官网公布为准",
+  "awards_en": "See official site",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.synapse.org/Synapse:syn68634259/wiki/633407",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-02-17",
+      "end": "2027-02-17",
+      "note_zh": "截止 2027-02-17（时区/精确时刻以官网为准）（开始日未公布，以截止日作里程碑）",
+      "note_en": "Deadline Feb 17 2027 (timezone/exact time on official site) (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 45,
+  "tags": [
+    "medical",
+    "ml",
+    "synapse"
+  ]
+}

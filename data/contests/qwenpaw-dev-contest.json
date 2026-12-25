@@ -1,0 +1,49 @@
+{
+  "id": "qwenpaw-dev-contest",
+  "slug": "qwenpaw-dev-contest",
+  "name_zh": "QwenPaw 开发大赛",
+  "name_en": "QwenPaw Developer Contest",
+  "short_zh": "QwenPaw",
+  "short_en": "QwenPaw",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "individual",
+    "venue": "online"
+  },
+  "organizer_zh": "魔搭社区、QwenPaw、AgentScope Platform",
+  "organizer_en": "ModelScope, QwenPaw, AgentScope Platform",
+  "summary_zh": "围绕 QwenPaw 的 Agent 应用开发活动，¥20,000 Token 奖池（非现金）。",
+  "summary_en": "Individual agent development contest on QwenPaw & AgentScope with a CNY 20,000 token prize pool.",
+  "rules_zh": "不组队，一人最多投 6 件；报名截止 2027-01-12 15:59 CST；开发/评审截止日待官网公布。",
+  "rules_en": "Individual only, max 6 submissions per person; registration closes Jan 12 2027 15:59 CST; build/judging dates TBD.",
+  "focus_zh": "QwenPaw、Agent 应用",
+  "focus_en": "QwenPaw, agent apps",
+  "awards_zh": "¥20,000 Token 奖池（非现金）",
+  "awards_en": "CNY 20,000 token prize pool (non-cash)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://modelscope.cn/events/463",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-01-12",
+      "end": "2027-01-12",
+      "note_zh": "报名截止 2027-01-12 15:59 CST（开始日未公布，以截止日作里程碑）",
+      "note_en": "Registration closes Jan 12 2027 15:59 CST (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 55,
+  "tags": [
+    "agent",
+    "china",
+    "modelscope",
+    "token-prize"
+  ]
+}

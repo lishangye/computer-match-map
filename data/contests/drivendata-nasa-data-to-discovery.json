@@ -1,0 +1,50 @@
+{
+  "id": "drivendata-nasa-data-to-discovery",
+  "slug": "drivendata-nasa-data-to-discovery",
+  "name_zh": "NASA「数据到发现」：太空作物与航天员健康挑战赛",
+  "name_en": "Data to Discovery: Advancing Space Crops & Astronaut Health",
+  "short_zh": "NASA Data to Discovery",
+  "short_en": "NASA Data to Discovery",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "NASA Tournament Lab（NASA OSDR）、DrivenData",
+  "organizer_en": "NASA Tournament Lab (NASA OSDR), DrivenData",
+  "summary_zh": "$380,000 USD，基于 NASA OSDR 公开数据产出可发表的航天员精准健康与太空作物新发现；分精准健康与太空作物两条赛道。",
+  "summary_en": "$380,000 challenge to mine NASA OSDR open data for publishable findings in astronaut precision health and space crop viability across two tracks.",
+  "rules_zh": "Phase 1 提案阶段至 2027-02-23 23:59 UTC（北京时间 2027-02-24 07:59），可选中期评审 2027-01-11 23:59 UTC；Phase 2A 分析 2027-04~07，Phase 2B 发表 2027-08~12。奖金仅限美国公民/永久居民（18+）或由其领队的团队，具体资格以官网规则为准。",
+  "rules_en": "Phase 1 proposal deadline Feb 23 2027 23:59 UTC (Feb 24 07:59 CST); optional midpoint review Jan 11 2027 23:59 UTC. Phase 2A Apr–Jul 2027, Phase 2B Aug–Dec 2027. Cash prize eligibility restricted to U.S. citizens/permanent residents 18+ or teams led by one; see official rules.",
+  "focus_zh": "航天医学、空间生物、数据挖掘、科研提案",
+  "focus_en": "Space medicine, space biology, data mining, research proposals",
+  "awards_zh": "$380,000 USD 总奖池（Phase 1 $150,000、Phase 2A $80,000、Phase 2B $95,000、Open Science Bonus $25,000、New Crew Bonus $30,000）",
+  "awards_en": "$380,000 total (Phase 1 $150,000; Phase 2A $80,000; Phase 2B $95,000; Open Science Bonus $25,000; New Crew Bonus $30,000)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.drivendata.org/competitions/314/data-to-discovery-propose/",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-02-24",
+      "end": "2027-02-24",
+      "note_zh": "Phase 1 提案截止 2027-02-23 23:59 UTC（2027-02-24 07:59 CST）；可选中期评审 2027-01-12 07:59 CST（开始日未公布，以截止日作里程碑）",
+      "note_en": "Phase 1 proposal deadline Feb 23 2027 23:59 UTC (Feb 24 07:59 CST); optional midpoint review Jan 12 07:59 CST (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 60,
+  "tags": [
+    "biomedicine",
+    "drivendata",
+    "nasa",
+    "research",
+    "space"
+  ]
+}

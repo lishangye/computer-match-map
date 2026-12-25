@@ -1,0 +1,72 @@
+{
+  "id": "masters-championship-2027",
+  "slug": "masters-championship-2027",
+  "name_zh": "第 4 届 AtCoder 大师选手权 2027",
+  "name_en": "The 4th Masters Championship 2027",
+  "short_zh": "AtCoder 大师选手权 2027",
+  "short_en": "Masters Championship 2027",
+  "category": "algorithm",
+  "audience": "open",
+  "format": {
+    "team": "team",
+    "venue": "hybrid"
+  },
+  "organizer_zh": "AtCoder 株式会社",
+  "organizer_en": "AtCoder Inc.",
+  "summary_zh": "2–3 人团队 Heuristic 编程赛：线上 6 小时预赛选 65 队进东京赤坂现场决赛（2027-04-17）；预赛开放所有 AtCoder 账号队伍，非 AHC Rating / AWTF 选考对象。",
+  "summary_en": "A 2–3 person team heuristic programming contest: a 6-hour online qualifier selects 65 teams for the onsite Tokyo final on Apr 17 2027; open to all AtCoder teams, not counted for AHC rating or AWTF selection.",
+  "rules_zh": "预赛 2027-02-28 13:00–19:00 JST（北京时间 12:00–18:00），2–3 人一队、不可单人，拥有 AtCoder 账号即可参加，报名截止时间未单列以官网为准；决赛 2027-04-17 东京赤坂（时间未定），由日本在住 28 岁以上（2000-04-01 前出生）且希望进决赛的预赛前 50 队 + 新规 15 队组成；具体规则与赛程后日公布。",
+  "rules_en": "Qualifier Feb 28 2027 13:00–19:00 JST (12:00–18:00 CST), teams of 2–3 (no solo), open to AtCoder account holders; registration deadline not listed, check official site. Final Apr 17 2027 onsite in Akasaka, Tokyo (time TBD): 50 top qualifier teams with Japan-resident members aged 28+ (born on/before Apr 1 2000) wishing to advance plus 15 newcomer teams. Detailed rules TBD.",
+  "focus_zh": "启发式优化、团队协作、算法设计",
+  "focus_en": "Heuristic optimization, team collaboration, algorithm design",
+  "awards_zh": "奖金金额后日公开（官网「賞金 金額は後日公開予定」）；部分符合条件决赛选手交通费补助，住宿费不补助",
+  "awards_en": "Prize amounts TBD (official page: to be announced); partial travel support for eligible finalists, no accommodation.",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://atcoder.jp/contests/masters2027-qual",
+  "extra_links": [
+    {
+      "label_zh": "AtCoder 赛程页",
+      "label_en": "AtCoder contest schedule",
+      "href": "https://atcoder.jp/contests/"
+    }
+  ],
+  "sites_zh": [
+    "线上预赛",
+    "东京赤坂现场决赛"
+  ],
+  "sites_en": [
+    "Online qualifier",
+    "Onsite final in Akasaka, Tokyo"
+  ],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "prelim",
+      "start": "2027-02-28",
+      "end": "2027-02-28",
+      "note_zh": "线上预赛 2027-02-28 13:00–19:00 JST（CST 12:00–18:00，6 小时，2–3 人团队）",
+      "note_en": "Online qualifier Feb 28 2027 13:00–19:00 JST (12:00–18:00 CST, 6h, teams of 2–3)",
+      "start_time": "12:00",
+      "end_time": "18:00"
+    },
+    {
+      "year": 2027,
+      "phase": "final",
+      "start": "2027-04-17",
+      "end": "2027-04-17",
+      "note_zh": "东京赤坂现场决赛 2027-04-17（时间未定，65 队）",
+      "note_en": "Onsite final in Akasaka, Tokyo on Apr 17 2027 (time TBD, 65 teams)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 60,
+  "tags": [
+    "atcoder",
+    "heuristic",
+    "japan",
+    "onsite-final",
+    "team"
+  ]
+}

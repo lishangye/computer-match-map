@@ -1,0 +1,56 @@
+{
+  "id": "kaggle-name-that-llm",
+  "slug": "kaggle-name-that-llm",
+  "name_zh": "Name That LLM 大模型文本溯源赛",
+  "name_en": "Name That LLM",
+  "short_zh": "Name That LLM",
+  "short_en": "Name That LLM",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "Kaggle（具体赞助方待公布）",
+  "organizer_en": "Kaggle (sponsor TBD)",
+  "summary_zh": "$50,000 USD（前 10 名各 $5k），根据文本样本识别由哪个大模型生成。",
+  "summary_en": "$50,000 Kaggle competition to identify which LLM generated given text samples (top 10 win $5k each).",
+  "rules_zh": "报名/组队截止 2027-01-06 UTC；终稿截止 2027-01-14 UTC；精确时刻与主办细则以官网为准。",
+  "rules_en": "Entry/team merger deadline Jan 6 2027 UTC; final submission Jan 14 2027 UTC; exact times and rules on official site.",
+  "focus_zh": "大模型文本溯源、分类",
+  "focus_en": "LLM text attribution, classification",
+  "awards_zh": "$50,000 USD（前 10 名各 $5k）",
+  "awards_en": "$50,000 USD (top 10 win $5k each)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/name-that-llm",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-01-06",
+      "end": "2027-01-06",
+      "note_zh": "报名/组队截止 2027-01-06 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Entry/team merger deadline Jan 6 2027 UTC (start date not published; deadline shown as milestone)"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-14",
+      "end": "2027-01-14",
+      "note_zh": "终稿截止 2027-01-14 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Final submission deadline Jan 14 2027 UTC (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 55,
+  "tags": [
+    "classification",
+    "kaggle",
+    "llm"
+  ]
+}

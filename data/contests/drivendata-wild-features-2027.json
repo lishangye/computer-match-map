@@ -1,0 +1,48 @@
+{
+  "id": "drivendata-wild-features-2027",
+  "slug": "drivendata-wild-features-2027",
+  "name_zh": "Where the Wild Features Are 教育语音预测赛",
+  "name_en": "Where the Wild Features Are",
+  "short_zh": "Where the Wild Features Are",
+  "short_en": "Where the Wild Features Are",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "MIT Gabrieli Lab、DrivenData",
+  "organizer_en": "MIT Gabrieli Lab, DrivenData",
+  "summary_zh": "$50,000 USD，基于幼儿园识字筛查音频预测学年末阅读成绩。",
+  "summary_en": "$50,000 DrivenData challenge predicting kindergarten end-of-year reading scores from literacy screening audio.",
+  "rules_zh": "截止 2027-01-19（原时区/精确时刻以官网为准；开始日未公布）。",
+  "rules_en": "Deadline Jan 19 2027 (timezone/exact time and start date TBD; confirm on official site).",
+  "focus_zh": "教育、语音、机器学习",
+  "focus_en": "Education, speech, ML",
+  "awards_zh": "$50,000 USD",
+  "awards_en": "$50,000 USD",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://platform.k12-ai-infrastructure.org/competitions/4/literacy-speech-modeling/",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-19",
+      "end": "2027-01-19",
+      "note_zh": "截止 2027-01-19（时区/精确时刻以官网为准）（开始日未公布，以截止日作里程碑）",
+      "note_en": "Deadline Jan 19 2027 (timezone/exact time on official site) (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 50,
+  "tags": [
+    "drivendata",
+    "education",
+    "speech"
+  ]
+}

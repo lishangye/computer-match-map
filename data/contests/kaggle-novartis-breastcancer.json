@@ -1,0 +1,56 @@
+{
+  "id": "kaggle-novartis-breastcancer",
+  "slug": "kaggle-novartis-breastcancer",
+  "name_zh": "Novartis 乳腺癌进展预测赛",
+  "name_en": "Novartis - Breast Cancer Progression Prediction",
+  "short_zh": "Novartis BC",
+  "short_en": "Novartis BC",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "Novartis、Kaggle",
+  "organizer_en": "Novartis, Kaggle",
+  "summary_zh": "$50,000 USD，基于临床与生物标志物记录预测乳腺癌早期恶化风险排序。",
+  "summary_en": "$50,000 Kaggle medical tabular competition ranking early breast cancer progression risk.",
+  "rules_zh": "报名截止 2027-03-11 UTC；终稿截止 2027-03-18 UTC；以官网为准。",
+  "rules_en": "Entry deadline Mar 11 2027 UTC; final deadline Mar 18 2027 UTC; confirm on official site.",
+  "focus_zh": "医学、表格数据、风险预测",
+  "focus_en": "Medical, tabular data, risk prediction",
+  "awards_zh": "$50,000 USD",
+  "awards_en": "$50,000 USD",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/novartis-breastcancer",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-03-11",
+      "end": "2027-03-11",
+      "note_zh": "报名截止 2027-03-11 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Entry deadline Mar 11 2027 UTC (start date not published; deadline shown as milestone)"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-03-18",
+      "end": "2027-03-18",
+      "note_zh": "终稿截止 2027-03-18 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Final deadline Mar 18 2027 UTC (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": false,
+  "popularity": 45,
+  "tags": [
+    "kaggle",
+    "medical",
+    "tabular"
+  ]
+}

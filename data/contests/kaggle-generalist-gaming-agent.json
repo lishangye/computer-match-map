@@ -1,0 +1,57 @@
+{
+  "id": "kaggle-generalist-gaming-agent",
+  "slug": "kaggle-generalist-gaming-agent",
+  "name_zh": "Generalist Gaming Agent 通用浏览器游戏智能体",
+  "name_en": "Generalist Gaming Agent",
+  "short_zh": "GARC Gaming Agent",
+  "short_en": "GARC Gaming Agent",
+  "category": "ai",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "GARC、Kaggle",
+  "organizer_en": "GARC, Kaggle",
+  "summary_zh": "$50,000 USD，构建离线玩陌生浏览器游戏的通用 Agent（纯屏幕帧+键鼠输入）。",
+  "summary_en": "$50,000 Kaggle challenge to build an offline generalist agent playing unfamiliar browser-based games.",
+  "rules_zh": "报名截止 2027-02-22 UTC；终稿截止 2027-03-01 UTC；精确时刻以官网为准。",
+  "rules_en": "Entry deadline Feb 22 2027 UTC; final deadline Mar 1 2027 UTC; exact times on official site.",
+  "focus_zh": "通用 Agent、浏览器游戏、强化学习",
+  "focus_en": "Generalist agents, browser games, RL",
+  "awards_zh": "$50,000 USD",
+  "awards_en": "$50,000 USD",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/generalist-gaming-agent",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2027,
+      "phase": "registration",
+      "start": "2027-02-22",
+      "end": "2027-02-22",
+      "note_zh": "报名截止 2027-02-22 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Entry deadline Feb 22 2027 UTC (start date not published; deadline shown as milestone)"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-03-01",
+      "end": "2027-03-01",
+      "note_zh": "终稿截止 2027-03-01 UTC（开始日未公布，以截止日作里程碑）",
+      "note_en": "Final deadline Mar 1 2027 UTC (start date not published; deadline shown as milestone)"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 65,
+  "tags": [
+    "agent",
+    "browser",
+    "kaggle",
+    "rl"
+  ]
+}

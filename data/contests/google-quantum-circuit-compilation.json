@@ -1,0 +1,58 @@
+{
+  "id": "google-quantum-circuit-compilation",
+  "slug": "google-quantum-circuit-compilation",
+  "name_zh": "Google Quantum AI 可验证量子线路编译赛",
+  "name_en": "Google Quantum AI - Verifiable Quantum Circuit Compilation",
+  "short_zh": "Google Quantum",
+  "short_en": "Google Quantum",
+  "category": "algorithm",
+  "audience": "open",
+  "format": {
+    "team": "both",
+    "venue": "online"
+  },
+  "organizer_zh": "Google Quantum AI、Kaggle",
+  "organizer_en": "Google Quantum AI, Kaggle",
+  "summary_zh": "$150,000 USD（#1 $50k + 专项奖），使用 AI coding agent 与经典优化基于 kickmix 闭环压缩容错量子线路。",
+  "summary_en": "$150,000 Kaggle challenge using AI agents and classical optimization via kickmix to compress fault-tolerant quantum circuits.",
+  "rules_zh": "规则/组队截止 2027-01-13 23:59 UTC（2027-01-14 07:59 CST）；终稿截止 2027-01-20 23:59 UTC（2027-01-21 07:59 CST）。",
+  "rules_en": "Entry/team deadline Jan 13 2027 23:59 UTC; final deadline Jan 20 2027 23:59 UTC.",
+  "focus_zh": "量子线路编译、优化、Agent",
+  "focus_en": "Quantum circuit compilation, optimization, agents",
+  "awards_zh": "$150,000 USD（#1 $50k + 专项奖）",
+  "awards_en": "$150,000 USD (#1 $50k + special awards)",
+  "weight_zh": "待评估",
+  "weight_en": "TBD",
+  "official_url": "https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/overview",
+  "extra_links": [],
+  "sites_zh": [],
+  "sites_en": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-10-22",
+      "end": "2027-01-21",
+      "note_zh": "终稿 2027-01-20 23:59 UTC（2027-01-21 07:59 CST）",
+      "note_en": "Final deadline Jan 20 2027 23:59 UTC"
+    },
+    {
+      "year": 2026,
+      "phase": "registration",
+      "start": "2026-10-22",
+      "end": "2027-01-14",
+      "note_zh": "规则/组队截止 2027-01-13 23:59 UTC（2027-01-14 07:59 CST）",
+      "note_en": "Entry/team merger deadline Jan 13 2027 23:59 UTC"
+    }
+  ],
+  "periodic": false,
+  "featured": true,
+  "popularity": 70,
+  "tags": [
+    "agent",
+    "google",
+    "kaggle",
+    "optimization",
+    "quantum"
+  ]
+}

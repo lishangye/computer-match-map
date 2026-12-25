@@ -37,7 +37,58 @@
   "sites_en": [
     "Online"
   ],
-  "season": [],
+  "season": [
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-24",
+      "end": "2026-12-25",
+      "note_zh": "Codeforces Round 1143 (Div. 3)（来源：Codeforces 官方 API，CST）https://codeforces.com/contest/2305",
+      "note_en": "Codeforces Round 1143 (Div. 3) (Source: Codeforces official API, CST) https://codeforces.com/contest/2305",
+      "start_time": "22:35",
+      "end_time": "01:05"
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-26",
+      "end": "2026-12-27",
+      "note_zh": "Codeforces Round 1144 (Div. 2)（来源：Codeforces 官方 API，CST）https://codeforces.com/contest/2300",
+      "note_en": "Codeforces Round 1144 (Div. 2) (Source: Codeforces official API, CST) https://codeforces.com/contest/2300",
+      "start_time": "22:35",
+      "end_time": "00:35"
+    },
+    {
+      "year": 2026,
+      "phase": "contest",
+      "start": "2026-12-29",
+      "end": "2026-12-30",
+      "note_zh": "Good Bye 2026（来源：Codeforces 官方 API，CST）https://codeforces.com/contest/2301",
+      "note_en": "Good Bye 2026 (Source: Codeforces official API, CST) https://codeforces.com/contest/2301",
+      "start_time": "22:35",
+      "end_time": "01:35"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-05",
+      "end": "2027-01-06",
+      "note_zh": "Hello 2027（来源：Codeforces 官方 API，CST）https://codeforces.com/contest/2306",
+      "note_en": "Hello 2027 (Source: Codeforces official API, CST) https://codeforces.com/contest/2306",
+      "start_time": "22:35",
+      "end_time": "01:35"
+    },
+    {
+      "year": 2027,
+      "phase": "contest",
+      "start": "2027-01-07",
+      "end": "2027-01-08",
+      "note_zh": "Codeforces Round (Div. 2)（来源：Codeforces 官方 API，CST）https://codeforces.com/contest/2307",
+      "note_en": "Codeforces Round (Div. 2) (Source: Codeforces official API, CST) https://codeforces.com/contest/2307",
+      "start_time": "22:35",
+      "end_time": "00:35"
+    }
+  ],
   "periodic": true,
   "featured": true,
   "popularity": 99,
