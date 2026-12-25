@@ -42,8 +42,8 @@ export type SeoInput = {
 /**
  * Per-page `<head>`.
  *
- * Until this, `__root.tsx` held the only `head()` in the app, so all 18 contest
- * pages advertised the same title and description — to a crawler they were one
+ * Until this, `__root.tsx` held the only `head()` in the app, so every contest
+ * page advertised the same title and description — to a crawler they were one
  * page. This adds a real title/description per route plus the two things a
  * bilingual site most conspicuously lacked: a `canonical` that keeps filter
  * queries from splitting ranking, and `hreflang` tying the zh and en versions

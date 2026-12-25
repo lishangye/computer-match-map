@@ -88,6 +88,23 @@ test("a query with neither year nor month keeps every year", () => {
   assert.deepEqual(slugs, ["november", "december", "next-year"]);
 });
 
+test("category ai narrows the feed like every other category", () => {
+  const aiContest = contest("ai-cup", [phase("2026-11-10", "2026-11-12")], { category: "ai" });
+  const mixed = [november, aiContest, nextYear];
+  assert.deepEqual(
+    selectIcsContests(mixed, { category: "ai" }, "2026-12-25").map((c) => c.slug),
+    ["ai-cup"],
+  );
+  assert.deepEqual(
+    selectIcsContests(mixed, { category: "ai", contest: "november" }, "2026-12-25").map((c) => c.slug),
+    ["november"],
+  );
+  assert.deepEqual(
+    selectIcsContests(mixed, { category: "ai", year: "2027" }, "2026-12-25").map((c) => c.slug),
+    [],
+  );
+});
+
 test("invalid year or month values are ignored rather than emptying the feed", () => {
   for (const query of [
     { year: "abc" },

@@ -17,7 +17,7 @@ import { dictionary } from "@/i18n/dictionary";
  * Query (all optional):
  *   `lang=zh|en`      which language the summaries are written in
  *   `contest=<slug>`  only this contest (overrides `category`/`year`/`month`)
- *   `category=<key>`  only one category (oi | algorithm | ctf | systems | dev | online)
+ *   `category=<key>`  only one category (oi | algorithm | ctf | systems | dev | online | ai)
  *   `year=YYYY`       only phases starting in this year
  *   `month=1..12`     only phases overlapping this month (defaults to the current year)
  *   `token=<token>`   personal feed: only the token owner's public favorites.

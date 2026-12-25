@@ -1,11 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   assertTransition,
   canTransition,
   FeedbackError,
+  FEEDBACK_KIND_LABELS,
   FEEDBACK_KINDS,
   FEEDBACK_STATUSES,
+  feedbackKindLabel,
+  feedbackOnContestSuffix,
   MAX_BODY_LENGTH,
   MIN_BODY_LENGTH,
   parseFeedbackInput,
@@ -160,5 +164,38 @@ describe("kind coverage", () => {
     for (const kind of FEEDBACK_KINDS) {
       assert.equal(parseFeedbackInput({ kind, body: ok }).kind, kind);
     }
+  });
+});
+
+describe("localized feedback labels", () => {
+  it("has non-empty bilingual labels for every kind", () => {
+    for (const kind of FEEDBACK_KINDS) {
+      assert.ok(FEEDBACK_KIND_LABELS[kind].zh.trim().length > 0, `${kind}.zh`);
+      assert.ok(FEEDBACK_KIND_LABELS[kind].en.trim().length > 0, `${kind}.en`);
+    }
+  });
+
+  it("returns English labels with no Chinese or full-width punctuation", () => {
+    const cjkOrFullWidth = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/;
+    for (const kind of FEEDBACK_KINDS) {
+      const label = feedbackKindLabel(kind, "en");
+      assert.equal(label, FEEDBACK_KIND_LABELS[kind].en);
+      assert.doesNotMatch(label, cjkOrFullWidth, `${kind}: ${label}`);
+    }
+    assert.equal(feedbackKindLabel("correction", "zh"), "日期有误");
+  });
+
+  it("uses ASCII parentheses in English and full-width in Chinese", () => {
+    assert.equal(feedbackOnContestSuffix("en", "About this contest"), " (About this contest)");
+    assert.equal(feedbackOnContestSuffix("zh", "针对这场比赛"), "（针对这场比赛）");
+    assert.doesNotMatch(feedbackOnContestSuffix("en", "About this contest"), /[（）]/);
+  });
+
+  it("the feedback form selects labels by the active language", () => {
+    const source = readFileSync(new URL("../components/feedback-form.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(source, /FEEDBACK_KIND_LABELS\[value\]\.zh/);
+    assert.match(source, /feedbackKindLabel\(value,\s*lang\)/);
+    assert.match(source, /feedbackOnContestSuffix\(lang,\s*t\.feedbackOnContest\)/);
+    assert.doesNotMatch(source, /（\s*\{t\.feedbackOnContest\}/);
   });
 });

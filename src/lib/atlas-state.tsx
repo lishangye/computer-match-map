@@ -182,6 +182,9 @@ export function AtlasProvider({
   return <AtlasContext.Provider value={value}>{children}</AtlasContext.Provider>;
 }
 
+// The provider and its consumer hook belong together; splitting them just to
+// satisfy Fast Refresh would add a module for no runtime benefit.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAtlas(): AtlasValue {
   const value = useContext(AtlasContext);
   if (!value) throw new Error("useAtlas must be used inside AtlasProvider");

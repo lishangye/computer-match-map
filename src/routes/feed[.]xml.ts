@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { listNotices } from "@/lib/atlas.functions";
-import { buildAtomFeed, buildRssFeed, type FeedItem, type FeedMeta } from "@/lib/feed";
+import { buildAtomFeed, buildRssFeed, feedDescription, type FeedItem, type FeedMeta } from "@/lib/feed";
 import { requestOrigin } from "@/lib/site.server";
 import { dictionary } from "@/i18n/dictionary";
 
@@ -38,7 +38,7 @@ async function feedPayload(lang: "zh" | "en", format: "rss" | "atom") {
   const copy = dictionary[lang];
   const meta: FeedMeta = {
     title: `${copy.siteName} · ${lang === "zh" ? "公告" : "Notices"}`,
-    description: copy.seo.home.desc,
+    description: feedDescription(lang),
     siteUrl: origin,
     feedUrl: `${origin.replace(/\/+$/, "")}/${format === "rss" ? "feed.xml" : "atom.xml"}`,
     lang,

@@ -39,11 +39,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     window.history.replaceState(window.history.state, "", url);
   }, []);
 
-  const value = useMemo<I18nValue>(() => ({ lang, t: dictionary[lang], setLang }), [lang]);
+  const value = useMemo<I18nValue>(() => ({ lang, t: dictionary[lang], setLang }), [lang, setLang]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+// The provider and its consumer hook belong together; splitting them just to
+// satisfy Fast Refresh would add a module for no runtime benefit.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useI18n(): I18nValue {
   const value = useContext(I18nContext);
   if (!value) throw new Error("useI18n must be used inside I18nProvider");

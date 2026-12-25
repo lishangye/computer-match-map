@@ -1,5 +1,6 @@
 // Relative import, not `@/`: reached by `node --test` via `feed.test.ts`.
 import type { Lang } from "../data/types.ts";
+import { dictionary } from "../i18n/dictionary.ts";
 
 /**
  * RSS 2.0 + Atom 1.0 builders for the notice stream.
@@ -37,6 +38,15 @@ export type FeedMeta = {
 
 export const FEED_RSS_PATH = "/feed.xml";
 export const FEED_ATOM_PATH = "/atom.xml";
+
+/**
+ * Feed channel descriptions share the home-page SEO blurb, so the RSS/Atom
+ * metadata can never drift into an older contest count or year range than the
+ * page it syndicates.
+ */
+export function feedDescription(lang: Lang): string {
+  return dictionary[lang].seo.home.desc;
+}
 
 /**
  * Strip characters that would break XML *and* ones that only mangle reading.
