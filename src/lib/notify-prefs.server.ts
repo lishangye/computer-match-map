@@ -1,5 +1,6 @@
 import { getSql } from "@/lib/db";
 import { clampLeadDays, DEFAULT_REMINDER_PREF, type ReminderPref } from "@/lib/reminders";
+import { normalizeWebhookChannel, validateReminderWebhook } from "@/lib/reminder-channels";
 
 /**
  * Reminder preferences (server-only).
@@ -24,8 +25,17 @@ export async function defaultReminderPrefFor(userId: string): Promise<ReminderPr
     values (${userId})
     on conflict (user_id) do nothing
   `;
-  const rows = await sql<{ enabled: boolean; lead_days: number; favorites_only: boolean; email_digest: boolean }>`
-    select enabled, lead_days, favorites_only, email_digest
+  const rows = await sql<{
+    enabled: boolean;
+    lead_days: number;
+    favorites_only: boolean;
+    email_digest: boolean;
+    webhook_url: string | null;
+    webhook_channel: string | null;
+    telegram_chat_id: string | null;
+  }>`
+    select enabled, lead_days, favorites_only, email_digest,
+           webhook_url, webhook_channel, telegram_chat_id
     from reminder_preferences where user_id = ${userId}
   `;
   const row = rows[0];
@@ -38,21 +48,45 @@ export async function defaultReminderPrefFor(userId: string): Promise<ReminderPr
     leadDays: clampLeadDays(row.lead_days),
     favoritesOnly: row.favorites_only,
     emailDigest: row.email_digest,
+    webhookUrl: row.webhook_url ?? "",
+    webhookChannel: normalizeWebhookChannel(row.webhook_channel),
+    telegramChatId: row.telegram_chat_id ?? "",
   };
 }
 
 export async function saveReminderPref(userId: string, pref: ReminderPref): Promise<ReminderPref> {
   const sql = await getSql();
   const leadDays = clampLeadDays(pref.leadDays);
+  const webhookUrl = String(pref.webhookUrl ?? "").trim();
+  const webhookChannel = normalizeWebhookChannel(pref.webhookChannel);
+  const telegramChatId = String(pref.telegramChatId ?? "").trim().slice(0, 64);
+
+  if (webhookUrl) {
+    const checked = validateReminderWebhook(webhookUrl);
+    if (!checked.ok) throw new Error(`Webhook URL 无效 / Invalid webhook URL: ${checked.reason}`);
+    if (webhookChannel === "telegram" && !telegramChatId) {
+      throw new Error("Telegram 需要 chat id / Telegram channel requires a chat id");
+    }
+  }
+
   await sql`
-    insert into reminder_preferences (user_id, enabled, lead_days, favorites_only, email_digest, updated_at)
-    values (${userId}, ${pref.enabled}, ${leadDays}, ${pref.favoritesOnly}, ${pref.emailDigest}, now())
+    insert into reminder_preferences (
+      user_id, enabled, lead_days, favorites_only, email_digest,
+      webhook_url, webhook_channel, telegram_chat_id, updated_at
+    )
+    values (
+      ${userId}, ${pref.enabled}, ${leadDays}, ${pref.favoritesOnly}, ${pref.emailDigest},
+      ${webhookUrl || null}, ${webhookChannel}, ${telegramChatId || null}, now()
+    )
     on conflict (user_id) do update set
       enabled = excluded.enabled,
       lead_days = excluded.lead_days,
       favorites_only = excluded.favorites_only,
       email_digest = excluded.email_digest,
+      webhook_url = excluded.webhook_url,
+      webhook_channel = excluded.webhook_channel,
+      telegram_chat_id = excluded.telegram_chat_id,
       updated_at = now()
   `;
-  return { ...pref, leadDays };
+  return { ...pref, leadDays, webhookUrl, webhookChannel, telegramChatId };
 }

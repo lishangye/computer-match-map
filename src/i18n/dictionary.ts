@@ -37,6 +37,7 @@ export type Dict = {
   catSystems: string;
   catDev: string;
   catOnline: string;
+  catAi: string;
   audMiddle: string;
   audCollege: string;
   audOpen: string;
@@ -208,6 +209,34 @@ export type Dict = {
   reminderRegistration: string;
   reminderStart: string;
   reminderFeed: string;
+  webhookTitle: string;
+  webhookBody: string;
+  webhookChannel: string;
+  webhookUrl: string;
+  webhookUrlHint: string;
+  webhookTelegramChatId: string;
+  webhookSave: string;
+  webhookSaved: string;
+  webhookTest: string;
+  webhookTestOk: string;
+  webhookTestNoConfig: string;
+  webhookTestFailed: string;
+  webhookChannelGeneric: string;
+  webhookChannelBark: string;
+  webhookChannelFeishu: string;
+  webhookChannelTelegram: string;
+  icsTokenTitle: string;
+  icsTokenBody: string;
+  icsTokenGenerate: string;
+  icsTokenRotate: string;
+  icsTokenRevoke: string;
+  icsTokenCurrentPrefix: string;
+  icsTokenCreated: string;
+  icsTokenUrlLabel: string;
+  icsTokenCopy: string;
+  icsTokenCopied: string;
+  icsTokenRotateWarn: string;
+  icsTokenError: string;
 
   // ── Account self-service ──────────────────────────────────────────────────
   accountEmail: string;
@@ -340,6 +369,7 @@ export const dictionary: Record<Lang, Dict> = {
     catSystems: "系统",
     catDev: "设计开发",
     catOnline: "在线常设",
+    catAi: "AI / 数据科学",
     audMiddle: "中学",
     audCollege: "大学",
     audOpen: "不限对象",
@@ -348,7 +378,7 @@ export const dictionary: Record<Lang, Dict> = {
     venueOnline: "线上",
     venueOnsite: "线下",
     sortStart: "开赛时间",
-    sortDeadline: "报名截止",
+    sortDeadline: "最近截止 DDL",
     sortHot: "热门",
     sortRelevance: "相关度",
     official: "官网",
@@ -521,6 +551,34 @@ export const dictionary: Record<Lang, Dict> = {
     reminderRegistration: "报名截止",
     reminderStart: "开赛",
     reminderFeed: "订阅公告（RSS）",
+    webhookTitle: "DDL 推送渠道",
+    webhookBody: "除了站内提醒，也可以把即将截止的赛程推送到自己的 Webhook、Bark、飞书或 Telegram。",
+    webhookChannel: "推送渠道",
+    webhookUrl: "Webhook / Bot 地址",
+    webhookUrlHint: "只接受公开 https 地址；内网、回环和非 http(s) 地址会被拒绝。",
+    webhookTelegramChatId: "Telegram chat id",
+    webhookSave: "保存推送设置",
+    webhookSaved: "推送设置已保存",
+    webhookTest: "发送测试推送",
+    webhookTestOk: "测试推送已发送",
+    webhookTestNoConfig: "请先填写并保存 Webhook 地址。",
+    webhookTestFailed: "测试推送失败，请检查地址与渠道。",
+    webhookChannelGeneric: "通用 JSON",
+    webhookChannelBark: "Bark",
+    webhookChannelFeishu: "飞书机器人",
+    webhookChannelTelegram: "Telegram Bot",
+    icsTokenTitle: "个人收藏日历订阅",
+    icsTokenBody: "生成一条只包含你收藏赛事的日历订阅地址，可随时轮换或吊销。",
+    icsTokenGenerate: "生成订阅链接",
+    icsTokenRotate: "轮换订阅链接",
+    icsTokenRevoke: "吊销订阅链接",
+    icsTokenCurrentPrefix: "当前令牌：{n}",
+    icsTokenCreated: "生成于 {n}",
+    icsTokenUrlLabel: "订阅地址（只显示这一次，请立即复制）",
+    icsTokenCopy: "复制链接",
+    icsTokenCopied: "已复制",
+    icsTokenRotateWarn: "轮换后旧地址立即失效。",
+    icsTokenError: "操作失败，请稍后重试。",
 
     accountEmail: "邮箱",
     accountChangeEmail: "修改邮箱",
@@ -688,6 +746,7 @@ export const dictionary: Record<Lang, Dict> = {
     catSystems: "Systems",
     catDev: "Build & design",
     catOnline: "Online series",
+    catAi: "AI & Data Science",
     audMiddle: "Secondary school",
     audCollege: "University",
     audOpen: "Open",
@@ -696,7 +755,7 @@ export const dictionary: Record<Lang, Dict> = {
     venueOnline: "Online",
     venueOnsite: "On-site",
     sortStart: "Start date",
-    sortDeadline: "Deadline",
+    sortDeadline: "Nearest DDL",
     sortHot: "Popular",
     sortRelevance: "Relevance",
     official: "Official site",
@@ -867,6 +926,34 @@ export const dictionary: Record<Lang, Dict> = {
     reminderRegistration: "Sign-up closes",
     reminderStart: "Starts",
     reminderFeed: "Subscribe to notices (RSS)",
+    webhookTitle: "Deadline webhook",
+    webhookBody: "Besides on-site reminders, push approaching deadlines to your own webhook, Bark, Feishu, or Telegram.",
+    webhookChannel: "Channel",
+    webhookUrl: "Webhook / bot URL",
+    webhookUrlHint: "Public https only; private, loopback, and non-http(s) addresses are refused.",
+    webhookTelegramChatId: "Telegram chat id",
+    webhookSave: "Save webhook settings",
+    webhookSaved: "Webhook settings saved",
+    webhookTest: "Send test push",
+    webhookTestOk: "Test push sent",
+    webhookTestNoConfig: "Enter and save a webhook URL first.",
+    webhookTestFailed: "Test push failed. Check the URL and channel.",
+    webhookChannelGeneric: "Generic JSON",
+    webhookChannelBark: "Bark",
+    webhookChannelFeishu: "Feishu bot",
+    webhookChannelTelegram: "Telegram Bot",
+    icsTokenTitle: "Personal favorites calendar",
+    icsTokenBody: "Generate a calendar subscription URL that contains only your saved contests. Rotate or revoke it any time.",
+    icsTokenGenerate: "Generate feed URL",
+    icsTokenRotate: "Rotate feed URL",
+    icsTokenRevoke: "Revoke feed URL",
+    icsTokenCurrentPrefix: "Current token: {n}",
+    icsTokenCreated: "Created {n}",
+    icsTokenUrlLabel: "Feed URL (shown once — copy it now)",
+    icsTokenCopy: "Copy URL",
+    icsTokenCopied: "Copied",
+    icsTokenRotateWarn: "Rotating invalidates the old URL immediately.",
+    icsTokenError: "That did not work. Please try again.",
 
     accountEmail: "Email",
     accountChangeEmail: "Change email",

@@ -192,17 +192,37 @@ function nextStart(contest: Contest, today: string): number {
   return past.length ? dateNum(past[past.length - 1]!) : 99999999;
 }
 
-function nextDeadline(contest: Contest, today: string): number {
-  if (contest.periodic) return 99999999;
-  const regs = contest.season
-    .filter((phase) => phase.phase === "registration" && phase.end >= today)
+/**
+ * Phases whose end is an actionable deadline rather than just a window closing:
+ * sign-up, qualifiers/regionals, and finals. Workshops are informational, and
+ * periodic platforms have no single deadline to count down to.
+ */
+const DEADLINE_PHASES = new Set<PhaseKey>(["registration", "prelim", "regional", "final", "contest"]);
+
+/**
+ * The soonest upcoming deadline (`YYYY-MM-DD`) on or after `today`, or `null`
+ * when the contest is periodic or has no future actionable end date.
+ *
+ * Returns the date itself rather than a numeric sort key so both the list sort
+ * and callers that want to display "next deadline" share one definition.
+ * `null` is deliberate: sorting maps it behind every real date instead of
+ * falling back to a past phase and pretending the deadline is in the future.
+ */
+export function nextUpcomingDeadline(
+  contest: Pick<Contest, "periodic" | "season">,
+  today = todayISO(),
+): string | null {
+  if (contest.periodic) return null;
+  const upcoming = contest.season
+    .filter((phase) => DEADLINE_PHASES.has(phase.phase) && phase.end >= today)
     .map((phase) => phase.end)
     .sort();
-  if (regs[0]) return dateNum(regs[0]);
-  const ends = contest.season.map((phase) => phase.end).filter((end) => end >= today).sort();
-  if (ends[0]) return dateNum(ends[0]);
-  const all = contest.season.map((phase) => phase.end).sort();
-  return all.length ? dateNum(all[all.length - 1]!) : 99999999;
+  return upcoming[0] ?? null;
+}
+
+function nextDeadline(contest: Contest, today: string): number {
+  const deadline = nextUpcomingDeadline(contest, today);
+  return deadline ? dateNum(deadline) : 99999999;
 }
 
 export function filterContests(list: Contest[], query: ContestQuery, today = todayISO()): Contest[] {

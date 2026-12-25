@@ -115,6 +115,7 @@ function ContestListPage() {
             ["systems", t.catSystems],
             ["dev", t.catDev],
             ["online", t.catOnline],
+            ["ai", t.catAi],
           ]}
         />
         <Select

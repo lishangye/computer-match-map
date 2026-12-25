@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Contest Atlas deadline reminders twice a day
+
+[Timer]
+OnCalendar=*-*-* 08,20:00:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=contest-atlas-reminders.service
+
+[Install]
+WantedBy=timers.target

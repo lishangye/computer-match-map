@@ -14,6 +14,7 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0006_admin_completion.sql` | `notices.updated_at`, `favorites(contest_slug)` and webhook-log indexes, **drops `contest_overrides`** |
 | `0007_user_agency.sql` | `contests.verified_at`/`verified_by`, notice lifecycle (`active`, `pinned`, `severity`, `expires_at`), `reminder_preferences`, `feedback`, `admin_api_tokens.user_id` |
 | `0008_contest_sources.sql` | `contest_sources` — the information-source registry |
+| `0009_personal_ics_and_reminders.sql` | personal ICS token hash on `reminder_preferences`, multi-channel webhook columns (`webhook_url`, `webhook_channel`, `telegram_chat_id`), `reminder_deliveries` dedupe ledger |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
@@ -72,7 +73,7 @@ Runtime reads/writes go through `src/lib/contests-store.server.ts`. Seed: when e
 人看过」变成同一个数，于是每次核对都假装赛事被更新过。`verified_at` 为 `null` 表示从未核对，
 UI 据此显示「未核对」而不是替它编一个日期。
 
-`Contest` TypeScript shape: `src/data/types.ts` (`category`, `audience`, `format`, bilingual fields, `season`, `tags`, …). Stored rows may also expose `hidden`, `note_zh`, `note_en`, `updated_at`.
+`Contest` TypeScript shape: `src/data/types.ts` (`category`, `audience`, `format`, bilingual fields, `season`, `tags`, …). `category` is one of `oi`, `algorithm`, `ctf`, `systems`, `dev`, `online`, `ai` (AI / 数据科学, `catAi`). Stored rows may also expose `hidden`, `note_zh`, `note_en`, `updated_at`.
 
 ### Overrides (removed)
 
@@ -120,7 +121,19 @@ reminder_preferences (
   enabled boolean,
   lead_days int CHECK (lead_days between 1 and 90),
   favorites_only boolean,
-  email_digest boolean
+  email_digest boolean,
+  -- 0009: 个人收藏日历订阅令牌只存 SHA-256 + 前缀，原始 token 仅生成/轮换时返回
+  ics_token_hash text UNIQUE NULL, ics_token_prefix text, ics_token_created_at timestamptz,
+  -- 0009: 可选 DDL 推送渠道
+  webhook_url text, webhook_channel CHECK (webhook_channel in ('generic','bark','feishu','telegram')),
+  telegram_chat_id text
+)
+
+reminder_deliveries (  -- 0009: 提醒去重账本
+  id, user_id FK -> user ON DELETE CASCADE,
+  contest_slug, phase_key, target_date, channel,
+  delivered boolean, error text, created_at,
+  UNIQUE (user_id, contest_slug, phase_key, target_date, channel)
 )
 
 feedback (

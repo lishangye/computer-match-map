@@ -1,0 +1,431 @@
+#!/usr/bin/env node
+/**
+ * Scheduled DDL reminder dispatcher.
+ *
+ * Run by `contest-atlas-reminders.timer` (or any cron / scheduler):
+ *
+ *   node scripts/dispatch-reminders.mjs
+ *   node scripts/dispatch-reminders.mjs --dry-run
+ *
+ * What it does, per user with reminders enabled and a configured channel:
+ *   1. Reads their saved contests and preferences.
+ *   2. Reuses `upcomingReminders` to compute deadlines inside `lead_days`.
+ *   3. Claims each (user, contest, phase, target_date, channel) row in
+ *      `reminder_deliveries` before sending, so repeated/concurrent runs never
+ *      deliver the same deadline twice.
+ *   4. Sends one mail digest and/or one webhook message per user/channel.
+ *      Reader-supplied webhook URLs are re-validated with the strict reminder
+ *      SSRF rule immediately before every request.
+ *
+ * `--dry-run` performs reads + planning only: no fetch, no mail, no DB writes.
+ * Output is counts only — never tokens, hashes, credentials, or full webhook
+ * URLs (a Telegram bot URL contains its bot token in the path).
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { contests as seedContests } from "../src/data/contests.ts";
+import { publicContests, todayISO } from "../src/lib/contest.ts";
+import { MAX_REMINDERS, upcomingReminders } from "../src/lib/reminders.ts";
+import {
+  ReminderChannelError,
+  buildReminderChannelRequest,
+  normalizeWebhookChannel,
+  validateReminderWebhook,
+} from "../src/lib/reminder-channels.ts";
+import { sendMail as defaultSendMail } from "../src/lib/auth/mailer.ts";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const OID_INT8 = 20;
+const OID_DATE = 1082;
+const OID_INTERVAL = 1186;
+
+function toSql(run) {
+  const sql = async (strings, ...values) => {
+    let text = strings[0];
+    for (let i = 0; i < values.length; i += 1) text += `$${i + 1}${strings[i + 1]}`;
+    return run(text, values);
+  };
+  sql.query = (text, params = []) => run(text, params);
+  return sql;
+}
+
+/** Database handle: `pg` when DATABASE_URL is set, in-memory PGLite otherwise. */
+export async function openSql(env = process.env) {
+  const databaseUrl = env.DATABASE_URL?.trim();
+  if (databaseUrl) {
+    const { Pool, types } = await import("pg");
+    types.setTypeParser(OID_INT8, Number);
+    types.setTypeParser(OID_DATE, (value) => value);
+    types.setTypeParser(OID_INTERVAL, (value) => value);
+    const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+    return {
+      sql: toSql(async (text, params) => (await pool.query(text, params)).rows),
+      close: () => pool.end(),
+    };
+  }
+  const { PGlite } = await import("@electric-sql/pglite");
+  const pg = new PGlite({
+    parsers: {
+      [OID_INT8]: Number,
+      [OID_DATE]: (value) => value,
+      [OID_INTERVAL]: (value) => value,
+    },
+  });
+  await pg.waitReady;
+  const migrationsDir = join(ROOT, "migrations");
+  const files = readdirSync(migrationsDir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+  for (const name of files) {
+    await pg.exec(readFileSync(join(migrationsDir, name), "utf8"));
+  }
+  return {
+    sql: toSql(async (text, params) => (await pg.query(text, params)).rows),
+    close: () => pg.close(),
+  };
+}
+
+export function parseArgs(argv) {
+  const args = { dryRun: false, today: undefined, lang: "zh", siteUrl: undefined };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--today") {
+      const value = argv[i + 1];
+      if (value && !value.startsWith("-")) {
+        args.today = value;
+        i += 1;
+      }
+    } else if (arg.startsWith("--today=")) args.today = arg.slice("--today=".length);
+    else if (arg === "--lang") {
+      const value = argv[i + 1];
+      if (value === "zh" || value === "en") {
+        args.lang = value;
+        i += 1;
+      }
+    } else if (arg.startsWith("--lang=")) {
+      const value = arg.slice("--lang=".length);
+      if (value === "zh" || value === "en") args.lang = value;
+    } else if (arg === "--site-url") {
+      const value = argv[i + 1];
+      if (value && !value.startsWith("-")) {
+        args.siteUrl = value;
+        i += 1;
+      }
+    } else if (arg.startsWith("--site-url=")) args.siteUrl = arg.slice("--site-url=".length);
+  }
+  return args;
+}
+
+function parseContestRow(row) {
+  let payload = row.payload;
+  if (typeof payload === "string") {
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      return null;
+    }
+  }
+  if (!payload || typeof payload !== "object") return null;
+  const contest = { ...payload };
+  if (!contest.slug) contest.slug = row.slug;
+  if (row.updated_at && !contest.updatedAt) contest.updatedAt = String(row.updated_at);
+  if (row.verified_at && !contest.verifiedAt) contest.verifiedAt = String(row.verified_at);
+  return contest;
+}
+
+async function loadCatalog(sql) {
+  const rows = await sql`
+    select slug, payload, updated_at::text as updated_at, verified_at::text as verified_at
+    from contests
+    where hidden = false
+    order by popularity desc, slug asc
+  `;
+  if (rows.length === 0) return [...seedContests];
+  return rows.map(parseContestRow).filter(Boolean);
+}
+
+function keyOf(reminder) {
+  return `${reminder.slug}|${reminder.phase}|${reminder.date}`;
+}
+
+async function claimDelivery(sql, userId, reminder, channel) {
+  const rows = await sql`
+    insert into reminder_deliveries
+      (user_id, contest_slug, phase_key, target_date, channel, delivered)
+    values
+      (${userId}, ${reminder.slug}, ${reminder.phase}, ${reminder.date}::date, ${channel}, ${false})
+    on conflict (user_id, contest_slug, phase_key, target_date, channel) do nothing
+    returning id
+  `;
+  return rows[0] ? Number(rows[0].id) : null;
+}
+
+async function finishDelivery(sql, ids, delivered, error) {
+  if (ids.length === 0) return;
+  const errorText = error ? String(error).slice(0, 300) : null;
+  for (const id of ids) {
+    await sql`
+      update reminder_deliveries
+      set delivered = ${delivered}, error = ${errorText}
+      where id = ${id}
+    `;
+  }
+}
+
+async function existingDeliveryKeys(sql, userId, channel) {
+  const rows = await sql`
+    select contest_slug, phase_key, target_date::text as target_date
+    from reminder_deliveries
+    where user_id = ${userId} and channel = ${channel}
+  `;
+  return new Set(rows.map((row) => `${row.contest_slug}|${row.phase_key}|${row.target_date}`));
+}
+
+/**
+ * Pure-ish orchestration over an injected `sql` / `fetchImpl` / `sendMailImpl`
+ * so the Node test suite can drive real idempotency against PGLite.
+ */
+export async function dispatchReminders(options) {
+  const {
+    sql,
+    today = todayISO(),
+    lang = "zh",
+    siteUrl = (process.env.ATLAS_PUBLIC_ORIGIN ?? "").trim() || "http://localhost:8080",
+    dryRun = false,
+    fetchImpl = globalThis.fetch,
+    sendMailImpl = defaultSendMail,
+    catalog: providedCatalog,
+    log = () => undefined,
+  } = options ?? {};
+  if (!sql) throw new Error("dispatchReminders requires a sql handle");
+
+  const stats = {
+    dryRun,
+    today,
+    usersScanned: 0,
+    usersWithDeadlines: 0,
+    remindersConsidered: 0,
+    planned: 0,
+    plannedMessages: 0,
+    sent: 0,
+    messagesSent: 0,
+    skippedDuplicates: 0,
+    rejected: 0,
+    failed: 0,
+  };
+
+  const catalog = publicContests(
+    providedCatalog ?? (await loadCatalog(sql)),
+    today,
+  );
+
+  const users = await sql`
+    select u.id as user_id, u.email,
+           rp.enabled, rp.lead_days, rp.favorites_only, rp.email_digest,
+           rp.webhook_url, rp.webhook_channel, rp.telegram_chat_id
+    from reminder_preferences rp
+    join "user" u on u.id = rp.user_id
+    where rp.enabled = true
+      and (
+        rp.email_digest = true
+        or nullif(btrim(coalesce(rp.webhook_url, '')), '') is not null
+      )
+    order by u.id
+  `;
+
+  for (const user of users) {
+    stats.usersScanned += 1;
+    const favRows = await sql`select contest_slug from favorites where user_id = ${user.user_id}`;
+    const favoriteSlugs = favRows.map((row) => row.contest_slug);
+    const reminders = upcomingReminders(catalog, {
+      today,
+      leadDays: Number(user.lead_days) || 14,
+      favoriteSlugs,
+      favoritesOnly: Boolean(user.favorites_only),
+      limit: MAX_REMINDERS,
+    });
+    if (reminders.length === 0) continue;
+    stats.usersWithDeadlines += 1;
+    stats.remindersConsidered += reminders.length;
+
+    const webhookUrl = String(user.webhook_url ?? "").trim();
+    const webhookChannel = normalizeWebhookChannel(user.webhook_channel);
+    const channels = [];
+    if (Boolean(user.email_digest) && typeof user.email === "string" && user.email.trim()) {
+      channels.push("mail");
+    }
+    if (webhookUrl) channels.push(webhookChannel);
+
+    for (const channel of channels) {
+      const existing = await existingDeliveryKeys(sql, user.user_id, channel);
+      const pending = reminders.filter((reminder) => !existing.has(keyOf(reminder)));
+      stats.skippedDuplicates += reminders.length - pending.length;
+      if (pending.length === 0) continue;
+
+      // Validate before claiming; an invalid target must stay fixable and must
+      // never create a delivery row that makes the reader look "already told".
+      try {
+        buildReminderChannelRequest({
+          channel,
+          reminders: pending,
+          lang,
+          siteUrl,
+          email: user.email,
+          webhookUrl,
+          telegramChatId: user.telegram_chat_id,
+        });
+      } catch (err) {
+        stats.rejected += pending.length;
+        if (err instanceof ReminderChannelError) {
+          log(`[reminders] rejected channel=${channel} reason=${err.code}`);
+        } else {
+          log(`[reminders] rejected channel=${channel} reason=invalid-config`);
+        }
+        continue;
+      }
+
+      if (dryRun) {
+        stats.planned += pending.length;
+        stats.plannedMessages += 1;
+        continue;
+      }
+
+      // Claim atomically before sending. A concurrent run that loses the race
+      // gets no id and sends nothing.
+      const claimed = [];
+      for (const reminder of pending) {
+        const id = await claimDelivery(sql, user.user_id, reminder, channel);
+        if (id !== null) claimed.push({ reminder, id });
+        else stats.skippedDuplicates += 1;
+      }
+      if (claimed.length === 0) continue;
+
+      const ids = claimed.map((item) => item.id);
+      const claimedReminders = claimed.map((item) => item.reminder);
+      let request;
+      try {
+        request = buildReminderChannelRequest({
+          channel,
+          reminders: claimedReminders,
+          lang,
+          siteUrl,
+          email: user.email,
+          webhookUrl,
+          telegramChatId: user.telegram_chat_id,
+        });
+      } catch (err) {
+        const reason = err instanceof ReminderChannelError ? err.code : "invalid-config";
+        await finishDelivery(sql, ids, false, reason);
+        stats.failed += claimedReminders.length;
+        continue;
+      }
+      if (!request) {
+        await finishDelivery(sql, ids, false, "empty");
+        continue;
+      }
+
+      if (request.channel === "mail") {
+        try {
+          const result = await sendMailImpl(request.mail);
+          const ok = Boolean(result?.delivered);
+          await finishDelivery(sql, ids, ok, ok ? null : result?.reason ?? "failed");
+          if (ok) {
+            stats.sent += claimedReminders.length;
+            stats.messagesSent += 1;
+          } else {
+            stats.failed += claimedReminders.length;
+          }
+        } catch (err) {
+          await finishDelivery(sql, ids, false, err instanceof Error ? err.name : "send-error");
+          stats.failed += claimedReminders.length;
+        }
+        continue;
+      }
+
+      // Re-check strictly before fetch (claim-to-send window included).
+      const check = validateReminderWebhook(request.request.url);
+      if (!check.ok) {
+        await finishDelivery(sql, ids, false, "rejected-webhook");
+        stats.rejected += claimedReminders.length;
+        continue;
+      }
+      try {
+        const response = await fetchImpl(request.request.url, {
+          method: request.request.method,
+          headers: request.request.headers,
+          body: request.request.body,
+          redirect: "manual",
+          signal: AbortSignal.timeout(8000),
+        });
+        const status = typeof response?.status === "number" ? response.status : 0;
+        const ok = Boolean(response?.ok);
+        await finishDelivery(sql, ids, ok, ok ? null : `http_${status}`);
+        if (ok) {
+          stats.sent += claimedReminders.length;
+          stats.messagesSent += 1;
+        } else {
+          stats.failed += claimedReminders.length;
+        }
+      } catch (err) {
+        // Store only a stable class, never a raw error string that might embed
+        // the target URL (Telegram bot URLs carry their token in the path).
+        const reason = err instanceof Error && err.name === "TimeoutError" ? "timeout" : "network-error";
+        await finishDelivery(sql, ids, false, reason);
+        stats.failed += claimedReminders.length;
+      }
+    }
+  }
+
+  return stats;
+}
+
+export function formatStats(stats) {
+  return [
+    `[reminders] mode=${stats.dryRun ? "dry-run" : "dispatch"}`,
+    `today=${stats.today}`,
+    `users=${stats.usersScanned}`,
+    `with_deadlines=${stats.usersWithDeadlines}`,
+    `reminders=${stats.remindersConsidered}`,
+    `planned=${stats.planned}`,
+    `planned_messages=${stats.plannedMessages}`,
+    `sent=${stats.sent}`,
+    `messages_sent=${stats.messagesSent}`,
+    `skipped_duplicates=${stats.skippedDuplicates}`,
+    `rejected=${stats.rejected}`,
+    `failed=${stats.failed}`,
+  ].join(" ");
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const { sql, close } = await openSql(process.env);
+  try {
+    const stats = await dispatchReminders({
+      sql,
+      dryRun: args.dryRun,
+      today: args.today || todayISO(),
+      lang: args.lang,
+      siteUrl: args.siteUrl,
+      log: (message) => console.warn(message),
+    });
+    console.log(formatStats(stats));
+  } finally {
+    await close();
+  }
+}
+
+const invokedDirectly =
+  typeof process.argv[1] === "string" &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (invokedDirectly) {
+  main().catch((err) => {
+    // Only the error class/message classification — never env, SQL payloads,
+    // tokens, or URLs.
+    console.error(`[reminders] failed: ${err instanceof Error ? err.name : "error"}`);
+    process.exitCode = 1;
+  });
+}

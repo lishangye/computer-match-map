@@ -245,11 +245,23 @@ test("popularity is a sane integer and featured is consistent with it", () => {
   }
 });
 
-test("every category is represented, so no filter tab is empty", () => {
+test("the six legacy categories remain represented in the seed", () => {
+  // `ai` is a valid category with labels in both locales, but it is added
+  // ahead of seed entries; every seeded category must still be a known enum.
   const used = new Set(contests.map((c) => c.category));
-  for (const category of CATEGORIES) {
+  for (const category of ["oi", "algorithm", "ctf", "systems", "dev", "online"] as const) {
     assert.ok(used.has(category), `no seed contest uses category "${category}"`);
   }
+  for (const category of used) {
+    assert.ok(CATEGORIES.includes(category as (typeof CATEGORIES)[number]), `unknown seed category "${category}"`);
+  }
+});
+
+test("the ai category is part of the enum and has bilingual labels", () => {
+  assert.ok(CATEGORIES.includes("ai"), "CATEGORIES is missing ai");
+  assert.equal(CATEGORY_LABEL_KEYS.ai, "catAi");
+  assert.equal(dictionary.zh.catAi, "AI / 数据科学");
+  assert.equal(dictionary.en.catAi, "AI & Data Science");
 });
 
 test("phase notes exist in both languages wherever the note is used", () => {

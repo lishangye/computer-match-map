@@ -12,7 +12,8 @@ const categoryKey = {
   systems: "catSystems",
   dev: "catDev",
   online: "catOnline",
-} as const satisfies Record<Category, "catOi" | "catAlgorithm" | "catCtf" | "catSystems" | "catDev" | "catOnline">;
+  ai: "catAi",
+} as const satisfies Record<Category, "catOi" | "catAlgorithm" | "catCtf" | "catSystems" | "catDev" | "catOnline" | "catAi">;
 
 export function ContestCard({ contest }: { contest: Contest }) {
   const { lang, t } = useI18n();

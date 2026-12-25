@@ -351,6 +351,16 @@ async function suiteIcs() {
   const bad = await fetchText("/api/ics?month=99&year=2030");
   record("ics", "an empty selection returns a valid empty calendar", bad.startsWith("BEGIN:VCALENDAR") && !bad.includes("BEGIN:VEVENT"));
 
+  const badToken = await fetch(`${BASE}/api/ics?token=not-a-real-token`);
+  record("ics", "an invalid personal token is 401", badToken.status === 401, `status=${badToken.status}`);
+  record(
+    "ics",
+    "personal feed responses are never publicly cacheable",
+    (badToken.headers.get("cache-control") ?? "").includes("private") &&
+      (badToken.headers.get("cache-control") ?? "").includes("no-store"),
+    badToken.headers.get("cache-control") ?? "",
+  );
+
   // Every line must be folded or short enough; an unfolded long line is
   // rejected outright by several calendar apps.
   const overlong = text.split("\r\n").filter((line) => line.length > 75);

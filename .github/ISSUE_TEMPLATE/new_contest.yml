@@ -49,6 +49,7 @@ body:
         - systems
         - dev
         - online
+        - ai
     validations:
       required: true
 

@@ -35,7 +35,15 @@ import type { ReminderPref } from "@/lib/reminders";
  * import-protection check.
  */
 
-type PrefRow = { enabled: boolean; lead_days: number; favorites_only: boolean; email_digest: boolean };
+type PrefRow = {
+  enabled: boolean;
+  lead_days: number;
+  favorites_only: boolean;
+  email_digest: boolean;
+  webhook_url: string | null;
+  webhook_channel: string | null;
+  telegram_chat_id: string | null;
+};
 
 /**
  * Read the reminder preferences WITHOUT creating a row.
@@ -53,9 +61,11 @@ type PrefRow = { enabled: boolean; lead_days: number; favorites_only: boolean; e
  */
 async function readPref(userId: string): Promise<ReminderPref> {
   const { DEFAULT_REMINDER_PREF } = await import("@/lib/reminders");
+  const { normalizeWebhookChannel } = await import("@/lib/reminder-channels");
   const sql = await getSql();
   const rows = await sql<PrefRow>`
-    select enabled, lead_days, favorites_only, email_digest
+    select enabled, lead_days, favorites_only, email_digest,
+           webhook_url, webhook_channel, telegram_chat_id
     from reminder_preferences where user_id = ${userId}
   `;
   const row = rows[0];
@@ -65,6 +75,9 @@ async function readPref(userId: string): Promise<ReminderPref> {
     leadDays: row.lead_days,
     favoritesOnly: row.favorites_only,
     emailDigest: row.email_digest,
+    webhookUrl: row.webhook_url ?? "",
+    webhookChannel: normalizeWebhookChannel(row.webhook_channel),
+    telegramChatId: row.telegram_chat_id ?? "",
   };
 }
 

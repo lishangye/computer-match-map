@@ -377,7 +377,7 @@ function ConsoleContests() {
               onChange={(e) => setForm({ ...form, category: e.target.value as Category })}
               className={fieldClass}
             >
-              {["oi", "algorithm", "ctf", "systems", "dev", "online"].map((c) => (
+              {["oi", "algorithm", "ctf", "systems", "dev", "online", "ai"].map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>

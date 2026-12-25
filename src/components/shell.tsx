@@ -21,6 +21,7 @@ const categories = [
   { id: "systems", key: "catSystems" },
   { id: "dev", key: "catDev" },
   { id: "online", key: "catOnline" },
+  { id: "ai", key: "catAi" },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {

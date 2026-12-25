@@ -22,11 +22,20 @@ export const MAX_LEAD_DAYS = 90;
 /** Cap on how many rows a digest or banner shows before it stops being a signal. */
 export const MAX_REMINDERS = 20;
 
+export const WEBHOOK_CHANNELS = ["generic", "bark", "feishu", "telegram"] as const;
+
+export type WebhookChannel = (typeof WEBHOOK_CHANNELS)[number];
+
 export type ReminderPref = {
   enabled: boolean;
   leadDays: number;
   favoritesOnly: boolean;
   emailDigest: boolean;
+  /** Optional outbound DDL webhook. Empty string means none configured. */
+  webhookUrl: string;
+  webhookChannel: WebhookChannel;
+  /** Telegram chat id; only used when `webhookChannel` is `telegram`. */
+  telegramChatId: string;
 };
 
 export const DEFAULT_REMINDER_PREF: ReminderPref = {
@@ -34,6 +43,9 @@ export const DEFAULT_REMINDER_PREF: ReminderPref = {
   leadDays: DEFAULT_LEAD_DAYS,
   favoritesOnly: true,
   emailDigest: false,
+  webhookUrl: "",
+  webhookChannel: "generic",
+  telegramChatId: "",
 };
 
 export type ReminderKind = "registration" | "start";

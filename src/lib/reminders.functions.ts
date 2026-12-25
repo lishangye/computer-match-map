@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { clampLeadDays, type Reminder, type ReminderPref } from "@/lib/reminders";
+import { clampLeadDays, WEBHOOK_CHANNELS, type Reminder, type ReminderPref, type WebhookChannel } from "@/lib/reminders";
 import { feedbackQuotaFor, feedbackRateBucket, parseFeedbackInput, type FeedbackKind } from "@/lib/feedback";
 
 /**
@@ -70,11 +70,20 @@ export const saveReminderPreferences = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Bad input");
     const raw = input as Record<string, unknown>;
+    const channel =
+      typeof raw.webhookChannel === "string" &&
+      (WEBHOOK_CHANNELS as readonly string[]).includes(raw.webhookChannel)
+        ? (raw.webhookChannel as WebhookChannel)
+        : "generic";
     return {
       enabled: raw.enabled !== false,
       leadDays: clampLeadDays(raw.leadDays),
       favoritesOnly: raw.favoritesOnly !== false,
       emailDigest: raw.emailDigest === true,
+      webhookUrl: typeof raw.webhookUrl === "string" ? raw.webhookUrl.trim().slice(0, 1024) : "",
+      webhookChannel: channel,
+      telegramChatId:
+        typeof raw.telegramChatId === "string" ? raw.telegramChatId.trim().slice(0, 64) : "",
     } satisfies ReminderPref;
   })
   .middleware([authMiddleware])
@@ -131,6 +140,131 @@ export const sendMyDigest = createServerFn({ method: "POST" })
       reason: result.reason,
       count: reminders.length,
     };
+  });
+
+export type PersonalIcsState =
+  | { prefix: string; createdAt: string; token?: undefined }
+  | { prefix: string; createdAt: string; token: string };
+
+export type PersonalIcsInfo = { prefix: string; createdAt: string } | null;
+
+/** Stored token metadata — never the raw token. */
+export const getPersonalIcsInfo = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<PersonalIcsInfo> => {
+    const { getPersonalIcsInfo: load } = await import("@/lib/personal-ics.server");
+    return load(context.userId);
+  });
+
+/** Mint or rotate the personal favorites feed. The raw token is returned once. */
+export const rotatePersonalIcsToken = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ token: string; prefix: string; createdAt: string }> => {
+    const { rotatePersonalIcsToken: rotate } = await import("@/lib/personal-ics.server");
+    const { writeAudit } = await import("@/lib/audit.server");
+    const result = await rotate(context.userId);
+    await writeAudit({
+      actorId: context.userId,
+      action: "account.ics_token_rotate",
+      targetType: "user",
+      targetId: context.userId,
+      detail: { prefix: result.prefix },
+    });
+    return result;
+  });
+
+/** Revoke the personal feed; the previous URL stops resolving immediately. */
+export const revokePersonalIcsToken = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ ok: true }> => {
+    const { revokePersonalIcsToken: revoke } = await import("@/lib/personal-ics.server");
+    const { writeAudit } = await import("@/lib/audit.server");
+    await revoke(context.userId);
+    await writeAudit({
+      actorId: context.userId,
+      action: "account.ics_token_revoke",
+      targetType: "user",
+      targetId: context.userId,
+    });
+    return { ok: true as const };
+  });
+
+export type WebhookTestResult =
+  | { ok: true; status: number; reason: "sent" }
+  | {
+      ok: false;
+      status: number | null;
+      reason:
+        | "not-configured"
+        | "bad-status"
+        | "invalid-url"
+        | "network-error"
+        | "invalid-config";
+    };
+
+/** Send one test message to the saved webhook channel (SSRF-validated again). */
+export const testMyWebhook = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<WebhookTestResult> => {
+    const { defaultReminderPrefFor } = await import("@/lib/notify-prefs.server");
+    const { buildReminderWebhookTestRequest, normalizeWebhookChannel } = await import(
+      "@/lib/reminder-channels"
+    );
+    const { requestOrigin } = await import("@/lib/site.server");
+    const { writeAudit } = await import("@/lib/audit.server");
+
+    const pref = await defaultReminderPrefFor(context.userId);
+    if (!pref.webhookUrl) return { ok: false, status: null, reason: "not-configured" };
+    const channel = normalizeWebhookChannel(pref.webhookChannel);
+    let request: { url: string; method: "POST"; headers: Record<string, string>; body: string };
+    try {
+      request = buildReminderWebhookTestRequest({
+        channel,
+        webhookUrl: pref.webhookUrl,
+        telegramChatId: pref.telegramChatId,
+        lang: "zh",
+        siteUrl: requestOrigin(),
+      });
+    } catch (err) {
+      const reason = (err as { code?: string })?.code === "invalid-webhook-url" ? "invalid-url" : "invalid-config";
+      await writeAudit({
+        actorId: context.userId,
+        action: "account.webhook_test",
+        targetType: "user",
+        targetId: context.userId,
+        detail: { channel, ok: false, reason },
+      });
+      return { ok: false, status: null, reason };
+    }
+    try {
+      const response = await fetch(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body,
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+      });
+      const ok = response.ok;
+      await writeAudit({
+        actorId: context.userId,
+        action: "account.webhook_test",
+        targetType: "user",
+        targetId: context.userId,
+        detail: { channel, ok, status: response.status },
+      });
+      return ok
+        ? { ok: true, status: response.status, reason: "sent" }
+        : { ok: false, status: response.status, reason: "bad-status" };
+    } catch {
+      await writeAudit({
+        actorId: context.userId,
+        action: "account.webhook_test",
+        targetType: "user",
+        targetId: context.userId,
+        detail: { channel, ok: false, reason: "network-error" },
+      });
+      return { ok: false, status: null, reason: "network-error" };
+    }
   });
 
 /**
