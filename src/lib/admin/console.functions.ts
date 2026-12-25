@@ -1444,7 +1444,7 @@ export const listPublicContests = createServerFn({ method: "GET" }).handler(asyn
  * The seed file is not a second schedule.
  */
 export const publicContestBySlug = createServerFn({ method: "GET" })
-  .inputValidator((slug: unknown) => (typeof slug === "string" ? slug : ""))
+  .validator((slug: unknown) => (typeof slug === "string" ? slug : ""))
   .handler(async ({ data: slug }): Promise<Contest | null> => {
     if (!SLUG_RE.test(slug)) return null;
     const row = await getPublicBySlug(slug);
