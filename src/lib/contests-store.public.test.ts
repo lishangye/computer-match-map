@@ -98,3 +98,35 @@ describe("admin console and Agent API store reads keep ended contests", () => {
     assert.equal(store.toPublicContest(row!).slug, "noip");
   });
 });
+
+describe("category validation", () => {
+  it("accepts ai on create and partial update, and rejects unknown categories", () => {
+    const created = store.validateContestInput({
+      slug: "ai-demo",
+      name_zh: "AI 示例赛",
+      name_en: "AI Demo",
+      category: "ai",
+      audience: "college",
+      format: { team: "individual", venue: "online" },
+    });
+    assert.equal(created.category, "ai");
+    const patched = store.validateContestInput({ slug: "ai-demo", category: "ai" }, { partial: true });
+    assert.equal(patched.category, "ai");
+    assert.throws(
+      () =>
+        store.validateContestInput({
+          slug: "bad-demo",
+          name_zh: "未知分类",
+          name_en: "Unknown",
+          category: "robotics",
+          audience: "open",
+          format: { team: "individual", venue: "online" },
+        }),
+      /Invalid category/,
+    );
+    assert.throws(
+      () => store.validateContestInput({ slug: "bad-demo", category: "robotics" }, { partial: true }),
+      /Invalid category/,
+    );
+  });
+});

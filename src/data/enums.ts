@@ -14,7 +14,7 @@
 
 export const LANGS = ["zh", "en"] as const;
 
-export const CATEGORIES = ["oi", "algorithm", "ctf", "systems", "dev", "online"] as const;
+export const CATEGORIES = ["oi", "algorithm", "ctf", "systems", "dev", "online", "ai"] as const;
 
 export const AUDIENCES = ["middle", "college", "open"] as const;
 
@@ -47,4 +47,5 @@ export const CATEGORY_LABEL_KEYS = {
   systems: "catSystems",
   dev: "catDev",
   online: "catOnline",
+  ai: "catAi",
 } as const satisfies Record<(typeof CATEGORIES)[number], string>;

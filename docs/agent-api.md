@@ -43,7 +43,7 @@ Resolution order:
 | Method | Path | Scope | Notes |
 |--------|------|-------|-------|
 | GET | `/api/agent/v1/health` | none | `{ status, version, service, endpoints }` (index with `userBound` flags) |
-| GET | `/api/agent/v1/contests` | `contests:read` | query: `q`, `category`, `include_hidden=1` |
+| GET | `/api/agent/v1/contests` | `contests:read` | query: `q`, `category` (`oi`, `algorithm`, `ctf`, `systems`, `dev`, `online`, `ai`), `include_hidden=1` |
 | GET | `/api/agent/v1/contests/:slug` | `contests:read` | `include_hidden=1` optional |
 | POST | `/api/agent/v1/contests` | `contests:write` | create; body = Contest fields |
 | PUT | `/api/agent/v1/contests/:slug` | `contests:write` | **upsert by slug** |
@@ -56,7 +56,7 @@ Envelope:
 { "ok": false, "error": { "code": "not_found", "message": "..." } }
 ```
 
-Field names match `Contest` in `src/data/types.ts` (snake_case). Admin fields may also include `hidden` / `note_zh` / `note_en` / `updated_at`.
+Field names match `Contest` in `src/data/types.ts` (snake_case). `category` is one of `oi`, `algorithm`, `ctf`, `systems`, `dev`, `online`, `ai`. Admin fields may also include `hidden` / `note_zh` / `note_en` / `updated_at`.
 
 `write` scope implies `read` for the same resource prefix.
 

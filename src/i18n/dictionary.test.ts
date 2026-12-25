@@ -185,6 +185,7 @@ test("categories referenced by the data have labels in both locales", () => {
     systems: "catSystems",
     dev: "catDev",
     online: "catOnline",
+    ai: "catAi",
   };
   for (const locale of LOCALES) {
     for (const [category, key] of Object.entries(CATEGORIES)) {

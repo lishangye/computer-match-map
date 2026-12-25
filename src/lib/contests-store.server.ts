@@ -17,6 +17,13 @@ import { ensureContestSources } from "@/lib/sources-backfill.server";
 import { relevance, tokenize } from "@/lib/search";
 import { normalizeSeason, parseSeasonInput, seasonFieldFromInput } from "@/lib/season-schedule";
 
+import {
+  AUDIENCES as AUDIENCE_VALUES,
+  CATEGORIES as CATEGORY_VALUES,
+  TEAM_FORMATS as TEAM_FORMAT_VALUES,
+  VENUE_FORMATS as VENUE_FORMAT_VALUES,
+} from "@/data/enums";
+
 // Canonical home is `slug.ts` (browser-safe). Imported for local use AND
 // re-exported so the existing `import { SLUG_RE } from
 // "@/lib/contests-store.server"` call sites keep resolving unchanged.
@@ -47,10 +54,13 @@ export type ContestInput = Partial<Contest> & {
   note_en?: string;
 };
 
-const CATEGORIES = new Set<Category>(["oi", "algorithm", "ctf", "systems", "dev", "online"]);
-const AUDIENCES = new Set<Audience>(["middle", "college", "open"]);
-const TEAMS = new Set<TeamFormat>(["individual", "team", "both"]);
-const VENUES = new Set<VenueFormat>(["online", "onsite", "hybrid"]);
+// Derived from the single runtime lists in `src/data/enums.ts`, so adding a
+// category there cannot leave the write validator (or a seed normalizer) out
+// of step.
+const CATEGORIES = new Set<Category>(CATEGORY_VALUES);
+const AUDIENCES = new Set<Audience>(AUDIENCE_VALUES);
+const TEAMS = new Set<TeamFormat>(TEAM_FORMAT_VALUES);
+const VENUES = new Set<VenueFormat>(VENUE_FORMAT_VALUES);
 
 const globalRef = globalThis as typeof globalThis & {
   __atlasContestsSeedPromise__?: Promise<void>;

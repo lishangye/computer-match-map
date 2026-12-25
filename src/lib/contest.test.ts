@@ -59,6 +59,7 @@ import {
   filterContests,
   isEnded,
   isPublicContest,
+  nextUpcomingDeadline,
   phasesInMonth,
   publicContests,
   relatedContests,
@@ -251,4 +252,53 @@ test("the 2026-12-24 seed hides the eight ended contests and keeps the ten publi
   for (const slug of ["icpc-asia-east", "icpc-ec-final", "ccpc", "lanqiao", "cccc"]) {
     assert.ok(slugs.includes(slug), `${slug} is upcoming/ongoing`);
   }
+});
+
+describe("nextUpcomingDeadline and nearest-DDL sort", () => {
+  const today = "2026-12-24";
+  const multi = contest("multi", [
+    phase("2026-11-01", "2026-12-01", { phase: "registration" }),
+    phase("2026-12-26", "2026-12-28", { phase: "workshop" }),
+    phase("2026-12-29", "2026-12-30", { phase: "prelim" }),
+    phase("2027-01-10", "2027-01-12", { phase: "final" }),
+  ]);
+
+  it("picks the earliest actionable end on or after today", () => {
+    assert.equal(nextUpcomingDeadline(multi, today), "2026-12-30");
+    // On the deadline day itself it is still upcoming.
+    assert.equal(nextUpcomingDeadline(multi, "2026-12-30"), "2026-12-30");
+    // Once past, the next phase's end takes over.
+    assert.equal(nextUpcomingDeadline(multi, "2026-12-31"), "2027-01-12");
+  });
+
+  it("returns null for periodic, empty or already-ended seasons", () => {
+    const periodic = contest("periodic", [phase("2027-01-01", "2027-01-02")], { periodic: true });
+    assert.equal(nextUpcomingDeadline(periodic, today), null);
+    assert.equal(nextUpcomingDeadline(contest("empty", []), today), null);
+    const past = contest("past", [phase("2026-01-01", "2026-01-02", { phase: "final" })]);
+    assert.equal(nextUpcomingDeadline(past, today), null);
+    // Workshop-only phases are not actionable entry deadlines.
+    const workshop = contest("workshop", [phase("2026-12-28", "2026-12-29", { phase: "workshop" })]);
+    assert.equal(nextUpcomingDeadline(workshop, today), null);
+  });
+
+  it("sorts nearest-DDL first and pushes no-deadline/periodic contests last", () => {
+    const soon = contest("soon", [phase("2026-12-20", "2026-12-28", { phase: "final" })], {
+      popularity: 1,
+    });
+    const later = contest("later", [phase("2027-02-01", "2027-02-03", { phase: "final" })], {
+      popularity: 99,
+    });
+    const periodic = contest("periodic", [], { periodic: true, popularity: 50 });
+    const workshopOnly = contest(
+      "workshop-only",
+      [phase("2026-12-28", "2026-12-29", { phase: "workshop" })],
+      { popularity: 40 },
+    );
+    const sorted = filterContests([periodic, later, workshopOnly, soon], { sort: "deadline" }, today).map(
+      (item) => item.slug,
+    );
+    assert.deepEqual(sorted.slice(0, 2), ["soon", "later"]);
+    assert.deepEqual(sorted.slice(2).sort(), ["periodic", "workshop-only"]);
+  });
 });
