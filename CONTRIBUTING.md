@@ -18,11 +18,11 @@ npm ci
 npm run dev
 ```
 
-The dev server binds `0.0.0.0:8080` (via `scripts/with-app-env.mjs`) and uses
+The dev server binds `0.0.0.0:8080` and uses
 the local PGLite fallback when `DATABASE_URL` is unset. Open
 `http://localhost:8080`.
 
-开发服务通过 `scripts/with-app-env.mjs` 监听 `0.0.0.0:8080`；未设置
+开发服务监听 `0.0.0.0:8080`；未设置
 `DATABASE_URL` 时使用本地 PGLite 回退。浏览器打开 `http://localhost:8080`。
 
 Use `npm ci` for a clean, lockfile-exact install (use `npm install` only when
@@ -58,10 +58,10 @@ npm run build
   bundle. Never put secrets there. / `VITE_*` 是**构建期公开**变量，会打进客户端
   包，绝不要放密钥。
 - Server-only secrets (`DATABASE_URL`, `BETTER_AUTH_SECRET`,
-  `BOOTSTRAP_ADMIN_PASSWORD`, `ATLAS_AGENT_TOKEN`, `GROK_AUTH_*`) belong in
+  `BOOTSTRAP_ADMIN_PASSWORD`, `ATLAS_AGENT_TOKEN`, `ATLAS_WEBHOOK_SECRET`) belong in
   server-side environment configuration, never in docs, commits, screenshots, or
   the browser. / 服务端密钥（`DATABASE_URL`、`BETTER_AUTH_SECRET`、
-  `BOOTSTRAP_ADMIN_PASSWORD`、`ATLAS_AGENT_TOKEN`、`GROK_AUTH_*`）只放在服务端环境
+  `BOOTSTRAP_ADMIN_PASSWORD`、`ATLAS_AGENT_TOKEN`、`ATLAS_WEBHOOK_SECRET`）只放在服务端环境
   配置中，不要写进文档、提交、截图或浏览器端。
 - Use placeholders such as `atlas_…` and `$TOKEN` in examples. / 示例中请使用
   `atlas_…`、`$TOKEN` 等占位符。

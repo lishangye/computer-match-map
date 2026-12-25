@@ -6,14 +6,9 @@ import { auth } from "./server";
  *
  * `changePassword`, `setPassword`, `changeEmail` and `deleteUser` are Better Auth
  * endpoints, not app tables. They authenticate from the incoming request headers
- * — the session cookie, or the live-preview bearer token — and each owns the
- * rules that must not be reimplemented here: password hashing, session
- * revocation, re-authentication, the `user` table's own bookkeeping.
- *
- * Hand-rolling those against the `account` table would be the classic mistake:
- * a write that looks right, stores a hash in a format Better Auth cannot read,
- * and locks the account out permanently. So the only thing this module does is
- * hand Better Auth the same credentials the session was verified with.
+ * (the session cookie) and own the rules that must not be reimplemented here:
+ * password hashing, session revocation, re-authentication, and `user` table
+ * bookkeeping.
  */
 
 /**
@@ -23,24 +18,19 @@ import { auth } from "./server";
  * then runs unauthenticated and rejects the call, which is the correct outcome
  * rather than a silent success against no session.
  */
-export async function selfAuthHeaders(bearerToken?: string): Promise<Headers> {
+export async function selfAuthHeaders(): Promise<Headers> {
   const request = getRequest();
-  const headers = new Headers(request?.headers);
-  if (bearerToken) headers.set("Authorization", `Bearer ${bearerToken}`);
-  return headers;
+  return new Headers(request?.headers);
 }
 
 /**
  * True when the signed-in identity owns a password credential.
  *
- * The site federates sign-in through the Grok broker, so most readers arrive
- * with an OAuth account and NO password at all. `changePassword` rejects those
- * and `setPassword` is the right call instead — the account page has to know
- * which one to offer, and getting it wrong shows a reader a form whose submit
- * always fails.
+ * Kept so legacy accounts that were created without a password credential still
+ * get the `setPassword` flow instead of a broken `changePassword` form.
  */
-export async function hasPasswordCredential(bearerToken?: string): Promise<boolean> {
-  const headers = await selfAuthHeaders(bearerToken);
+export async function hasPasswordCredential(): Promise<boolean> {
+  const headers = await selfAuthHeaders();
   const accounts = await auth.api
     .listUserAccounts({ headers })
     .then((rows: Array<{ providerId?: string }>) => rows ?? [])

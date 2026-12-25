@@ -2,29 +2,44 @@
 /**
  * Auth configuration decisions shared by `server.ts` and the unit tests.
  *
- * Kept as a dependency-free module so production gating can be tested with
- * `node --test` without loading Better Auth, Postgres/PGLite, or TanStack Start.
+ * Kept as a dependency-free module so production gating, base URL derivation,
+ * trusted origins, and reverse-proxy settings can be tested with `node --test`
+ * without loading Better Auth, Postgres/PGLite, or TanStack Start.
  *
  * Modes:
- * - **Production / deployed** (`NODE_ENV=production` OR `GROK_PROJECT_ID` set):
- *   `BETTER_AUTH_SECRET` is the only required auth secret. Email/password is
- *   enabled when it is present; when it is missing, auth fails closed and the
- *   preview-secret fallback is refused.
- * - **Grok OAuth (optional everywhere):** mounted only when BOTH
- *   `GROK_AUTH_CLIENT_ID` and `GROK_AUTH_CLIENT_SECRET` are present. In
- *   non-production preview, when neither is provided, the shared preview client
- *   is still used so the sandbox live preview keeps working as before.
- * - **Off** (`VITE_AUTH_ENABLED=false`): no providers; server functions use the
- *   dev fallback / fail closed when a database is configured.
+ * - **Production** (`NODE_ENV=production`): `BETTER_AUTH_SECRET` is required.
+ *   When missing, auth fails closed (email/password disabled; no process-local
+ *   dev fallback secret).
+ * - **Development / local**: uses `BETTER_AUTH_SECRET` when provided, else a
+ *   process-stable secret in `server.ts`, backed by Postgres (`DATABASE_URL`)
+ *   or embedded PGLite.
+ * - **Off** (`VITE_AUTH_ENABLED=false`): auth disabled; server functions use
+ *   the dev fallback locally and fail closed when `DATABASE_URL` is set.
  */
+
+export const LOCAL_DEV_ORIGINS = [
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+  "http://[::1]:8080",
+];
+
+export const LOCAL_DEV_ALLOWED_HOSTS = [
+  "localhost",
+  "localhost:*",
+  "127.0.0.1",
+  "127.0.0.1:*",
+  "[::1]",
+  "[::1]:*",
+];
 
 /**
  * @typedef {Record<string, string | undefined>} EnvRecord
  *
  * @typedef {{
- *   previewClientId?: string,
- *   previewClientSecret?: string,
- * }} AuthConfigOptions
+ *   allowedHosts: string[],
+ *   protocol: "auto",
+ *   fallback: string,
+ * }} DynamicBaseURL
  *
  * @typedef {{
  *   isProductionAuth: boolean,
@@ -33,11 +48,10 @@
  *   productionSecretMissing: boolean,
  *   authConfigured: boolean,
  *   emailAndPasswordEnabled: boolean,
- *   grokClientId: string | undefined,
- *   grokClientSecret: string | undefined,
- *   grokOAuthEnabled: boolean,
- *   grokOAuthSource: "injected" | "preview" | null,
- *   databaseMissingWithProjectId: boolean,
+ *   explicitBaseURL: string | undefined,
+ *   baseURL: string | DynamicBaseURL,
+ *   trustedOrigins: string[],
+ *   trustedProxyHeaders: boolean,
  *   errors: string[],
  *   warnings: string[],
  * }} AuthConfig
@@ -55,55 +69,59 @@ function reader(source) {
 }
 
 /**
- * Resolve the auth gating for a given environment.
+ * Strip trailing slashes from an explicit origin/URL so Better Auth's
+ * `baseURL` and `trustedOrigins` comparisons stay normalized.
+ * @param {string | undefined} raw
+ * @returns {string | undefined}
+ */
+function normalizeBaseUrl(raw) {
+  if (!raw) return undefined;
+  const trimmed = raw.replace(/\/+$/, "");
+  return trimmed || undefined;
+}
+
+/**
+ * Resolve Better Auth gating, base URL, trusted origins, and proxy behavior
+ * for a given environment.
  *
  * @param {EnvRecord} source
- * @param {AuthConfigOptions} [options]
  * @returns {AuthConfig}
  */
-export function resolveAuthConfig(source, options = {}) {
+export function resolveAuthConfig(source) {
   const read = reader(source);
   const nodeEnv = read("NODE_ENV");
-  const projectId = read("GROK_PROJECT_ID");
-  const isProductionAuth = nodeEnv === "production" || Boolean(projectId);
+  const isProductionAuth = nodeEnv === "production";
   const authDisabled = read("VITE_AUTH_ENABLED") === "false";
 
   const injectedSecret = read("BETTER_AUTH_SECRET");
-  const injectedClientId = read("GROK_AUTH_CLIENT_ID");
-  const injectedClientSecret = read("GROK_AUTH_CLIENT_SECRET");
-
   const productionSecretMissing = isProductionAuth && !injectedSecret;
-
-  const injectedGrokComplete = Boolean(injectedClientId && injectedClientSecret);
-  const partialGrok = Boolean(injectedClientId) !== Boolean(injectedClientSecret);
-  const previewFallback =
-    !isProductionAuth && !injectedClientId && !injectedClientSecret;
-
-  const previewClientId = previewFallback ? options.previewClientId : undefined;
-  const previewClientSecret = previewFallback ? options.previewClientSecret : undefined;
-
-  const grokClientId = injectedGrokComplete
-    ? injectedClientId
-    : previewFallback
-      ? previewClientId
-      : undefined;
-  const grokClientSecret = injectedGrokComplete
-    ? injectedClientSecret
-    : previewFallback
-      ? previewClientSecret
-      : undefined;
-
-  const grokOAuthSource = injectedGrokComplete
-    ? "injected"
-    : previewFallback && previewClientId && previewClientSecret
-      ? "preview"
-      : null;
 
   const authConfigured = !authDisabled && !productionSecretMissing;
   const emailAndPasswordEnabled = authConfigured;
-  const grokOAuthEnabled = authConfigured && Boolean(grokClientId && grokClientSecret);
 
-  const databaseMissingWithProjectId = Boolean(projectId) && !read("DATABASE_URL");
+  const explicitBaseURL = normalizeBaseUrl(read("BETTER_AUTH_URL"));
+  /** @type {string | DynamicBaseURL} */
+  const baseURL = explicitBaseURL ?? {
+    allowedHosts: [...LOCAL_DEV_ALLOWED_HOSTS],
+    protocol: "auto",
+    fallback: "http://localhost:8080",
+  };
+
+  // Origins Better Auth accepts on credentialed POSTs (sign-up/sign-in, etc.).
+  // In production with BETTER_AUTH_URL set, trust only that origin; in local
+  // dev, also trust loopback origins on port 8080.
+  const trustedOrigins = explicitBaseURL
+    ? isProductionAuth
+      ? [explicitBaseURL]
+      : [explicitBaseURL, ...LOCAL_DEV_ORIGINS]
+    : [...LOCAL_DEV_ORIGINS];
+
+  // Better Auth 1.7 ignores x-forwarded-host / x-forwarded-proto unless
+  // `advanced.trustedProxyHeaders` is explicitly enabled. Contest Atlas runs
+  // behind reverse proxies (nginx / Cloudflare / Vercel), so opt in by default
+  // while allowing explicit opt-out via BETTER_AUTH_TRUSTED_PROXY_HEADERS=false.
+  const trustedProxyHeaders =
+    read("BETTER_AUTH_TRUSTED_PROXY_HEADERS") !== "false";
 
   /** @type {string[]} */
   const errors = [];
@@ -112,20 +130,8 @@ export function resolveAuthConfig(source, options = {}) {
 
   if (productionSecretMissing) {
     errors.push(
-      "[auth] PRODUCTION FAIL-CLOSED: missing BETTER_AUTH_SECRET. Email/password and " +
-        "federated auth are disabled; refusing preview secret fallback.",
-    );
-  }
-  if (partialGrok) {
-    warnings.push(
-      "[auth] Grok OAuth disabled: set both GROK_AUTH_CLIENT_ID and " +
-        "GROK_AUTH_CLIENT_SECRET (only one was provided).",
-    );
-  }
-  if (databaseMissingWithProjectId) {
-    errors.push(
-      "[auth] PRODUCTION FAIL-CLOSED: GROK_PROJECT_ID set but DATABASE_URL missing — " +
-        "persisted auth/sessions cannot run safely.",
+      "[auth] PRODUCTION FAIL-CLOSED: missing BETTER_AUTH_SECRET. " +
+        "Email/password auth is disabled; refusing dev secret fallback.",
     );
   }
 
@@ -136,11 +142,10 @@ export function resolveAuthConfig(source, options = {}) {
     productionSecretMissing,
     authConfigured,
     emailAndPasswordEnabled,
-    grokClientId,
-    grokClientSecret,
-    grokOAuthEnabled,
-    grokOAuthSource,
-    databaseMissingWithProjectId,
+    explicitBaseURL,
+    baseURL,
+    trustedOrigins,
+    trustedProxyHeaders,
     errors,
     warnings,
   };

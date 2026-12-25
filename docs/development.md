@@ -19,12 +19,11 @@ npm run dev
 `npm run dev` runs:
 
 ```text
-node scripts/with-app-env.mjs vite dev --host 0.0.0.0 --port 8080
+vite dev --host 0.0.0.0 --port 8080
 ```
 
 - **Port:** `8080` (not Vite’s default 5173)
 - **Host:** `0.0.0.0` so LAN/preview hosts can reach it
-- **with-app-env:** merges `.grok/app-env.json` **`VITE_*` only** into the child env before Vite starts. Real `process.env` wins over the file. This is a flag carrier, not a secret store.
 
 Open `http://localhost:8080`. Avoid killing a healthy `:8080` process unnecessarily when iterating on docs.
 
@@ -33,10 +32,9 @@ Open `http://localhost:8080`. Avoid killing a healthy `:8080` process unnecessar
 | Script | Purpose |
 |--------|---------|
 | `npm run dev` | Local SSR/dev server on `:8080` |
-| `npm run build` | Production build + `db:migrate` |
+| `npm run build` | Production build + `db:migrate` (`NITRO_PRESET=node-server` for standalone Node) |
 | `npm run db:migrate` | Apply `migrations/*.sql` once each |
-| `npm run preview` | Preview built app (also via with-app-env). Serves `.vercel/output` on `:8081` |
-| `npm run preview:restart` / `preview:stop` | Port-owner wrapper for the preview. **Linux sandbox only** — it enumerates port owners through `/proc`, so it exits with `no /proc` on Windows. Off Linux, start `npm run preview` directly. |
+| `npm run preview` | Preview built app (`vite preview` on `:8081`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit, data-integrity and i18n-parity tests (no server needed) |
 | `npm run e2e` | End-to-end suite against a running server — see [testing.md](./testing.md) |

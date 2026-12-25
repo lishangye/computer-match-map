@@ -12,7 +12,7 @@ Bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record
 - Contest catalog with filters (category, audience, team/venue format, status, month, search)
 - Contest detail pages (rules, focus, awards, season timeline, sites, related contests, `.ics` export)
 - Calendar view and bilingual UI (`localStorage` key `atlas-lang`, or `?lang=zh` / `?lang=en`)
-- Accounts: email/password plus federated Google / X via Grok auth broker
+- Accounts: email/password via Better Auth 1.7 (sign-up, sign-in, password reset, self-service account management)
 - Per-user favorites and private notes
 - Separate **Admin Console** (`/admin-console`) for users, sessions, notices, contests CRUD, API tokens, audit logs
 - **Agent API** (`/api/agent/v1`) — Bearer-token HTTP surface for contest read/write
@@ -24,7 +24,7 @@ Bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record
 |-------|--------|
 | UI | React 19, Tailwind CSS 4 |
 | App / routing | Vite 8, TanStack Router, TanStack Start, TanStack Query |
-| Auth | better-auth (email/password + Grok OAuth broker) |
+| Auth | better-auth 1.7 (email/password) |
 | Data | Postgres (`DATABASE_URL`) or local PGLite fallback |
 | Deploy | Nitro / Vercel (`vercel.json`), or standalone Node server (`NITRO_PRESET=node-server`) |
 
@@ -37,7 +37,7 @@ npm install
 npm run dev
 ```
 
-Dev server binds `0.0.0.0:8080` via `scripts/with-app-env.mjs` (merges `.grok/app-env.json` `VITE_*` flags before Vite starts). Open `http://localhost:8080`.
+Dev server binds `0.0.0.0:8080`. Open `http://localhost:8080`.
 
 ```bash
 npm run build      # vite build + db:migrate
@@ -60,16 +60,13 @@ npm test
 | `ATLAS_PUBLIC_ORIGIN` | Public site origin for canonical/feed URLs (recommended/required in production). |
 | `BOOTSTRAP_ADMIN_EMAIL` | Email seeded for the Admin Console bootstrap admin. |
 | `BOOTSTRAP_ADMIN_PASSWORD` | Password for that account; use **≥ 8 characters** in production. |
-| `VITE_AUTH_ENABLED` | Build-time public flag; set `"true"` for real email/password login. |
-| `VITE_GROK_AUTH_ENABLED` | Build-time public flag; set `"false"` to hide Google/X broker buttons on self-hosted deployments without the broker (default visible). |
+| `VITE_AUTH_ENABLED` | Build-time public flag; set `"true"` (default) for real email/password login. |
 
-### Optional / federation
+### Optional
 
 | Variable | Role |
 |----------|------|
-| `GROK_AUTH_CLIENT_ID` / `GROK_AUTH_CLIENT_SECRET` | Optional Grok OAuth broker client (Google/X). Both required together to mount OAuth; absent → email/password only. |
-| `GROK_AUTH_ISSUER` | OAuth broker issuer (optional; has default). |
-| `GROK_PROJECT_ID` | Set by Grok App Builder deployer; marks deployed (non-preview) mode. Not needed for Vercel when `NODE_ENV=production`. |
+| `BETTER_AUTH_TRUSTED_PROXY_HEADERS` | Defaults to enabled (`advanced.trustedProxyHeaders: true` in Better Auth 1.7) so `x-forwarded-host` / `x-forwarded-proto` behind nginx / Cloudflare / Vercel work cleanly. Set `"false"` only if deployed without a trusted reverse proxy. |
 | `ATLAS_AGENT_TOKEN` or `ADMIN_API_TOKEN` | Optional env Bearer for Agent API (all non-personal scopes; personal endpoints still require a user-bound token). |
 | `ATLAS_AGENT_WEBHOOK_URL` / `ATLAS_WEBHOOK_SECRET` | Optional callback URL for the env Agent token, and the HMAC-SHA256 signing secret for webhook deliveries (`X-Atlas-Signature`). |
 | `ATLAS_AGENT_CORS_ORIGINS` | Comma-separated exact origins allowed for browser Agent API calls; CORS is off when unset. |
@@ -108,7 +105,7 @@ src/
   i18n/             # bilingual UI dictionary
 migrations/         # 0001_auth … 0008_contest_sources
 docs/               # project documentation
-scripts/            # with-app-env, migrate, preview helpers
+scripts/            # migrate, migration-plan, sign-out-plan, auth-config tests
 ```
 
 ## Community & contributing

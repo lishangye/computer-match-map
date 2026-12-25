@@ -11,8 +11,7 @@ Short operational checklist. Not a formal threat model.
 
 ## Secrets and client bundles
 
-- Do **not** put `BETTER_AUTH_SECRET`, `ATLAS_WEBHOOK_SECRET`, Grok client secrets, `DATABASE_URL`, or Agent Bearer tokens in `VITE_*` vars or client code.
-- `.grok/app-env.json` only carries `VITE_*` build flags — not a secret store.
+- Do **not** put `BETTER_AUTH_SECRET`, `ATLAS_WEBHOOK_SECRET`, `DATABASE_URL`, or Agent Bearer tokens in `VITE_*` vars or client code.
 - `.env` / `.env.*` are gitignored; never commit them.
 
 ## Agent API tokens
@@ -24,9 +23,11 @@ Short operational checklist. Not a formal threat model.
 
 ## Auth hardening already in code
 
-- Production missing auth secrets → **fail-closed** (no preview-secret fallback).
-- Signup/login rate limiting (`signup_rate_limits`).
-- `callbackURL` / `redirectTo` restricted to same-origin relative paths (safe-redirect helpers).
+- Production missing `BETTER_AUTH_SECRET` → **fail-closed** (no dev-secret fallback).
+- `__Host-` prefixed `HttpOnly`, `Secure`, `SameSite=Lax` session cookies + `Sec-Fetch-Site` isolation (`src/lib/auth/isolation.server.ts`).
+- Better Auth 1.7 `advanced.trustedProxyHeaders` enabled for nginx / Cloudflare reverse proxies alongside `BETTER_AUTH_URL`.
+- Signup/login rate limiting (`signup_rate_limits` + Better Auth rate limits).
+- `callbackURL` / `redirectTo` restricted to same-origin relative paths (`src/lib/auth/safe-redirect.ts`).
 - Admin demotion guards: cannot demote bootstrap admin; cannot remove the last admin.
 - Audit trail for sensitive mutations (`audit_logs`).
 
