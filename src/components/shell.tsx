@@ -243,23 +243,45 @@ function AuthLinks({
     return <span className={cn("h-11 animate-pulse rounded-lg bg-surface", stacked ? "col-span-2" : "w-16")} />;
   }
 
+  const count = atlas.slugs.length;
+  const badge =
+    count > 0 ? (
+      <span
+        data-testid={stacked ? "saved-count-mobile" : "saved-count"}
+        className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold leading-5 text-bg tabular-nums"
+      >
+        {count}
+      </span>
+    ) : null;
+
   if (!atlas.signedIn) {
     return (
-      <Link
-        to="/login"
-        search={{ lang }}
-        onClick={onNavigate}
-        className={cn(item, stacked && "col-span-2", pathname === "/login" && !stacked && "bg-surface text-fg")}
-      >
-        {t.signIn}
-      </Link>
+      <>
+        <Link
+          to="/saved"
+          search={{ lang }}
+          onClick={onNavigate}
+          className={cn(item, stacked && "col-span-2", pathname === "/saved" && !stacked && "bg-surface text-fg")}
+        >
+          {t.navSaved}
+          {badge}
+        </Link>
+        <Link
+          to="/login"
+          search={{ lang }}
+          onClick={onNavigate}
+          className={cn(item, stacked && "col-span-2", pathname === "/login" && !stacked && "bg-surface text-fg")}
+        >
+          {t.signIn}
+        </Link>
+      </>
     );
   }
 
   const items = [
-    { to: "/saved" as const, label: t.navSaved },
-    { to: "/account" as const, label: t.navAccount },
-    ...(atlas.role === "admin" ? [{ to: "/admin-console" as const, label: t.navAdmin }] : []),
+    { to: "/saved" as const, label: t.navSaved, badge },
+    { to: "/account" as const, label: t.navAccount, badge: null },
+    ...(atlas.role === "admin" ? [{ to: "/admin-console" as const, label: t.navAdmin, badge: null }] : []),
   ];
 
   return (
@@ -273,6 +295,7 @@ function AuthLinks({
           className={cn(item, pathname === itemLink.to && !stacked && "bg-surface text-fg")}
         >
           {itemLink.label}
+          {itemLink.badge}
         </Link>
       ))}
     </>

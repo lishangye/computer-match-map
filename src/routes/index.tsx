@@ -3,8 +3,11 @@ import { useState } from "react";
 import type { ContestStatus, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { ReminderPanel } from "@/components/reminder-panel";
+import { SubscribeBar } from "@/components/subscribe-bar";
+import { ClosingSoonStrip } from "@/components/closing-soon-strip";
 import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
 import { contestsInMonth, publicContests, statusOf, todayISO } from "@/lib/contest";
+import { catalogKpis, closingSoonStrip } from "@/lib/closing-soon";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
@@ -74,13 +77,14 @@ function Home() {
     catalog.filter((contest) => !hiddenSlugs.includes(contest.slug)),
     today,
   );
-  const { notices } = Route.useLoaderData();
+  const { notices, origin } = Route.useLoaderData();
   const year = Number(today.slice(0, 4));
   const currentMonth = Number(today.slice(5, 7));
   const [month, setMonth] = useState<number | null>(currentMonth);
   const [showAll, setShowAll] = useState(false);
 
-  
+  const kpis = catalogKpis(publicCatalog, today);
+  const closing = closingSoonStrip(publicCatalog, today);
   const monthContests = contestsInMonth(publicCatalog, year, currentMonth);
   const periodic = publicCatalog.filter((contest) => contest.periodic);
   const visible = showAll
@@ -96,6 +100,26 @@ function Home() {
           <p className="text-xs font-medium tracking-widest text-accent uppercase">Contest Atlas</p>
           <h1 className="mt-2 text-4xl font-semibold tracking-tight">{t.brand}</h1>
           <p className="mt-3 max-w-xl text-base leading-relaxed text-muted">{t.tagline}</p>
+          <div data-testid="home-kpis" className="mt-5 grid grid-cols-3 gap-2">
+            <div className="min-w-0 rounded-lg border border-fg/10 bg-bg px-3 py-2">
+              <p data-testid="kpi-active" className="text-xl font-semibold tabular-nums" suppressHydrationWarning>
+                {kpis.active}
+              </p>
+              <p className="mt-0.5 text-xs leading-snug text-muted">{t.kpiActive}</p>
+            </div>
+            <div className="min-w-0 rounded-lg border border-fg/10 bg-bg px-3 py-2">
+              <p data-testid="kpi-open" className="text-xl font-semibold tabular-nums" suppressHydrationWarning>
+                {kpis.open}
+              </p>
+              <p className="mt-0.5 text-xs leading-snug text-muted">{t.kpiOpen}</p>
+            </div>
+            <div className="min-w-0 rounded-lg border border-fg/10 bg-bg px-3 py-2">
+              <p data-testid="kpi-closing7" className="text-xl font-semibold tabular-nums" suppressHydrationWarning>
+                {kpis.closingWithin7}
+              </p>
+              <p className="mt-0.5 text-xs leading-snug text-muted">{t.kpiClosing7}</p>
+            </div>
+          </div>
         </div>
         <div className="border-t border-fg/10 pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
           <p className="text-5xl font-semibold tabular-nums" suppressHydrationWarning>
@@ -108,6 +132,10 @@ function Home() {
           </p>
         </div>
       </section>
+
+      <SubscribeBar origin={origin} />
+
+      <ClosingSoonStrip strip={closing} />
 
       <ReminderPanel />
 

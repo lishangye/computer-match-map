@@ -1,4 +1,4 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
@@ -40,7 +40,7 @@ function ContestListPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { t, lang } = useI18n();
-  const { signedIn, ready, slugs, hiddenSlugs, catalog } = useAtlas();
+  const { ready, slugs, hiddenSlugs, catalog } = useAtlas();
   const [draft, setDraft] = useState(search.q ?? "");
   const [pending, setPending] = useState(false);
 
@@ -204,15 +204,7 @@ function ContestListPage() {
         </button>
       </div>
 
-      {search.saved && !signedIn && ready ? (
-        <div className="rounded-card border border-dashed border-fg/15 px-4 py-12 text-center">
-          <h2 className="text-lg font-semibold">{t.savedTitle}</h2>
-          <p className="mt-2 text-sm text-muted">{t.savedEmptyBody}</p>
-          <Link to="/login" search={{ lang }} className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent">
-            {t.signIn}
-          </Link>
-        </div>
-      ) : pending || (search.saved && signedIn && !ready) ? (
+      {pending || (search.saved && !ready) ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
           <ContestSkeleton />
           <ContestSkeleton />

@@ -9,6 +9,7 @@ import { TrustBadge, TrustWarning } from "@/components/trust-badge";
 import { SourceList } from "@/components/source-list";
 import { FeedbackForm } from "@/components/feedback-form";
 import { contestIcsEvents, downloadIcs, formatPhaseWhen, isEnded, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
+import { buildContestGoogleEventUrl, feedPath } from "@/lib/calendar-links";
 import { contestForDetail } from "@/lib/catalog-source";
 import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
@@ -111,7 +112,13 @@ function ContestDetail() {
     contest.audience === "middle" ? t.audMiddle : contest.audience === "college" ? t.audCollege : t.audOpen;
   const related = relatedContests(catalog, contest);
   const phases = timelinePhases(contest);
-
+  const googleEventUrl = buildContestGoogleEventUrl({
+    contest,
+    lang,
+    phaseLabel: (phase) => t.phase[phase] ?? phase,
+    today,
+  });
+  const contestIcsHref = feedPath(lang, { slug: contest.slug });
 
   const exportAll = () => {
     downloadIcs(`${contest.slug}.ics`, contestIcsEvents(contest, lang, (phase) => t.phase[phase] ?? phase));
@@ -142,6 +149,25 @@ function ContestDetail() {
             {t.official}
           </a>
           <FavoriteButton slug={contest.slug} />
+          {googleEventUrl ? (
+            <a
+              href={googleEventUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              data-testid="contest-google-calendar"
+              className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm font-medium text-fg"
+            >
+              {t.addGoogleCalendar}
+            </a>
+          ) : null}
+          <a
+            href={contestIcsHref}
+            download
+            data-testid="contest-apple-outlook-ics"
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm font-medium text-fg"
+          >
+            {t.appleOutlookIcs}
+          </a>
           {contest.extra_links.map((link) => (
             <a
               key={link.href}

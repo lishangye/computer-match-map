@@ -6,6 +6,15 @@ import { addFavorite, getMyAtlas, toggleFavorite } from "@/lib/atlas.functions";
 import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
 import { catalogAfterRefreshFailure, catalogForRender } from "@/lib/catalog-source";
 import { publicContests } from "@/lib/contest";
+import {
+  addGuestFavorite,
+  clearGuestFavorites,
+  guestFavoritesStorage,
+  mergeFavoriteSlugs,
+  readGuestFavorites,
+  toggleGuestFavorite,
+  writeGuestFavorites,
+} from "@/lib/guest-favorites";
 
 type Role = "admin" | "user" | null;
 
@@ -45,13 +54,31 @@ export function AtlasProvider({
   const fromStoreRef = useRef(initial.fromStore);
   const [role, setRole] = useState<Role>(null);
   const [slugs, setSlugs] = useState<string[]>([]);
+  const [guestSlugs, setGuestSlugs] = useState<string[]>([]);
+  const [guestLoaded, setGuestLoaded] = useState(false);
   const [hiddenSlugs, setHiddenSlugs] = useState<string[]>(initialHiddenSlugs);
   const [catalog, setCatalog] = useState<Contest[]>(initial.catalog);
   const [catalogReady, setCatalogReady] = useState(initial.fromStore);
   const [ready, setReady] = useState(false);
   const [catalogTick, setCatalogTick] = useState(0);
 
+  const catalogSlugsRef = useRef<Set<string>>(new Set(initial.catalog.map((contest) => contest.slug)));
+  const guestSlugsRef = useRef<string[]>([]);
+
   const refreshCatalog = useCallback(() => setCatalogTick((n) => n + 1), []);
+
+  useEffect(() => {
+    catalogSlugsRef.current = new Set(catalog.map((contest) => contest.slug));
+  }, [catalog]);
+
+  // Guest favorites are browser state, so they load only after mount. The
+  // initial state is deliberately empty so SSR and the first client paint agree.
+  useEffect(() => {
+    const loaded = readGuestFavorites(guestFavoritesStorage(), catalogSlugsRef.current);
+    guestSlugsRef.current = loaded;
+    setGuestSlugs(loaded);
+    setGuestLoaded(true);
+  }, []);
 
   useEffect(() => {
     let cancel = false;
@@ -82,7 +109,7 @@ export function AtlasProvider({
   const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending || !guestLoaded) return;
     if (!userId) {
       setRole(null);
       setSlugs([]);
@@ -91,23 +118,52 @@ export function AtlasProvider({
     }
     let cancel = false;
     setReady(false);
-    getMyAtlas()
-      .then((me) => {
+    const storage = guestFavoritesStorage();
+
+    const loadAndMerge = async () => {
+      const me = await getMyAtlas();
+      if (cancel) return;
+      // Read guest favorites at sign-in time, not from initial state: another
+      // tab or the pre-login click may have written them after mount. Each add
+      // is idempotent (`on conflict do nothing`), and the storage key is
+      // cleared as soon as the merge succeeds so later signed-in removals are
+      // never resurrected by a reload of an empty list.
+      const guest = readGuestFavorites(storage, catalogSlugsRef.current);
+      let merged: string[] = [];
+      if (guest.length > 0) {
+        const results = await Promise.allSettled(
+          guest.map((slug) => addFavorite({ data: slug })),
+        );
         if (cancel) return;
-        setRole(me.role);
-        setSlugs(me.slugs);
-        setReady(true);
-      })
-      .catch(() => {
-        if (cancel) return;
-        setRole(null);
-        setSlugs([]);
-        setReady(true);
-      });
+        const succeeded: string[] = [];
+        const failed: string[] = [];
+        guest.forEach((slug, index) => {
+          if (results[index]?.status === "fulfilled") succeeded.push(slug);
+          else failed.push(slug);
+        });
+        if (succeeded.length > 0) {
+          merged = succeeded;
+          if (failed.length === 0) clearGuestFavorites(storage);
+          else writeGuestFavorites(storage, failed, catalogSlugsRef.current);
+          guestSlugsRef.current = failed;
+          setGuestSlugs(failed);
+        }
+      }
+      setRole(me.role);
+      setSlugs(mergeFavoriteSlugs(me.slugs, merged));
+      setReady(true);
+    };
+
+    void loadAndMerge().catch(() => {
+      if (cancel) return;
+      setRole(null);
+      setSlugs([]);
+      setReady(true);
+    });
     return () => {
       cancel = true;
     };
-  }, [isPending, userId]);
+  }, [guestLoaded, isPending, userId]);
 
   /**
    * Idempotent add, for bulk operations like importing an exported saved list.
@@ -128,7 +184,13 @@ export function AtlasProvider({
    */
   const addSaved = useCallback(
     (slug: string) => {
-      if (!userId) return;
+      if (!userId) {
+        const next = addGuestFavorite(guestSlugsRef.current, slug, catalogSlugsRef.current);
+        const saved = writeGuestFavorites(guestFavoritesStorage(), next, catalogSlugsRef.current);
+        guestSlugsRef.current = saved;
+        setGuestSlugs(saved);
+        return;
+      }
       setSlugs((current) => (current.includes(slug) ? current : [slug, ...current]));
       void addFavorite({ data: slug })
         .then(() => setSlugs((current) => (current.includes(slug) ? current : [slug, ...current])))
@@ -144,7 +206,13 @@ export function AtlasProvider({
 
   const toggle = useCallback(
     (slug: string) => {
-      if (!userId) return;
+      if (!userId) {
+        const next = toggleGuestFavorite(guestSlugsRef.current, slug, catalogSlugsRef.current);
+        const saved = writeGuestFavorites(guestFavoritesStorage(), next, catalogSlugsRef.current);
+        guestSlugsRef.current = saved;
+        setGuestSlugs(saved);
+        return;
+      }
       setSlugs((current) => (current.includes(slug) ? current.filter((item) => item !== slug) : [slug, ...current]));
       void toggleFavorite({ data: slug })
         .then((result) => {
@@ -162,13 +230,16 @@ export function AtlasProvider({
     [userId],
   );
 
+  const effectiveSlugs = userId ? slugs : guestSlugs;
+  const effectiveReady = isPending ? false : userId ? ready : guestLoaded;
+
   const value = useMemo<AtlasValue>(
     () => ({
       authPending: isPending,
       signedIn: Boolean(user),
-      ready: isPending ? false : ready,
+      ready: effectiveReady,
       role,
-      slugs,
+      slugs: effectiveSlugs,
       hiddenSlugs,
       catalog,
       catalogReady,
@@ -176,7 +247,7 @@ export function AtlasProvider({
       toggle,
       refreshCatalog,
     }),
-    [addSaved, catalog, catalogReady, hiddenSlugs, isPending, ready, refreshCatalog, role, slugs, toggle, user],
+    [addSaved, catalog, catalogReady, effectiveReady, effectiveSlugs, hiddenSlugs, isPending, refreshCatalog, role, toggle, user],
   );
 
   return <AtlasContext.Provider value={value}>{children}</AtlasContext.Provider>;
