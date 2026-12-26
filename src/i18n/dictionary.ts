@@ -197,6 +197,7 @@ export type Dict = {
   displayName: string;
   continueWith: string;
   authError: string;
+  loginInvalidEmail: string;
   alreadyIn: string;
   goAccount: string;
   forgotTitle: string;
@@ -666,6 +667,7 @@ export const dictionary: Record<Lang, Dict> = {
     displayName: "怎么称呼你",
     continueWith: "继续使用",
     authError: "没成功。检查邮箱和密码，或稍后再试。",
+    loginInvalidEmail: "请填写完整的邮箱地址。",
     alreadyIn: "你已经登录了",
     goAccount: "去账号页",
     forgotTitle: "找回密码",
@@ -1220,6 +1222,7 @@ export const dictionary: Record<Lang, Dict> = {
     displayName: "Name",
     continueWith: "Continue with",
     authError: "That didn't work. Check the email and password, or try again.",
+    loginInvalidEmail: "Enter a complete email address.",
     alreadyIn: "You're already signed in",
     goAccount: "Go to account",
     forgotTitle: "Forgot password",
