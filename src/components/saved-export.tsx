@@ -80,6 +80,8 @@ export function SavedExportBar({ className }: Props) {
           type="file"
           accept="application/json,.json"
           className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
