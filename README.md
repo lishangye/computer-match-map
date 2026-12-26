@@ -11,7 +11,7 @@ Bilingual (zh-CN / en) computer-contest atlas covering algorithms, AI & data sci
 
 - Contest catalog with filters (category, audience, team/venue format, status, month, search)
 - Contest detail pages (rules, focus, awards, season timeline, sites, related contests, `.ics` export)
-- Calendar view and bilingual UI (`localStorage` key `atlas-lang`, or `?lang=zh` / `?lang=en`)
+- Calendar view and bilingual UI (defaults to English; `localStorage` key `atlas-lang`, or `?lang=zh` / `?lang=en`)
 - Accounts: email/password via Better Auth 1.7 (sign-up, sign-in, password reset, self-service account management)
 - Per-user favorites and private notes
 - Separate **Admin Console** (`/admin-console`) for users, sessions, notices, contests CRUD, API tokens, audit logs

@@ -57,15 +57,15 @@ function withOrigin(path: string, origin: string | undefined): string {
  * Query params describe a view of the same page, and a canonical that carried
  * them would split one page's ranking across every filter combination. The
  * language alternates are the deliberate exception — they build on
- * `withOrigin` instead, since `?lang=en` is the whole point of the pair.
+ * `withOrigin` instead, since `?lang=zh` is the whole point of the pair.
  */
 export function absoluteUrl(path: string, origin?: string): string {
   return withOrigin(path.split("?")[0]!.split("#")[0]!, origin);
 }
 
-/** The `zh` / `en` pair of alternate URLs for a path, plus `x-default`. */
+/** The `zh` / `en` pair of alternate URLs for a path; `en` is the bare default. */
 export function alternates(path: string, origin?: string): { zh: string; en: string } {
-  const zh = absoluteUrl(path, origin);
-  const en = withOrigin(`${path}${path.includes("?") ? "&" : "?"}lang=en`, origin);
+  const en = absoluteUrl(path, origin);
+  const zh = withOrigin(`${path}${path.includes("?") ? "&" : "?"}lang=zh`, origin);
   return { zh, en };
 }

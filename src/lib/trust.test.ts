@@ -93,9 +93,10 @@ describe("trustSignals", () => {
     assert.equal(trustSignals({ updatedAt: "banana", verifiedAt: "banana" }, "zh", TODAY).verdict, "unknown");
   });
 
-  it("formats the update day per language", () => {
+  it("formats the update day per language and defaults to English", () => {
     const s = trustSignals({ updatedAt: "2026-10-01 04:00:00+00" }, "en", TODAY);
     assert.equal(s.updatedLabel, "Oct 1, 2026");
+    assert.equal(trustSignals({ updatedAt: "2026-10-01 04:00:00+00" }, undefined, TODAY).updatedLabel, "Oct 1, 2026");
     assert.equal(trustSignals({ updatedAt: "2026-10-01 04:00:00+00" }, "zh", TODAY).updatedLabel, "2026年10月1日");
   });
 });

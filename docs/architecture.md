@@ -31,7 +31,7 @@ Nitro / Vite SSR server
 |---------|--------|
 | Contest catalog (runtime) | DB table `contests` (JSONB `payload` + index columns) |
 | Contest seed | `src/data/contests.ts` — imported only when `contests` is empty (`ensureSeeded`) |
-| UI strings | `src/i18n/dictionary.ts` |
+| UI strings | `src/i18n/dictionary.ts` — default language is English (`en`); `?lang=zh` or `localStorage["atlas-lang"]` selects Chinese |
 | Contest status | Derived in `src/lib/contest.ts` (`statusOf`) using Asia/Shanghai “today” |
 | Public contest visibility | Hidden rows plus contests with `statusOf(contest, todayISO()) === "ended"` are filtered at request time (`listPublic` / `getPublicBySlug` and client pages); Admin Console and Agent API keep using `listAll` / `getBySlug` so ended rows remain editable/readable |
 | User identity | Better Auth tables (`user`, `session`, `account`, `verification`) |

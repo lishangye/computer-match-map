@@ -53,8 +53,10 @@ const FEED_CACHE = "public, max-age=900";
 export const Route = createFileRoute("/feed.xml")({
   server: {
     handlers: {
-      GET: async () => {
-        const { body, origin } = await feedPayload("zh", "rss");
+      GET: async ({ request }) => {
+        const url = new URL(request.url);
+        const lang = url.searchParams.get("lang") === "zh" ? "zh" : "en";
+        const { body, origin } = await feedPayload(lang, "rss");
         return new Response(body, {
           headers: {
             "content-type": 'application/rss+xml; charset="utf-8"',

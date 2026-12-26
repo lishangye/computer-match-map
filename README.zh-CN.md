@@ -11,7 +11,7 @@
 
 - 赛事目录与筛选（类型、对象、个人/组队、线上/线下、状态、月份、搜索）
 - 详情页（赛制、考察内容、奖项、时间线、站点、相关比赛、`.ics` 导出）
-- 年历视图与中英界面切换（`localStorage` 键 `atlas-lang`，或 `?lang=zh` / `?lang=en`）
+- 年历视图与中英界面切换（默认英文；`localStorage` 键 `atlas-lang`，或 `?lang=zh` / `?lang=en`）
 - 账号：基于 Better Auth 1.7 的邮箱/密码体系（注册、登录、找回密码、账号自助管理）
 - 按账号存储的收藏与私人备忘
 - 独立 **管理控制台**（`/admin-console`）：用户、会话、公告、赛事 CRUD、API Token、审计日志

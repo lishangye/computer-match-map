@@ -146,7 +146,7 @@ function requireValue(argv, index, option) {
 }
 
 export function parseArgs(argv) {
-  const args = { dryRun: false, today: undefined, lang: "zh", siteUrl: undefined };
+  const args = { dryRun: false, today: undefined, lang: "en", siteUrl: undefined };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") args.dryRun = true;
@@ -254,7 +254,7 @@ export async function dispatchReminders(options) {
   const {
     sql,
     today = todayISO(),
-    lang = "zh",
+    lang = "en",
     siteUrl = (process.env.ATLAS_PUBLIC_ORIGIN ?? "").trim() || "http://localhost:8080",
     dryRun = false,
     fetchImpl = globalThis.fetch,

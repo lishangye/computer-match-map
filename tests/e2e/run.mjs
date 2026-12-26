@@ -244,22 +244,190 @@ async function suiteRoutes(browser) {
   }
 }
 
+// ============================================== 1b. language default + toggle
+
+async function suiteLanguage(browser) {
+  group("language default and toggle");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+  const read = () =>
+    page.evaluate(() => ({
+      htmlLang: document.documentElement.lang,
+      urlLang: new URL(location.href).searchParams.get("lang"),
+      stored: localStorage.getItem("atlas-lang"),
+      heading: document.querySelector("h1")?.innerText?.trim() ?? "",
+      toggle:
+        [...document.querySelectorAll("header button")]
+          .map((button) => (button.textContent ?? "").trim())
+          .find((label) => label === "中文" || label === "English") ?? "",
+    }));
+
+  const waitFor = (lang, headingPart) =>
+    page
+      .waitForFunction(
+        ({ expectedLang, part }) =>
+          document.documentElement.lang === expectedLang &&
+          (document.querySelector("h1")?.innerText ?? "").includes(part),
+        { expectedLang: lang, part: headingPart },
+        { timeout: 15000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+
+  try {
+    const defaultHtml = await fetchText("/");
+    record(
+      "language",
+      "default SSR html lang is en",
+      /<html[^>]*lang="en"/i.test(defaultHtml),
+      defaultHtml.match(/<html[^>]*>/i)?.[0] ?? "none",
+    );
+    record("language", "default SSR body renders English", /<h1[^>]*>Contest Atlas<\/h1>/.test(defaultHtml));
+
+    const zhHtml = await fetchText("/?lang=zh");
+    record(
+      "language",
+      "?lang=zh SSR html lang is zh-CN",
+      /<html[^>]*lang="zh-CN"/i.test(zhHtml),
+      zhHtml.match(/<html[^>]*>/i)?.[0] ?? "none",
+    );
+    record("language", "?lang=zh SSR body renders Chinese", /<h1[^>]*>赛图<\/h1>/.test(zhHtml));
+
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    let state = await read();
+    record(
+      "language",
+      "default UI is English with no stored preference",
+      state.htmlLang === "en" &&
+        state.heading === "Contest Atlas" &&
+        state.stored === null &&
+        state.urlLang === null,
+      JSON.stringify(state),
+    );
+    record("language", "default header toggle offers 中文", state.toggle === "中文", state.toggle);
+
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    const toZh = await waitFor("zh-CN", "赛图");
+    state = await read();
+    record(
+      "language",
+      "header toggle switches English to Chinese",
+      toZh &&
+        state.htmlLang === "zh-CN" &&
+        state.heading.includes("赛图") &&
+        state.stored === "zh" &&
+        state.urlLang === "zh",
+      JSON.stringify(state),
+    );
+    record("language", "Chinese header toggle offers English", state.toggle === "English", state.toggle);
+
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const reloadZh = await waitFor("zh-CN", "赛图");
+    state = await read();
+    record(
+      "language",
+      "Chinese survives a reload",
+      reloadZh && state.htmlLang === "zh-CN" && state.heading.includes("赛图") && state.stored === "zh",
+      JSON.stringify(state),
+    );
+
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const storedZh = await waitFor("zh-CN", "赛图");
+    state = await read();
+    record(
+      "language",
+      "localStorage Chinese persists without a query",
+      storedZh &&
+        state.htmlLang === "zh-CN" &&
+        state.urlLang === null &&
+        state.heading.includes("赛图") &&
+        state.stored === "zh",
+      JSON.stringify(state),
+    );
+
+    await page.getByRole("button", { name: "English", exact: true }).click();
+    const toEn = await waitFor("en", "Contest Atlas");
+    state = await read();
+    record(
+      "language",
+      "header toggle switches Chinese to English",
+      toEn &&
+        state.htmlLang === "en" &&
+        state.heading === "Contest Atlas" &&
+        state.stored === "en" &&
+        state.urlLang === "en",
+      JSON.stringify(state),
+    );
+
+    await page.evaluate(() => localStorage.setItem("atlas-lang", "zh"));
+    await page.goto(`${BASE}/?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const queryEn = await waitFor("en", "Contest Atlas");
+    state = await read();
+    record(
+      "language",
+      "?lang=en overrides stored Chinese",
+      queryEn &&
+        state.htmlLang === "en" &&
+        state.urlLang === "en" &&
+        state.heading === "Contest Atlas" &&
+        state.stored === "zh",
+      JSON.stringify(state),
+    );
+
+    await page.evaluate(() => localStorage.setItem("atlas-lang", "en"));
+    await page.goto(`${BASE}/?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const queryZh = await waitFor("zh-CN", "赛图");
+    state = await read();
+    record(
+      "language",
+      "?lang=zh overrides stored English",
+      queryZh &&
+        state.htmlLang === "zh-CN" &&
+        state.urlLang === "zh" &&
+        state.heading.includes("赛图") &&
+        state.stored === "en",
+      JSON.stringify(state),
+    );
+
+    record(
+      "language",
+      "console clean across language checks",
+      errors.length === 0,
+      [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160),
+    );
+  } catch (err) {
+    record("language", "language suite", false, err.message.slice(0, 160));
+  } finally {
+    await context.close();
+  }
+}
+
 // ================================================================= 2. SEO head
 
 async function suiteSeo() {
   group("seo head (raw SSR HTML, as a crawler sees it)");
 
+  // Default SSR/head is English; Chinese is opt-in through ?lang=zh.
   const PAGES = [
-    ["/", /赛图|Contest Atlas/],
-    ["/contest", /赛事|Contests/],
-    ["/calendar", /年历|Year/],
-    ["/archive", /历史归档|Archive/],
-    ["/submit", /投稿|Submit/],
-    ["/about", /关于|About/],
-    ["/login", /登录|Sign in/],
-    ["/forgot-password", /找回密码|Forgot/],
-    ["/reset-password", /密码|password/],
-    ["/contest/lanqiao", /蓝桥杯|Lanqiao/],
+    ["/", /^Contest Atlas/],
+    ["/contest", /Contest list/],
+    ["/calendar", /Schedule year/],
+    ["/archive", /Archive/],
+    ["/submit", /Submit a contest/],
+    ["/about", /About/],
+    ["/login", /Sign in/],
+    ["/forgot-password", /Forgot password/],
+    ["/reset-password", /Set a new password/],
+    ["/contest/lanqiao", /Lanqiao Cup/],
   ];
   const titles = new Map();
   for (const [path, pattern] of PAGES) {
@@ -268,6 +436,8 @@ async function suiteSeo() {
     record("seo", `${path} title present and unique-ish`, pattern.test(title), title);
     record("seo", `${path} title is not a duplicate`, !titles.has(title), `also used by ${titles.get(title) ?? "-"}`);
     titles.set(title, path);
+
+    record("seo", `${path} html lang is en by default`, /<html[^>]*lang="en"/i.test(html), html.match(/<html[^>]*>/i)?.[0] ?? "no html tag");
 
     const canonical = html.match(/<link[^>]+rel="canonical"[^>]*href="([^"]+)"/i)?.[1];
     // Canonical must be absolute AND on this origin. A protocol-relative or
@@ -278,6 +448,23 @@ async function suiteSeo() {
 
     const hreflangs = [...html.matchAll(/hreflang="([^"]+)"/gi)].map((m) => m[1]);
     record("seo", `${path} has zh-CN/en/x-default`, hreflangs.join(",") === "zh-CN,en,x-default", hreflangs.join(",") || "none");
+
+    const linkTags = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]);
+    const hrefFor = (hreflang) => {
+      const tag = linkTags.find(
+        (tag) => /rel="alternate"/i.test(tag) && new RegExp(`hreflang="${hreflang}"`, "i").test(tag),
+      );
+      return tag?.match(/href="([^"]+)"/i)?.[1] ?? "";
+    };
+    const enHref = hrefFor("en");
+    const zhHref = hrefFor("zh-CN");
+    const xDefaultHref = hrefFor("x-default");
+    record(
+      "seo",
+      `${path} en/x-default is the bare path and zh carries ?lang=zh`,
+      Boolean(canonical) && canonical === enHref && canonical === xDefaultHref && zhHref === `${canonical}?lang=zh`,
+      `canonical=${canonical ?? "none"} en=${enHref} zh=${zhHref} x-default=${xDefaultHref}`,
+    );
   }
 
   // The regression this suite was written for.
@@ -354,6 +541,17 @@ async function suiteIcs() {
 
   const en = await fetchText("/api/ics?lang=en");
   record("ics", "language changes the titles", en !== text);
+
+  const defaultIcsRes = await fetch(`${BASE}/api/ics`);
+  const defaultIcs = await defaultIcsRes.text();
+  record(
+    "ics",
+    "omitting lang defaults to the English calendar",
+    (defaultIcsRes.headers.get("content-disposition") ?? "").includes("atlas-en.ics"),
+    defaultIcsRes.headers.get("content-disposition") ?? "",
+  );
+  record("ics", "default calendar carries English contest copy", defaultIcs.includes("Lanqiao Cup"), "Lanqiao Cup");
+  record("ics", "explicit ?lang=zh still overrides the default", (full.headers.get("content-disposition") ?? "").includes("atlas-zh.ics") && text !== en, full.headers.get("content-disposition") ?? "");
 
   const bad = await fetchText("/api/ics?month=99&year=2030");
   record("ics", "an empty selection returns a valid empty calendar", bad.startsWith("BEGIN:VCALENDAR") && !bad.includes("BEGIN:VEVENT"));
@@ -609,10 +807,10 @@ async function suiteSignedIn(browser) {
   await page.goto(`${BASE}/saved`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2500);
   const body = (await page.locator("body").innerText()).replace(/\s+/g, " ");
-  record("signed in", "export bar renders", /导出与导出|Export & import|导出与导入/.test(body), body.slice(0, 70));
+  record("signed in", "export bar renders", /Export & import/.test(body), body.slice(0, 70));
   await page.screenshot({ path: `${SHOTS}/e2e-saved-export.png` });
 
-  const savedCount = (body.match(/我的收藏\s*(\d+)\s*场/) ?? [])[1] ?? "0";
+  const savedCount = (body.match(/Saved contests\s+(\d+)\s+contests?/) ?? [])[1] ?? "0";
   record("signed in", "at least one contest is saved", Number(savedCount) > 0, `${savedCount}`);
 
   async function download(textMatch) {
@@ -628,11 +826,11 @@ async function suiteSignedIn(browser) {
 
   try {
     const ics = await download(/导出日历|Export calendar/);
-    record("signed in", "ICS filename is dated and tagged", /^contest-atlas-saved-(zh|en)-\d{4}-\d{2}-\d{2}\.ics$/.test(ics.name), ics.name);
+    record("signed in", "ICS filename is dated and tagged for the default language", /^contest-atlas-saved-en-\d{4}-\d{2}-\d{2}\.ics$/.test(ics.name), ics.name);
     record("signed in", "ICS is a calendar with events", ics.content.startsWith("BEGIN:VCALENDAR") && ics.content.includes("BEGIN:VEVENT"));
 
     const json = await download(/导出数据|Export data/);
-    record("signed in", "JSON filename is dated and tagged", /^contest-atlas-saved-(zh|en)-\d{4}-\d{2}-\d{2}\.json$/.test(json.name), json.name);
+    record("signed in", "JSON filename is dated and tagged for the default language", /^contest-atlas-saved-en-\d{4}-\d{2}-\d{2}\.json$/.test(json.name), json.name);
     const doc = JSON.parse(json.content);
     record("signed in", "JSON declares a schema version", doc.schemaVersion === 1, `v=${doc.schemaVersion}`);
     record("signed in", "JSON slugs are all routable", doc.slugs.every((s) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)), doc.slugs.join(","));
@@ -651,7 +849,7 @@ async function suiteSignedIn(browser) {
     }
     await page.goto(`${BASE}/saved`, { waitUntil: "domcontentloaded" });
     await settle(page);
-    const emptied = (await page.locator("body").innerText()).includes("还没有收藏");
+    const emptied = (await page.locator("body").innerText()).includes("Nothing saved yet");
     record("signed in", "the saved list can be emptied", emptied);
 
     await page.locator('input[type="file"]').first().setInputFiles(json.file);
@@ -667,7 +865,7 @@ async function suiteSignedIn(browser) {
     await page.goto(`${BASE}/saved`, { waitUntil: "domcontentloaded" });
     await settle(page);
     const persisted = (await page.locator("body").innerText()).replace(/\s+/g, " ");
-    const afterCount = Number(persisted.match(/我的收藏\s*(\d+)\s*场/)?.[1] ?? "0");
+    const afterCount = Number(persisted.match(/Saved contests\s+(\d+)\s+contests?/)?.[1] ?? "0");
     record(
       "signed in",
       "imported favorites survive a reload (persisted, not just optimistic)",
@@ -679,7 +877,7 @@ async function suiteSignedIn(browser) {
     record(
       "signed in",
       "the reloaded list is not the empty state",
-      !persisted.includes("还没有收藏"),
+      !persisted.includes("Nothing saved yet"),
       persisted.slice(0, 60),
     );
   } catch (err) {
@@ -1455,6 +1653,9 @@ async function suiteFeeds() {
   record("feeds", "rss uses RFC 822 dates, not ISO", rssItems === 0 || /<pubDate>[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4}/.test(rssText), `${rssItems} items`);
   record("feeds", "rss advertises itself with rel=self", rssText.includes('rel="self"'));
   record("feeds", "rss item links are absolute", !/<link>\/(?!\/)/.test(rssText));
+  record("feeds", "rss defaults to English", rssText.includes("<language>en</language>"), rssText.match(/<language>[^<]*<\/language>/)?.[0] ?? "none");
+  const rssZh = await fetchText("/feed.xml?lang=zh");
+  record("feeds", "rss honors ?lang=zh", rssZh.includes("<language>zh-CN</language>"), rssZh.match(/<language>[^<]*<\/language>/)?.[0] ?? "none");
 
   record("feeds", "rss does not advertise ended contest pages", !/\/contest\/(noi|csp|noip|c4|nscscc|ciscn|cnsoftbei|baidu-star)\b/.test(rssText), "");
 
@@ -1463,6 +1664,7 @@ async function suiteFeeds() {
   record("feeds", "atom content-type is application/atom+xml", (atom.headers.get("content-type") ?? "").includes("application/atom+xml"), atom.headers.get("content-type") ?? "");
   record("feeds", "atom document is balanced", xmlIsBalanced(atomText));
   record("feeds", "atom is in the Atom namespace", atomText.includes('xmlns="http://www.w3.org/2005/Atom"'));
+  record("feeds", "atom defaults to English", atomText.includes('xml:lang="en"'), atomText.match(/xml:lang="[^"]*"/)?.[0] ?? "none");
   const atomEntries = (atomText.match(/<entry>/g) ?? []).length;
   record("feeds", "atom uses ISO 8601 dates", atomEntries === 0 || /<updated>\d{4}-\d{2}-\d{2}T/.test(atomText), `${atomEntries} entries`);
   record("feeds", "atom does not advertise ended contest pages", !/\/contest\/(noi|csp|noip|c4|nscscc|ciscn|cnsoftbei|baidu-star)\b/.test(atomText), "");
@@ -1665,7 +1867,7 @@ async function suiteSources(browser) {
       await page.goto(`${BASE}/admin-console/sources`, { waitUntil: "domcontentloaded", timeout: 30000 });
       await settle(page);
       const consoleText = (await page.locator("body").innerText()).replace(/\s+/g, " ");
-      record("sources", "the source console renders", consoleText.includes("信息源头"), consoleText.slice(0, 60));
+      record("sources", "the source console renders", consoleText.includes("Information sources"), consoleText.slice(0, 60));
       // The console is entirely client-rendered off server functions, so
       // `settle()` is not enough -- it waits for load, not for the queries.
       const gotRows = await page
@@ -1832,6 +2034,7 @@ async function launchBrowser() {
 const browser = await launchBrowser();
 try {
   await suiteRoutes(browser);
+  await suiteLanguage(browser);
   await suiteSeo();
   await suiteIcs();
   await suitePublicVisibility();

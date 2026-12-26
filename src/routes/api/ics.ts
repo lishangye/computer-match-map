@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/ics")({
     handlers: {
       GET: async ({ request }) => {
         const url = new URL(request.url);
-        const lang: Lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
+        const lang: Lang = url.searchParams.get("lang") === "zh" ? "zh" : "en";
         const t = dictionary[lang];
         const phaseLabel = (phase: keyof typeof t.phase) => t.phase[phase] ?? phase;
         const catalog = await listPublicContests();

@@ -26,11 +26,11 @@ export const Route = createFileRoute("/sitemap.xml")({
         const entries: Entry[] = paths.map((path) => {
           const { zh, en } = alternates(path, origin);
           return {
-            loc: zh,
+            loc: en,
             alternates: [
               { hreflang: "zh-CN", href: zh },
               { hreflang: "en", href: en },
-              { hreflang: "x-default", href: zh },
+              { hreflang: "x-default", href: en },
             ],
           };
         });

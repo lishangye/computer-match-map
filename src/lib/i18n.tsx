@@ -13,16 +13,16 @@ type I18nValue = {
 const I18nContext = createContext<I18nValue | null>(null);
 
 function readInitial(): Lang {
-  if (typeof window === "undefined") return "zh";
+  if (typeof window === "undefined") return "en";
   const query = new URLSearchParams(window.location.search).get("lang");
   if (query === "en" || query === "zh") return query;
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved === "en" || saved === "zh") return saved;
-  return "zh";
+  return "en";
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("zh");
+export function I18nProvider({ children, initialLang = "en" }: { children: ReactNode; initialLang?: Lang }) {
+  const [lang, setLangState] = useState<Lang>(initialLang);
 
   useEffect(() => {
     const next = readInitial();

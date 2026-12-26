@@ -75,7 +75,7 @@ function stampToDay(value: string | undefined | null): string | null {
  */
 export function trustSignals(
   input: { updatedAt?: string | null; verifiedAt?: string | null },
-  lang: Lang = "zh",
+  lang: Lang = "en",
   today: string = todayISO(),
   staleAfterDays: number = STALE_AFTER_DAYS,
 ): TrustSignals {

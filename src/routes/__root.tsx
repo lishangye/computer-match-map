@@ -1,8 +1,9 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Contest } from "@/data/types";
+import type { Contest, Lang } from "@/data/types";
 import { AuthProvider } from "@/lib/auth/provider";
 import { I18nProvider } from "@/lib/i18n";
+import { dictionary } from "@/i18n/dictionary";
 import { AtlasProvider } from "@/lib/atlas-state";
 import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
 import { fetchSiteOrigin } from "@/lib/seo-loader";
@@ -34,9 +35,13 @@ export const Route = createRootRoute({
   // server HTML and the hydrated page on the same dates.
   loader: async ({
     location,
-  }): Promise<{ catalog: Contest[] | null; hiddenSlugs: string[]; origin: string }> => {
+  }): Promise<{ catalog: Contest[] | null; hiddenSlugs: string[]; origin: string; initialLang: Lang }> => {
+    // Read `?lang` on the server too, so the SSR body and <html lang> match the
+    // URL before hydration instead of flashing the default language first.
+    const queryLang = new URLSearchParams(location.searchStr).get("lang");
+    const initialLang: Lang = queryLang === "zh" ? "zh" : "en";
     if (location.pathname.startsWith("/api/")) {
-      return { catalog: null, hiddenSlugs: [], origin: "" };
+      return { catalog: null, hiddenSlugs: [], origin: "", initialLang };
     }
     const origin = await fetchSiteOrigin().catch(() => "");
     try {
@@ -44,18 +49,18 @@ export const Route = createRootRoute({
         listPublicContests(),
         listHiddenContestSlugs(),
       ]);
-      return { catalog, hiddenSlugs, origin };
+      return { catalog, hiddenSlugs, origin, initialLang };
     } catch (err) {
       console.error("[catalog] public read failed", err);
-      return { catalog: null, hiddenSlugs: [], origin };
+      return { catalog: null, hiddenSlugs: [], origin, initialLang };
     }
   },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "赛图 Contest Atlas" },
-      { name: "description", content: "计算机竞赛介绍与赛程。Contest introductions and schedules." },
+      { title: dictionary.en.seo.home.title },
+      { name: "description", content: dictionary.en.seo.home.desc },
       { name: "theme-color", content: "#0b0f14" },
     ],
     links: [
@@ -73,15 +78,16 @@ export const Route = createRootRoute({
 
 function RootDocument() {
   const data = Route.useLoaderData();
+  const htmlLang = data.initialLang === "zh" ? "zh-CN" : "en";
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html lang={htmlLang} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <I18nProvider>
+            <I18nProvider initialLang={data.initialLang}>
               <AtlasProvider storeCatalog={data.catalog} initialHiddenSlugs={data.hiddenSlugs}>
                 <Shell>
                   <Outlet />

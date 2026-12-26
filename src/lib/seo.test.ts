@@ -29,14 +29,14 @@ function linksOf(head: ReturnType<typeof seoHead>) {
   return new Map(head.links.map((link) => [link.rel + (link.hrefLang ? `:${link.hrefLang}` : ""), link.href]));
 }
 
-test("langOf defaults to zh and only accepts the two real languages", () => {
-  assert.equal(langOf(undefined), "zh");
+test("langOf defaults to en and only accepts the two real languages", () => {
+  assert.equal(langOf(undefined), "en");
   assert.equal(langOf({ lang: "en" }), "en");
   assert.equal(langOf({ lang: "zh" }), "zh");
   // Anything else must not become a third language with missing dictionary keys.
-  assert.equal(langOf({ lang: "fr" } as never), "zh");
-  assert.equal(langOf({ lang: "" } as never), "zh");
-  assert.equal(langOf({ lang: 42 } as never), "zh");
+  assert.equal(langOf({ lang: "fr" } as never), "en");
+  assert.equal(langOf({ lang: "" } as never), "en");
+  assert.equal(langOf({ lang: 42 } as never), "en");
 });
 
 test("every page produces exactly one title and one description", () => {
@@ -78,12 +78,12 @@ test("canonical plus the three hreflang alternates are always present and absolu
   }
 });
 
-test("the en alternate carries ?lang=en and zh does not", () => {
-  const links = linksOf(seoHead({ page: "contest", lang: "zh", path: "/contest", origin: ORIGIN }));
+test("the zh alternate carries ?lang=zh and en is the bare default", () => {
+  const links = linksOf(seoHead({ page: "contest", lang: "en", path: "/contest", origin: ORIGIN }));
   assert.equal(links.get("canonical"), `${ORIGIN}/contest`);
-  assert.equal(links.get("alternate:en"), `${ORIGIN}/contest?lang=en`);
-  assert.equal(links.get("alternate:zh-CN"), `${ORIGIN}/contest`);
-  // x-default points at the Chinese page, which is the site's primary language.
+  assert.equal(links.get("alternate:en"), `${ORIGIN}/contest`);
+  assert.equal(links.get("alternate:zh-CN"), `${ORIGIN}/contest?lang=zh`);
+  // x-default points at the English page, which is the site's primary language.
   assert.equal(links.get("alternate:x-default"), `${ORIGIN}/contest`);
 });
 
@@ -216,4 +216,11 @@ test("contestJsonLd is language-aware", () => {
   assert.notEqual(zh, en, "the two languages produced identical JSON-LD");
   assert.ok(zh.includes(noip.name_zh));
   assert.ok(en.includes(noip.name_en));
+});
+
+test("contestJsonLd declares the WebPage language", () => {
+  const zh = contestJsonLd(noip, "zh", "2026-10-01") as { "@graph": { inLanguage?: string }[] };
+  const en = contestJsonLd(noip, "en", "2026-10-01") as { "@graph": { inLanguage?: string }[] };
+  assert.equal(zh["@graph"][0]?.inLanguage, "zh-CN");
+  assert.equal(en["@graph"][0]?.inLanguage, "en");
 });

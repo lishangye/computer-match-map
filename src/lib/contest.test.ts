@@ -45,9 +45,9 @@ describe("freshnessOf", () => {
     assert.equal(freshnessOf({ updatedAt: "not a date" }, "2026-10-01"), null);
   });
 
-  it("formats the date per language", () => {
+  it("formats the default date in English", () => {
     const f = freshnessOf({ updatedAt: "2026-10-01 04:00:00+00" }, "2026-10-01");
-    assert.equal(f?.date, "2026年10月1日");
+    assert.equal(f?.date, "Oct 1, 2026");
   });
 });
 

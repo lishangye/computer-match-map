@@ -87,7 +87,7 @@ export function freshnessOf(contest: Pick<Contest, "updatedAt">, today = todayIS
     (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000,
   );
   return {
-    date: formatDay(day, "zh"),
+    date: formatDay(day, "en"),
     iso: day,
     staleDays: Number.isFinite(days) ? days : 0,
   };

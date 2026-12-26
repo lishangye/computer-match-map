@@ -99,7 +99,7 @@ export async function notifyContestChanged(input: {
       nameEn: input.nameEn,
       slug: input.slug,
       changes: input.changes,
-      lang: input.lang ?? "zh",
+      lang: input.lang ?? "en",
       siteUrl: input.siteUrl,
     });
     if (!draft) continue;
