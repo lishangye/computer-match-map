@@ -409,6 +409,58 @@ export type Dict = {
   sourceSearchPlaceholder: string;
   sourceTotal: string;
   sourceEmpty: string;
+
+  // ── SEO collections & public sources page ──
+  collectionClosingSoon: string;
+  collectionAi: string;
+  collectionCashPrizes: string;
+  collectionOnline: string;
+  collectionOpenToAll: string;
+  collectionClosingSoonTitle: string;
+  collectionClosingSoonIntro: string;
+  collectionAiTitle: string;
+  collectionAiIntro: string;
+  collectionCashPrizesTitle: string;
+  collectionCashPrizesIntro: string;
+  collectionOnlineTitle: string;
+  collectionOnlineIntro: string;
+  collectionOpenToAllTitle: string;
+  collectionOpenToAllIntro: string;
+  collectionOpenDirectory: string;
+  collectionStatContests: string;
+  collectionStatPrizePool: string;
+  collectionMore: string;
+  collectionEmptyTitle: string;
+  collectionEmptyIntro: string;
+  collectionEmptyBody: string;
+  collectionWindow14: string;
+  collectionWindowSoonest: string;
+  collectionWindowFallbackNote: string;
+  navSources: string;
+  collectionsFooter: string;
+  publicSourcesTitle: string;
+  publicSourcesIntro: string;
+  publicSourcesScopeNote: string;
+  publicSourcesKpiContests: string;
+  publicSourcesKpiVerified: string;
+  publicSourcesKpiSources: string;
+  publicSourcesKpiFirstParty: string;
+  publicSourcesKpiAggregator: string;
+  publicSourcesKpiLatestVerified: string;
+  publicSourcesKpiLatestUpdated: string;
+  publicSourcesKindBreakdown: string;
+  publicSourcesListTitle: string;
+  publicSourcesFilterKind: string;
+  publicSourcesFilterState: string;
+  publicSourcesAllKinds: string;
+  publicSourcesAllStates: string;
+  publicSourcesEmpty: string;
+  publicSourcesMethodologyTitle: string;
+  publicSourcesMethodologyBody: string;
+  publicSourcesSubmitLink: string;
+  publicSourcesAboutLink: string;
+  publicSourcesNotRecorded: string;
+  publicSourcesContestLink: string;
 };
 
 export const dictionary: Record<Lang, Dict> = {
@@ -834,6 +886,66 @@ export const dictionary: Record<Lang, Dict> = {
     sourceTotal: "共 {n} 条",
     sourceEmpty: "没有符合条件的源头。",
 
+    collectionClosingSoon: "即将截止",
+    collectionAi: "AI / 数据科学",
+    collectionCashPrizes: "现金奖金",
+    collectionOnline: "线上赛事",
+    collectionOpenToAll: "不限对象",
+    collectionClosingSoonTitle: "即将截止的计算机竞赛",
+    collectionClosingSoonIntro:
+      "按 Asia/Shanghai 日历日计算，先看未来 14 天内还有明确截止节点的公开赛事；如果不足 3 场，就改为列出最近有截止节点的赛事，并如实标明当前窗口。",
+    collectionAiTitle: "AI / 数据科学竞赛",
+    collectionAiIntro:
+      "聚焦 AI 与数据科学方向的公开计算机竞赛，按最近截止节点排序，方便安排报名、组队和备赛节奏。",
+    collectionCashPrizesTitle: "有现金奖金的计算机竞赛",
+    collectionCashPrizesIntro:
+      "这里只列官网或奖项说明中写明结构化美元现金奖的公开赛事，按奖池从高到低排序，并汇总当前现金奖池。",
+    collectionOnlineTitle: "线上计算机竞赛",
+    collectionOnlineIntro:
+      "无需到线下赛点、可以在线参加的公开计算机竞赛，按最近截止节点排序，适合跨校和跨地区参赛。",
+    collectionOpenToAllTitle: "不限对象可参加的计算机竞赛",
+    collectionOpenToAllIntro:
+      "不要求特定学生证或学校身份的公开计算机竞赛，按最近截止节点排序，任何人符合官网规则即可关注报名。",
+    collectionOpenDirectory: "在完整目录中筛选",
+    collectionStatContests: "本专题赛事",
+    collectionStatPrizePool: "现金奖池合计",
+    collectionMore: "继续看其他专题",
+    collectionEmptyTitle: "这个专题暂时没有赛事",
+    collectionEmptyIntro: "公开目录里目前没有符合条件的赛事。",
+    collectionEmptyBody: "可以先看完整赛事列表，或稍后再来。",
+    collectionWindow14: "未来 14 天截止",
+    collectionWindowSoonest: "最近有截止节点",
+    collectionWindowFallbackNote:
+      "未来 14 天内截止的赛事不足 3 场，因此这里改为列出最近有截止节点的赛事。",
+    navSources: "数据来源",
+    collectionsFooter: "专题",
+    publicSourcesTitle: "数据来源与核对状态",
+    publicSourcesIntro:
+      "赛图的公开数据口径：每场公开赛事登记了哪些信息来源、链接类型是什么、上次人工核对是哪天，以及有多少条最近没有核对或已经失效。",
+    publicSourcesScopeNote:
+      "这里只展示公开且尚未结束的赛事与公开来源链接；隐藏赛事、后台备注、操作者账号与邮箱不会出现在此页。",
+    publicSourcesKpiContests: "公开赛事",
+    publicSourcesKpiVerified: "已人工核对赛事",
+    publicSourcesKpiSources: "公开来源链接",
+    publicSourcesKpiFirstParty: "主办方来源",
+    publicSourcesKpiAggregator: "聚合站 / 第三方来源",
+    publicSourcesKpiLatestVerified: "最近核对日期",
+    publicSourcesKpiLatestUpdated: "最近目录更新",
+    publicSourcesKindBreakdown: "按来源类型统计",
+    publicSourcesListTitle: "公开赛事信息来源",
+    publicSourcesFilterKind: "按类型筛选",
+    publicSourcesFilterState: "按状态筛选",
+    publicSourcesAllKinds: "全部类型",
+    publicSourcesAllStates: "全部状态",
+    publicSourcesEmpty: "没有符合筛选条件的公开来源。",
+    publicSourcesMethodologyTitle: "口径与可信度",
+    publicSourcesMethodologyBody:
+      "主办方自己的页面优先；聚合站和第三方页面只是方便查看，不是权威信息。未人工核对过的链接始终显示为「未核对」，不会拿赛事更新时间冒充核对日期。发现遗漏或错误，可以投稿新比赛或查看关于页。",
+    publicSourcesSubmitLink: "投稿新比赛",
+    publicSourcesAboutLink: "关于赛图",
+    publicSourcesNotRecorded: "暂无记录",
+    publicSourcesContestLink: "赛事详情",
+
     seo: {
       home: {
         title: "赛图 Contest Atlas · 计算机竞赛介绍与赛程",
@@ -878,6 +990,30 @@ export const dictionary: Record<Lang, Dict> = {
       notFound: {
         title: "页面不存在 · 赛图 Contest Atlas",
         desc: "链接可能写错了，回首页或赛事列表。",
+      },
+      closingSoon: {
+        title: "即将截止的计算机竞赛 · 赛图 Contest Atlas",
+        desc: "按 Asia/Shanghai 日历查看未来 14 天内即将截止的公开计算机竞赛，按截止日期排序；如果不足 3 场则列出最近有截止节点的赛事。",
+      },
+      ai: {
+        title: "AI / 数据科学竞赛 · 赛图 Contest Atlas",
+        desc: "按截止日期查看公开的 AI 与数据科学计算机竞赛，包含报名与比赛时间、现金奖金与官网入口。",
+      },
+      cashPrizes: {
+        title: "有现金奖金的计算机竞赛 · 赛图 Contest Atlas",
+        desc: "汇总写明结构化现金奖金的公开计算机竞赛，按奖池从高到低排序并显示总现金奖池。",
+      },
+      online: {
+        title: "线上计算机竞赛 · 赛图 Contest Atlas",
+        desc: "按截止日期查看可以线上参加的公开计算机竞赛，适合跨地区参加并订阅赛程。",
+      },
+      openToAll: {
+        title: "不限对象可参加的计算机竞赛 · 赛图 Contest Atlas",
+        desc: "不要求学生证或特定学校身份的公开计算机竞赛，按截止日期排序，方便任何人查看报名时间。",
+      },
+      sources: {
+        title: "数据来源与核对状态 · 赛图 Contest Atlas",
+        desc: "查看赛图公开赛事的信息来源类型、主办方与第三方链接数量、人工核对状态与最近更新日期。",
       },
     },
   },
@@ -1303,6 +1439,66 @@ export const dictionary: Record<Lang, Dict> = {
     sourceTotal: "{n} total",
     sourceEmpty: "No sources match these filters.",
 
+    collectionClosingSoon: "Closing soon",
+    collectionAi: "AI & data science",
+    collectionCashPrizes: "Cash prizes",
+    collectionOnline: "Online contests",
+    collectionOpenToAll: "Open to all",
+    collectionClosingSoonTitle: "Computer contests closing soon",
+    collectionClosingSoonIntro:
+      "Public contests with an actionable deadline inside the next 14 days, counted on the Asia/Shanghai calendar. If fewer than 3 fall in that window, the page honestly switches to the soonest actionable deadlines.",
+    collectionAiTitle: "AI & data science contests",
+    collectionAiIntro:
+      "Public computer contests focused on AI and data science, ordered by their next actionable deadline so registration and preparation fit together.",
+    collectionCashPrizesTitle: "Computer contests with cash prizes",
+    collectionCashPrizesIntro:
+      "Only public contests with a structured USD cash prize stated in the awards, sorted highest prize pool first, with the combined pool shown above.",
+    collectionOnlineTitle: "Online computer contests",
+    collectionOnlineIntro:
+      "Public computer contests you can join online without travelling to a venue, ordered by their next actionable deadline.",
+    collectionOpenToAllTitle: "Computer contests open to all",
+    collectionOpenToAllIntro:
+      "Public computer contests that do not require a specific student ID or school affiliation, ordered by their next actionable deadline.",
+    collectionOpenDirectory: "Open in full directory",
+    collectionStatContests: "Contests in this collection",
+    collectionStatPrizePool: "Total cash prize pool",
+    collectionMore: "More collections",
+    collectionEmptyTitle: "Nothing in this collection yet",
+    collectionEmptyIntro: "No public contest currently matches this collection.",
+    collectionEmptyBody: "Browse the full contest directory or check back later.",
+    collectionWindow14: "Closing in the next 14 days",
+    collectionWindowSoonest: "Soonest actionable deadlines",
+    collectionWindowFallbackNote:
+      "Fewer than 3 contests close in the next 14 days, so this page lists the soonest actionable deadlines instead.",
+    navSources: "Sources",
+    collectionsFooter: "Collections",
+    publicSourcesTitle: "Data sources & freshness",
+    publicSourcesIntro:
+      "How Contest Atlas sources its public dates: which links are registered for every public contest, what kind each source is, when a human last checked it, and how many links are overdue or broken.",
+    publicSourcesScopeNote:
+      "Only public, non-ended contests and public source links appear here. Hidden contests, admin notes, operator accounts and emails never appear on this page.",
+    publicSourcesKpiContests: "Public contests tracked",
+    publicSourcesKpiVerified: "Human-verified contests",
+    publicSourcesKpiSources: "Public source links",
+    publicSourcesKpiFirstParty: "First-party sources",
+    publicSourcesKpiAggregator: "Aggregators / third-party",
+    publicSourcesKpiLatestVerified: "Latest verification",
+    publicSourcesKpiLatestUpdated: "Latest catalog update",
+    publicSourcesKindBreakdown: "Sources by kind",
+    publicSourcesListTitle: "Public contest sources",
+    publicSourcesFilterKind: "Filter by kind",
+    publicSourcesFilterState: "Filter by state",
+    publicSourcesAllKinds: "All kinds",
+    publicSourcesAllStates: "All states",
+    publicSourcesEmpty: "No public sources match these filters.",
+    publicSourcesMethodologyTitle: "Methodology & trust",
+    publicSourcesMethodologyBody:
+      "Organizer pages come first; aggregators and third-party pages are convenient but not authoritative. A link nobody has checked always reads Not checked — a contest update time never stands in for a check date. Found a gap or mistake? Submit a contest or read the about page.",
+    publicSourcesSubmitLink: "Submit a contest",
+    publicSourcesAboutLink: "About Contest Atlas",
+    publicSourcesNotRecorded: "Not recorded",
+    publicSourcesContestLink: "Contest page",
+
     seo: {
       home: {
         title: "Contest Atlas · Computer contest introductions and schedules",
@@ -1347,6 +1543,30 @@ export const dictionary: Record<Lang, Dict> = {
       notFound: {
         title: "Page not found · Contest Atlas",
         desc: "That link may be wrong. Head back to the home page or the contest list.",
+      },
+      closingSoon: {
+        title: "Computer contests closing soon · Contest Atlas",
+        desc: "Public computer contests with a deadline in the next 14 days, ordered by deadline on the Asia/Shanghai calendar, with an honest soonest-deadlines fallback.",
+      },
+      ai: {
+        title: "AI & data science contests · Contest Atlas",
+        desc: "Public AI and data science computer contests ordered by deadline, with registration dates, cash prizes and official links.",
+      },
+      cashPrizes: {
+        title: "Computer contests with cash prizes · Contest Atlas",
+        desc: "Public computer contests with a structured cash prize, sorted by prize pool with the combined total shown.",
+      },
+      online: {
+        title: "Online computer contests · Contest Atlas",
+        desc: "Public computer contests you can join online, ordered by deadline, with subscribable schedules.",
+      },
+      openToAll: {
+        title: "Computer contests open to all · Contest Atlas",
+        desc: "Public computer contests with no student ID or school requirement, ordered by deadline for anyone eligible under the rules.",
+      },
+      sources: {
+        title: "Data sources & freshness · Contest Atlas",
+        desc: "See source kinds, first-party and third-party link counts, human verification state and latest update dates for public contests.",
       },
     },
   },

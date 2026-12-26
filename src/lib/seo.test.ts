@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contests } from "../data/contests.ts";
-import { contestJsonLd, langOf, seoHead, type SeoPage } from "./seo.ts";
+import { collectionJsonLd, contestJsonLd, langOf, seoHead, type SeoPage } from "./seo.ts";
 import { dictionary } from "../i18n/dictionary.ts";
 
 /**
@@ -23,6 +23,12 @@ const PAGES: SeoPage[] = [
   "login",
   "forgotPassword",
   "resetPassword",
+  "closingSoon",
+  "ai",
+  "cashPrizes",
+  "online",
+  "openToAll",
+  "sources",
 ];
 
 function linksOf(head: ReturnType<typeof seoHead>) {
@@ -216,6 +222,56 @@ test("contestJsonLd is language-aware", () => {
   assert.notEqual(zh, en, "the two languages produced identical JSON-LD");
   assert.ok(zh.includes(noip.name_zh));
   assert.ok(en.includes(noip.name_en));
+});
+
+test("collectionJsonLd emits a CollectionPage and an ItemList on the provided origin", () => {
+  const langZh = collectionJsonLd({
+    page: "ai",
+    lang: "zh",
+    path: "/ai",
+    contests: [noip],
+    origin: ORIGIN,
+  }) as { "@context": string; "@graph": { "@type": string; "@id"?: string; url?: string; itemListElement?: { url: string; name: string }[] }[] };
+  assert.equal(langZh["@context"], "https://schema.org");
+  assert.deepEqual(
+    langZh["@graph"].map((node) => node["@type"]),
+    ["CollectionPage", "ItemList"],
+  );
+  assert.equal(langZh["@graph"][0]?.["@id"], `${ORIGIN}/ai`);
+  assert.equal(langZh["@graph"][0]?.url, `${ORIGIN}/ai`);
+  assert.equal(langZh["@graph"][1]?.["itemListElement"]?.[0]?.url, `${ORIGIN}/contest/${noip.slug}`);
+  assert.equal(langZh["@graph"][1]?.["itemListElement"]?.[0]?.name, noip.name_zh);
+
+  const langEn = collectionJsonLd({
+    page: "ai",
+    lang: "en",
+    path: "/ai",
+    contests: [noip],
+    origin: ORIGIN,
+  }) as { "@graph": { "@id"?: string; inLanguage?: string }[] };
+  assert.equal(langEn["@graph"][0]?.inLanguage, "en");
+  assert.equal(langEn["@graph"][0]?.["@id"], `${ORIGIN}/ai`);
+});
+
+test("collection JSON-LD survives the head script escape and parses", () => {
+  const head = seoHead({
+    page: "closingSoon",
+    lang: "zh",
+    path: "/closing-soon",
+    jsonLd: collectionJsonLd({
+      page: "closingSoon",
+      lang: "zh",
+      path: "/closing-soon",
+      contests: [noip],
+      origin: ORIGIN,
+    }),
+    origin: ORIGIN,
+  });
+  const script = head.scripts![0]!;
+  assert.equal(script.type, "application/ld+json");
+  assert.ok(!script.children.includes("</"));
+  const parsed = JSON.parse(script.children.replaceAll("<\\/", "</"));
+  assert.equal(parsed["@context"], "https://schema.org");
 });
 
 test("contestJsonLd declares the WebPage language", () => {

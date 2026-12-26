@@ -106,6 +106,57 @@ const ATTENDANCE: Record<Contest["format"]["venue"], string> = {
 };
 
 /**
+ * JSON-LD graph for an editorial collection landing page: a `CollectionPage`
+ * plus one `ItemList` of its current public contests. Kept beside
+ * `contestJsonLd` so both consumers share the same origin rules and language
+ * handling.
+ */
+export function collectionJsonLd({
+  page,
+  lang,
+  path,
+  contests,
+  origin,
+}: {
+  page: SeoPage;
+  lang: Lang;
+  path: string;
+  contests: readonly Pick<Contest, "slug" | "name_zh" | "name_en">[];
+  origin?: string;
+}): unknown {
+  const copy = dictionary[lang].seo[page];
+  const url = absoluteUrl(path, origin);
+  const listId = `${url}#items`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": url,
+        name: copy.title,
+        description: copy.desc,
+        url,
+        inLanguage: lang === "zh" ? "zh-CN" : "en",
+        isPartOf: { "@id": absoluteUrl("/", origin) },
+        mainEntity: { "@id": listId },
+      },
+      {
+        "@type": "ItemList",
+        "@id": listId,
+        numberOfItems: contests.length,
+        itemListOrder: "https://schema.org/ItemListOrderAscending",
+        itemListElement: contests.map((contest, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          url: absoluteUrl(`/contest/${contest.slug}`, origin),
+          name: lang === "zh" ? contest.name_zh : contest.name_en,
+        })),
+      },
+    ],
+  };
+}
+
+/**
  * JSON-LD graph for a contest page: the page itself plus one `Event` per
  * season phase.
  *

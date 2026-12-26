@@ -14,16 +14,22 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdminConsoleRouteImport } from './routes/admin-console'
+import { Route as AiRouteImport } from './routes/ai'
 import { Route as ArchiveRouteImport } from './routes/archive'
 import { Route as AtomDotxmlRouteImport } from './routes/atom[.]xml'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as CashPrizesRouteImport } from './routes/cash-prizes'
+import { Route as ClosingSoonRouteImport } from './routes/closing-soon'
 import { Route as FeedDotxmlRouteImport } from './routes/feed[.]xml'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OnlineRouteImport } from './routes/online'
+import { Route as OpenToAllRouteImport } from './routes/open-to-all'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SourcesRouteImport } from './routes/sources'
 import { Route as SubmitRouteImport } from './routes/submit'
 import { Route as AdminConsoleIndexRouteImport } from './routes/admin-console/index'
 import { Route as AdminConsoleApiTokensRouteImport } from './routes/admin-console/api-tokens'
@@ -76,6 +82,11 @@ const AdminConsoleRoute = AdminConsoleRouteImport.update({
   path: '/admin-console',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AiRoute = AiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ArchiveRoute = ArchiveRouteImport.update({
   id: '/archive',
   path: '/archive',
@@ -91,6 +102,16 @@ const CalendarRoute = CalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CashPrizesRoute = CashPrizesRouteImport.update({
+  id: '/cash-prizes',
+  path: '/cash-prizes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClosingSoonRoute = ClosingSoonRouteImport.update({
+  id: '/closing-soon',
+  path: '/closing-soon',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FeedDotxmlRoute = FeedDotxmlRouteImport.update({
   id: '/feed.xml',
   path: '/feed.xml',
@@ -104,6 +125,16 @@ const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnlineRoute = OnlineRouteImport.update({
+  id: '/online',
+  path: '/online',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OpenToAllRoute = OpenToAllRouteImport.update({
+  id: '/open-to-all',
+  path: '/open-to-all',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -124,6 +155,11 @@ const SavedRoute = SavedRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SourcesRoute = SourcesRouteImport.update({
+  id: '/sources',
+  path: '/sources',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SubmitRoute = SubmitRouteImport.update({
@@ -263,16 +299,22 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
+  '/ai': typeof AiRoute
   '/archive': typeof ArchiveRoute
   '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
+  '/cash-prizes': typeof CashPrizesRoute
+  '/closing-soon': typeof ClosingSoonRoute
   '/feed.xml': typeof FeedDotxmlRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/online': typeof OnlineRoute
+  '/open-to-all': typeof OpenToAllRoute
   '/reset-password': typeof ResetPasswordRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sources': typeof SourcesRoute
   '/submit': typeof SubmitRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
@@ -305,16 +347,22 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
+  '/ai': typeof AiRoute
   '/archive': typeof ArchiveRoute
   '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
+  '/cash-prizes': typeof CashPrizesRoute
+  '/closing-soon': typeof ClosingSoonRoute
   '/feed.xml': typeof FeedDotxmlRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/online': typeof OnlineRoute
+  '/open-to-all': typeof OpenToAllRoute
   '/reset-password': typeof ResetPasswordRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sources': typeof SourcesRoute
   '/submit': typeof SubmitRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
@@ -349,16 +397,22 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/admin-console': typeof AdminConsoleRouteWithChildren
+  '/ai': typeof AiRoute
   '/archive': typeof ArchiveRoute
   '/atom.xml': typeof AtomDotxmlRoute
   '/calendar': typeof CalendarRoute
+  '/cash-prizes': typeof CashPrizesRoute
+  '/closing-soon': typeof ClosingSoonRoute
   '/feed.xml': typeof FeedDotxmlRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/online': typeof OnlineRoute
+  '/open-to-all': typeof OpenToAllRoute
   '/reset-password': typeof ResetPasswordRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/saved': typeof SavedRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sources': typeof SourcesRoute
   '/submit': typeof SubmitRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
@@ -394,16 +448,22 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/admin-console'
+    | '/ai'
     | '/archive'
     | '/atom.xml'
     | '/calendar'
+    | '/cash-prizes'
+    | '/closing-soon'
     | '/feed.xml'
     | '/forgot-password'
     | '/login'
+    | '/online'
+    | '/open-to-all'
     | '/reset-password'
     | '/robots.txt'
     | '/saved'
     | '/sitemap.xml'
+    | '/sources'
     | '/submit'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
@@ -436,16 +496,22 @@ export interface FileRouteTypes {
     | '/about'
     | '/account'
     | '/admin'
+    | '/ai'
     | '/archive'
     | '/atom.xml'
     | '/calendar'
+    | '/cash-prizes'
+    | '/closing-soon'
     | '/feed.xml'
     | '/forgot-password'
     | '/login'
+    | '/online'
+    | '/open-to-all'
     | '/reset-password'
     | '/robots.txt'
     | '/saved'
     | '/sitemap.xml'
+    | '/sources'
     | '/submit'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
@@ -479,16 +545,22 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/admin-console'
+    | '/ai'
     | '/archive'
     | '/atom.xml'
     | '/calendar'
+    | '/cash-prizes'
+    | '/closing-soon'
     | '/feed.xml'
     | '/forgot-password'
     | '/login'
+    | '/online'
+    | '/open-to-all'
     | '/reset-password'
     | '/robots.txt'
     | '/saved'
     | '/sitemap.xml'
+    | '/sources'
     | '/submit'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
@@ -523,16 +595,22 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   AdminConsoleRoute: typeof AdminConsoleRouteWithChildren
+  AiRoute: typeof AiRoute
   ArchiveRoute: typeof ArchiveRoute
   AtomDotxmlRoute: typeof AtomDotxmlRoute
   CalendarRoute: typeof CalendarRoute
+  CashPrizesRoute: typeof CashPrizesRoute
+  ClosingSoonRoute: typeof ClosingSoonRoute
   FeedDotxmlRoute: typeof FeedDotxmlRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
+  OnlineRoute: typeof OnlineRoute
+  OpenToAllRoute: typeof OpenToAllRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SavedRoute: typeof SavedRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SourcesRoute: typeof SourcesRoute
   SubmitRoute: typeof SubmitRoute
   ApiIcsRoute: typeof ApiIcsRoute
   ApiMailStatusRoute: typeof ApiMailStatusRoute
@@ -585,6 +663,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConsoleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ai': {
+      id: '/ai'
+      path: '/ai'
+      fullPath: '/ai'
+      preLoaderRoute: typeof AiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/archive': {
       id: '/archive'
       path: '/archive'
@@ -606,6 +691,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cash-prizes': {
+      id: '/cash-prizes'
+      path: '/cash-prizes'
+      fullPath: '/cash-prizes'
+      preLoaderRoute: typeof CashPrizesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/closing-soon': {
+      id: '/closing-soon'
+      path: '/closing-soon'
+      fullPath: '/closing-soon'
+      preLoaderRoute: typeof ClosingSoonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/feed.xml': {
       id: '/feed.xml'
       path: '/feed.xml'
@@ -625,6 +724,20 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/online': {
+      id: '/online'
+      path: '/online'
+      fullPath: '/online'
+      preLoaderRoute: typeof OnlineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/open-to-all': {
+      id: '/open-to-all'
+      path: '/open-to-all'
+      fullPath: '/open-to-all'
+      preLoaderRoute: typeof OpenToAllRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -653,6 +766,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sources': {
+      id: '/sources'
+      path: '/sources'
+      fullPath: '/sources'
+      preLoaderRoute: typeof SourcesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/submit': {
@@ -901,16 +1021,22 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   AdminConsoleRoute: AdminConsoleRouteWithChildren,
+  AiRoute: AiRoute,
   ArchiveRoute: ArchiveRoute,
   AtomDotxmlRoute: AtomDotxmlRoute,
   CalendarRoute: CalendarRoute,
+  CashPrizesRoute: CashPrizesRoute,
+  ClosingSoonRoute: ClosingSoonRoute,
   FeedDotxmlRoute: FeedDotxmlRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
+  OnlineRoute: OnlineRoute,
+  OpenToAllRoute: OpenToAllRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SavedRoute: SavedRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SourcesRoute: SourcesRoute,
   SubmitRoute: SubmitRoute,
   ApiIcsRoute: ApiIcsRoute,
   ApiMailStatusRoute: ApiMailStatusRoute,

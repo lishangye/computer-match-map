@@ -496,8 +496,9 @@ async function suiteSeo() {
 
   const sitemap = await fetchText("/sitemap.xml");
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  record("seo", "sitemap lists 5 static + 10 public contests", locs.length === 15, `${locs.length}`);
+  record("seo", "sitemap lists 11 static pages + 10 public contests", locs.length === 21, `${locs.length}`);
   record("seo", "sitemap includes the archive page", locs.includes(`${BASE}/archive`), locs.includes(`${BASE}/archive`) ? "yes" : "missing");
+  record("seo", "sitemap includes the package C collection pages and /sources", ["/closing-soon", "/ai", "/cash-prizes", "/online", "/open-to-all", "/sources"].every((path) => locs.includes(`${BASE}${path}`)), locs.filter((l) => !l.includes("/contest/")).join(","));
   record("seo", "sitemap urls are absolute and on-origin", locs.every((l) => l.startsWith(`${BASE}/`)), locs[0] ?? "");
   record("seo", "sitemap carries xhtml:link alternates", sitemap.includes("xhtml:link"));
   record("seo", "sitemap has no off-site url", !/evil\.example/.test(sitemap));
@@ -2594,6 +2595,391 @@ async function suitePackageB(browser) {
   }
 }
 
+// ================= package C: SEO collection pages + public /sources page
+
+async function suitePackageC(browser) {
+  group("package C");
+
+  const PAGES = [
+    {
+      path: "/closing-soon",
+      enH1: "Computer contests closing soon",
+      zhH1: "即将截止的计算机竞赛",
+      collection: true,
+    },
+    {
+      path: "/ai",
+      enH1: "AI & data science contests",
+      zhH1: "AI / 数据科学竞赛",
+      collection: true,
+    },
+    {
+      path: "/cash-prizes",
+      enH1: "Computer contests with cash prizes",
+      zhH1: "有现金奖金的计算机竞赛",
+      collection: true,
+    },
+    {
+      path: "/online",
+      enH1: "Online computer contests",
+      zhH1: "线上计算机竞赛",
+      collection: true,
+    },
+    {
+      path: "/open-to-all",
+      enH1: "Computer contests open to all",
+      zhH1: "不限对象可参加的计算机竞赛",
+      collection: true,
+    },
+    {
+      path: "/sources",
+      enH1: "Data sources & freshness",
+      zhH1: "数据来源与核对状态",
+      collection: false,
+    },
+  ];
+
+  // ---- 1. raw SSR head + sitemap discoverability --------------------------
+  const sitemap = await fetchText("/sitemap.xml");
+  const titles = new Map();
+  const attr = (tag, name) => tag.match(new RegExp(`${name}="([^"]*)"`, "i"))?.[1] ?? "";
+
+  for (const page of PAGES) {
+    const res = await fetch(`${BASE}${page.path}`);
+    const html = await res.text();
+    record("package C", `${page.path} returns SSR HTTP 200`, res.status === 200, `status=${res.status}`);
+
+    const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+    record("package C", `${page.path} has a non-empty unique title`, title.trim().length > 0 && !titles.has(title), title);
+    titles.set(title, page.path);
+
+    const linkTags = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]);
+    const canonicalTag = linkTags.find((tag) => /rel="canonical"/i.test(tag)) ?? "";
+    const canonical = attr(canonicalTag, "href");
+    record(
+      "package C",
+      `${page.path} canonical is exact and self-referencing`,
+      canonical === `${BASE}${page.path}`,
+      canonical || "none",
+    );
+
+    const alternateTags = linkTags.filter(
+      (tag) => /rel="alternate"/i.test(tag) && /hreflang="/i.test(tag),
+    );
+    const hreflangs = alternateTags.map((tag) => attr(tag, "hreflang"));
+    const hrefFor = (code) => {
+      const tag = alternateTags.find((candidate) => attr(candidate, "hreflang") === code);
+      return tag ? attr(tag, "href") : "";
+    };
+    record(
+      "package C",
+      `${page.path} emits zh-CN/en/x-default hreflang alternates`,
+      hreflangs.join(",") === "zh-CN,en,x-default" &&
+        hrefFor("en") === canonical &&
+        hrefFor("x-default") === canonical &&
+        hrefFor("zh-CN") === `${canonical}?lang=zh`,
+      hreflangs.join(",") || "none",
+    );
+
+    record(
+      "package C",
+      `${page.path} appears in /sitemap.xml`,
+      sitemap.includes(`<loc>${BASE}${page.path}</loc>`),
+    );
+    record(
+      "package C",
+      `${page.path} emits no og:/twitter: tags`,
+      !/property="og:|name="twitter:/i.test(html),
+    );
+
+    if (page.collection) {
+      const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+      let parsed = null;
+      try {
+        parsed = ld ? JSON.parse(ld.replaceAll("<\\/", "</")) : null;
+      } catch {
+        parsed = null;
+      }
+      const types = (parsed?.["@graph"] ?? []).map((node) => node["@type"]);
+      record(
+        "package C",
+        `${page.path} ships CollectionPage + ItemList JSON-LD`,
+        types.includes("CollectionPage") && types.includes("ItemList"),
+        types.join(",") || "none",
+      );
+    }
+  }
+
+  // Footer + about discovery for crawlers (raw SSR HTML).
+  const homeHtml = await fetchText("/");
+  const aboutHtml = await fetchText("/about");
+  const discoveryPaths = ["/closing-soon", "/ai", "/cash-prizes", "/online", "/open-to-all", "/sources"];
+  record(
+    "package C",
+    "footer links the 5 collections and /sources",
+    discoveryPaths.every((path) => homeHtml.includes(`href="${path}`)),
+    discoveryPaths.filter((path) => !homeHtml.includes(`href="${path}`)).join(",") || "all present",
+  );
+  record(
+    "package C",
+    "/about links the 5 collections and /sources",
+    discoveryPaths.every((path) => aboutHtml.includes(`href="${path}`)),
+    discoveryPaths.filter((path) => !aboutHtml.includes(`href="${path}`)).join(",") || "all present",
+  );
+
+  // ---- 2. clean EN + ?lang=zh rendering, console clean --------------------
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  try {
+    for (const item of PAGES) {
+      for (const lang of ["en", "zh"]) {
+        const suffix = lang === "zh" ? "?lang=zh" : "";
+        await page.goto(`${BASE}${item.path}${suffix}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await settle(page);
+        await page.waitForTimeout(150);
+        const heading = (await page.locator("h1").first().innerText()).trim();
+        const expected = lang === "zh" ? item.zhH1 : item.enH1;
+        const htmlLang = await page.evaluate(() => document.documentElement.lang);
+        record(
+          "package C",
+          `${item.path} (${lang}) renders localized H1 and html lang`,
+          heading === expected && htmlLang === (lang === "zh" ? "zh-CN" : "en"),
+          `h1=${heading} htmlLang=${htmlLang}`,
+        );
+        if (item.collection) {
+          const rootPresent = (await page.locator('[data-testid="collection-page"]').count()) === 1;
+          const crossLinks = await page.locator('[data-testid="collection-cross-link"]').count();
+          const openHref = await page.locator('[data-testid="collection-open-directory"]').first().getAttribute("href");
+          const openUrl = new URL(openHref ?? "", BASE);
+          record(
+            "package C",
+            `${item.path} (${lang}) renders collection chrome and cross-links`,
+            rootPresent && crossLinks === 4 && openUrl.pathname === "/contest",
+            `crossLinks=${crossLinks} open=${openUrl.pathname}${openUrl.search}`,
+          );
+        } else {
+          const rootPresent = (await page.locator('[data-testid="public-sources-page"]').count()) === 1;
+          const rowCount = await page.locator('[data-testid="public-source-row"]').count();
+          const kindCards = await page.locator('[data-testid="source-kind-summary"]').count();
+          record(
+            "package C",
+            `/sources (${lang}) renders KPIs, 8 kind summaries and public source rows`,
+            rootPresent && kindCards === 8 && rowCount > 0,
+            `kindCards=${kindCards} rows=${rowCount}`,
+          );
+        }
+      }
+    }
+
+    // ---- filters on /sources ---------------------------------------------
+    await page.goto(`${BASE}/sources`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    await page.locator('[data-testid="sources-filter-kind"]').selectOption("official");
+    await page.waitForTimeout(150);
+    const officialKinds = await page
+      .locator('[data-testid="public-source-row"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-kind")));
+    record(
+      "package C",
+      "/sources kind filter narrows rows to official",
+      officialKinds.length > 0 && officialKinds.every((kind) => kind === "official"),
+      `${officialKinds.length} rows`,
+    );
+    await page.locator('[data-testid="sources-filter-kind"]').selectOption("");
+    await page.locator('[data-testid="sources-filter-state"]').selectOption("unchecked");
+    await page.waitForTimeout(150);
+    const uncheckedStates = await page
+      .locator('[data-testid="public-source-row"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-state")));
+    record(
+      "package C",
+      "/sources state filter shows only unchecked rows (or empty state)",
+      uncheckedStates.every((state) => state === "unchecked"),
+      `${uncheckedStates.length} unchecked rows`,
+    );
+
+    // ---- footer discoverability in the live DOM --------------------------
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const footerHrefs = await page
+      .locator('[data-testid="footer-collections"] a')
+      .evaluateAll((els) => els.map((el) => (el.getAttribute("href") ?? "").split("?")[0]));
+    record(
+      "package C",
+      "footer exposes all 5 collections and /sources in the DOM",
+      discoveryPaths.every((path) => footerHrefs.includes(path)),
+      footerHrefs.join(","),
+    );
+  } catch (err) {
+    record("package C", "render suite", false, err.message.slice(0, 160));
+  } finally {
+    await context.close();
+  }
+  record(
+    "package C",
+    "console stayed clean across all tested EN/zh routes",
+    errors.length === 0,
+    [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 180),
+  );
+
+  // ---- 3. public /sources sanitization redline ---------------------------
+  const hiddenSlug = `e2e-hidden-${Date.now()}`;
+  const hiddenMarker = `E2E_HIDDEN_ADMIN_NOTE_${Date.now()}`;
+  let hiddenCreated = false;
+  const auth = TOKEN ? { Authorization: `Bearer ${TOKEN}` } : null;
+  if (auth) {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const end = (() => {
+      const date = new Date(`${today}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + 5);
+      return date.toISOString().slice(0, 10);
+    })();
+    const doc = {
+      slug: hiddenSlug,
+      name_zh: "端到端隐藏探针",
+      name_en: `E2E Hidden Probe ${hiddenMarker}`,
+      short_zh: "隐藏探针",
+      short_en: "Hidden Probe",
+      category: "ai",
+      audience: "open",
+      format: { team: "individual", venue: "online" },
+      organizer_zh: "自动化",
+      organizer_en: "Automation",
+      summary_zh: hiddenMarker,
+      summary_en: hiddenMarker,
+      rules_zh: "",
+      rules_en: "",
+      focus_zh: "",
+      focus_en: "",
+      awards_zh: hiddenMarker,
+      awards_en: hiddenMarker,
+      weight_zh: "",
+      weight_en: "",
+      official_url: "https://example.com/hidden-probe",
+      extra_links: [],
+      sites_zh: [],
+      sites_en: [],
+      season: [
+        {
+          year: Number(today.slice(0, 4)),
+          phase: "contest",
+          start: today,
+          end,
+          note_zh: "",
+          note_en: "",
+        },
+      ],
+      periodic: false,
+      featured: false,
+      popularity: 99,
+      prize_usd: 99999,
+      tags: ["e2e-hidden"],
+      hidden: true,
+      note_zh: hiddenMarker,
+      note_en: hiddenMarker,
+    };
+    try {
+      const res = await fetch(`${BASE}/api/agent/v1/contests`, {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify(doc),
+      });
+      hiddenCreated = res.status === 201;
+      record("package C", "hidden probe contest created for /sources leak check", hiddenCreated, `status=${res.status}`);
+    } catch (err) {
+      record("package C", "hidden probe contest created for /sources leak check", false, err.message.slice(0, 140));
+    }
+  } else {
+    skip("package C", "hidden probe contest creation", "ATLAS_E2E_TOKEN not set");
+  }
+
+  try {
+    for (const path of ["/sources", "/sources?lang=zh"]) {
+      const html = await fetchText(path);
+      // Public season phases legitimately carry `note_zh` / `note_en` fields in
+      // the catalog serialization, and the app-wide root loader carries the
+      // hidden-slug filter list. The /sources content itself must not reveal the
+      // hidden contest's marker/name/official URL, nor any admin-only field.
+      const visibleHtml = html
+        .replace(/<script[\s\S]*?<\/script>/gi, "")
+        .replace(/<style[\s\S]*?<\/style>/gi, "");
+      const bannedEverywhere = [
+        "/admin-console",
+        "verified_by",
+        "updated_by",
+        "verifiedBy",
+        "updatedBy",
+        hiddenMarker,
+        "https://example.com/hidden-probe",
+        "E2E Hidden Probe",
+        ...(ADMIN_EMAIL ? [ADMIN_EMAIL] : []),
+      ];
+      const bannedInVisible = [...bannedEverywhere, hiddenSlug];
+      const leaked = [
+        ...bannedEverywhere.filter((needle) => html.includes(needle)),
+        ...bannedInVisible.filter((needle) => visibleHtml.includes(needle) && !bannedEverywhere.includes(needle)),
+      ];
+      record(
+        "package C",
+        `${path} exposes no admin/hidden data`,
+        leaked.length === 0 && (!auth || hiddenCreated),
+        leaked.join(",") || (auth && !hiddenCreated ? "hidden probe not created" : "clean"),
+      );
+    }
+  } finally {
+    if (hiddenCreated && TOKEN) {
+      await fetch(`${BASE}/api/agent/v1/contests/${hiddenSlug}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${TOKEN}` },
+      }).catch(() => {});
+    }
+  }
+
+  // ---- 5. mobile 390x844 overflow ----------------------------------------
+  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobilePage = await mobileContext.newPage();
+  const mobileErrors = [];
+  mobilePage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && mobileErrors.push(m.text()));
+  mobilePage.on("pageerror", (e) => mobileErrors.push(`pageerror: ${e.message}`));
+  try {
+    for (const path of ["/closing-soon", "/cash-prizes", "/sources"]) {
+      await mobilePage.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(mobilePage);
+      await mobilePage.waitForTimeout(200);
+      const metrics = await mobilePage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+      }));
+      record(
+        "package C",
+        `mobile 390x844 ${path} has no horizontal overflow`,
+        metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth,
+        `scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} bodyScrollWidth=${metrics.bodyScrollWidth}`,
+      );
+    }
+    record(
+      "package C",
+      "mobile checks stayed free of console errors",
+      mobileErrors.length === 0,
+      [...new Set(mobileErrors)].slice(0, 2).join(" | ").slice(0, 180),
+    );
+    await mobilePage.screenshot({ path: `${SHOTS}/e2e-package-c-sources-mobile.png`, fullPage: true });
+  } catch (err) {
+    record("package C", "mobile overflow suite", false, err.message.slice(0, 160));
+  } finally {
+    await mobileContext.close();
+  }
+}
+
 async function suiteAgentPersonal() {
   group("agent personal api");
 
@@ -2691,6 +3077,7 @@ try {
   await suiteReminders();
   await suitePackageA(browser);
   await suitePackageB(browser);
+  await suitePackageC(browser);
   await suiteAgentPersonal();
 } finally {
   await browser.close();
