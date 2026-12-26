@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Lang } from "@/data/types";
 import { authClient } from "@/lib/auth/client";
+import { buildResetPasswordRedirectUrl } from "@/lib/auth/reset-redirect";
 import { forgotPasswordMailView, parseMailStatus, type MailConfigured } from "@/lib/mail-status";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
@@ -59,7 +60,7 @@ function ForgotPassword() {
     setError("");
     setBusy(true);
     try {
-      const redirectTo = `${window.location.origin}/reset-password`;
+      const redirectTo = buildResetPasswordRedirectUrl(window.location.origin, lang);
       const { error: err } = await authClient.requestPasswordReset({
         email: email.trim(),
         redirectTo,
