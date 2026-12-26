@@ -9,13 +9,15 @@ Bilingual (zh-CN / en) computer-contest atlas covering algorithms, AI & data sci
 
 ## Features
 
-- Contest catalog with filters (category, audience, team/venue format, status, month, search)
+- Contest catalog with filters (category, audience, team/venue format, status, month, search), structured USD prize data (`prize_usd`) with prize filter/sort, and quick filter pills
 - Contest detail pages (rules, focus, awards, season timeline, sites, related contests, `.ics` export)
 - Calendar view and bilingual UI (defaults to English; `localStorage` key `atlas-lang`, or `?lang=zh` / `?lang=en`)
+- Saves and notes: guests can save contests in `localStorage` (merged into the account on sign-in), with local JSON export/import and `.ics` export on `/saved`; signed-in users also get private notes
+- One-click calendar subscribe (Google, Apple, Outlook, raw `.ics`) and a home-page closing-soon strip
 - Accounts: email/password via Better Auth 1.7 (sign-up, sign-in, password reset, self-service account management)
-- Per-user favorites and private notes
 - Separate **Admin Console** (`/admin-console`) for users, sessions, notices, contests CRUD, API tokens, audit logs
 - **Agent API** (`/api/agent/v1`) — Bearer-token HTTP surface for contest read/write
+- SEO collection landing pages (`/closing-soon`, `/ai`, `/cash-prizes`, `/online`, `/open-to-all`) and a public `/sources` source-status page
 - **Ended contests auto-hide publicly** — once every phase is over on the Asia/Shanghai calendar day (`statusOf(contest, todayISO()) === "ended"`), a contest disappears from public pages, search/calendar, sitemap, `.ics` and detail routes (which return 404) at request time; it stays available in the Admin Console and Agent API for maintenance
 
 ## Stack
@@ -103,7 +105,7 @@ src/
   lib/              # auth, contests store, agent auth, admin functions, db
   components/       # UI pieces
   i18n/             # bilingual UI dictionary
-migrations/         # 0001_auth … 0008_contest_sources
+migrations/         # 0001_auth … 0010_contest_submissions
 docs/               # project documentation
 scripts/            # migrate, migration-plan, sign-out-plan, auth-config tests
 ```

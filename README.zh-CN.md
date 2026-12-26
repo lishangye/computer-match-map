@@ -9,13 +9,15 @@
 
 ## 功能
 
-- 赛事目录与筛选（类型、对象、个人/组队、线上/线下、状态、月份、搜索）
+- 赛事目录与筛选（类型、对象、个人/组队、线上/线下、状态、月份、搜索），支持结构化美元奖金（`prize_usd`）筛选/排序与快捷筛选标签
 - 详情页（赛制、考察内容、奖项、时间线、站点、相关比赛、`.ics` 导出）
 - 年历视图与中英界面切换（默认英文；`localStorage` 键 `atlas-lang`，或 `?lang=zh` / `?lang=en`）
+- 收藏与备忘：游客可在 `localStorage` 收藏赛事（登录时自动合并到账号），`/saved` 支持本地 JSON 导入/导出与 `.ics` 导出；登录用户还可保存私人备忘
+- 一键订阅年历（Google、Apple、Outlook、`.ics`）与首页即将截止赛事条
 - 账号：基于 Better Auth 1.7 的邮箱/密码体系（注册、登录、找回密码、账号自助管理）
-- 按账号存储的收藏与私人备忘
 - 独立 **管理控制台**（`/admin-console`）：用户、会话、公告、赛事 CRUD、API Token、审计日志
 - **Agent API**（`/api/agent/v1`）：Bearer Token 的赛事读写 HTTP 接口
+- SEO 集合落地页（`/closing-soon`、`/ai`、`/cash-prizes`、`/online`、`/open-to-all`）与公开 `/sources` 数据源状态页
 - **已结束赛事自动隐藏**：按 Asia/Shanghai 日历日，某赛事的全部赛段都已结束（`statusOf(contest, todayISO()) === "ended"`）后，会在请求时自动从公开页面、搜索/年历、sitemap、`.ics` 与详情路由（返回 404）中消失；仍保留在管理控制台和 Agent API 中供维护
 
 ## 技术栈
@@ -103,7 +105,7 @@ src/
   lib/              # 鉴权、赛事存储、Agent 鉴权、管理端函数、数据库
   components/       # UI 组件
   i18n/             # 界面文案词典
-migrations/         # 0001_auth … 0008_contest_sources
+migrations/         # 0001_auth … 0010_contest_submissions
 docs/               # 项目文档
 scripts/            # migrate、migration-plan、sign-out-plan、auth-config 测试
 ```

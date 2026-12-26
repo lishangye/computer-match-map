@@ -74,14 +74,30 @@ where those defects show up; unit tests cannot see them.
 | `/contest` | List + filters |
 | `/contest/:slug` | Detail + ICS |
 | `/calendar` | Calendar |
+| `/closing-soon` | Closing-soon collection |
+| `/ai` | AI & data-science collection |
+| `/cash-prizes` | Cash-prize collection |
+| `/online` | Online collection |
+| `/open-to-all` | Open-to-all collection |
+| `/archive` | Past-contest archive |
+| `/submit` | Contest submission form |
+| `/sources` | Public source-status dashboard |
 | `/about` | About / disclaimer |
 | `/login` | Sign-in / sign-up |
-| `/saved` | Favorites (signed-in) |
+| `/forgot-password` | Password reset request |
+| `/reset-password` | Password reset |
+| `/saved` | Saved contests (guests and signed-in) |
 | `/account` | Account |
 | `/admin` | Redirect → admin console |
 | `/admin-console/*` | Admin UI |
 | `/api/auth/$` | Better Auth |
 | `/api/agent/v1/*` | Agent API |
+| `/api/ics` | ICS calendar feed |
+| `/api/mail-status` | Mail delivery status |
+| `/feed.xml` | RSS feed |
+| `/atom.xml` | Atom feed |
+| `/sitemap.xml` | Sitemap |
+| `/robots.txt` | Robots |
 
 ## Generated / local noise
 
