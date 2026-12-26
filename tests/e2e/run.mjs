@@ -825,7 +825,7 @@ async function suiteSignedIn(browser) {
   }
 
   try {
-    const ics = await download(/导出日历|Export calendar/);
+    const ics = await download(/导出日历|Export calendar|Download \.ics/);
     record("signed in", "ICS filename is dated and tagged for the default language", /^contest-atlas-saved-en-\d{4}-\d{2}-\d{2}\.ics$/.test(ics.name), ics.name);
     record("signed in", "ICS is a calendar with events", ics.content.startsWith("BEGIN:VCALENDAR") && ics.content.includes("BEGIN:VEVENT"));
 
@@ -1954,6 +1954,253 @@ async function suiteReminders() {
   }
 }
 
+// =========================================== package A: guest saves + calendar
+
+async function suitePackageA(browser) {
+  group("package A");
+
+  // ---- homepage KPI, closing-soon strip, subscribe bar ---------------------
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  try {
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    await page.waitForTimeout(400);
+
+    const kpiCount = await page.locator('[data-testid="home-kpis"] > div').count();
+    const kpiValues = await page
+      .locator('[data-testid="home-kpis"] [data-testid^="kpi-"]')
+      .evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
+    record(
+      "package A",
+      "homepage hero shows three live numeric KPIs",
+      kpiCount === 3 && kpiValues.length === 3 && kpiValues.every((value) => /^\d+$/.test(value)),
+      JSON.stringify(kpiValues),
+    );
+
+    const strip = page.locator('[data-testid="closing-soon-strip"]');
+    const stripMode = await strip.getAttribute("data-mode");
+    const stripHeading = (await strip.locator("h2").innerText()).trim();
+    const expectedHeading =
+      stripMode === "7d"
+        ? "Closing this week"
+        : stripMode === "14d"
+          ? "Closing in 14 days"
+          : "Upcoming deadlines";
+    record(
+      "package A",
+      "closing-soon strip renders with a heading that matches its window",
+      (await strip.count()) === 1 && ["7d", "14d", "soonest"].includes(stripMode ?? "") && stripHeading === expectedHeading,
+      `mode=${stripMode} heading=${stripHeading}`,
+    );
+    const cards = await page
+      .locator('[data-testid="closing-soon-card"]')
+      .evaluateAll((els) =>
+        els.map((el) => ({
+          slug: el.getAttribute("data-slug") ?? "",
+          days: Number(el.getAttribute("data-days-left")),
+          text: (el.innerText ?? "").replace(/\s+/g, " "),
+          href: el.querySelector("a[href^='/contest/']")?.getAttribute("href") ?? "",
+        })),
+      );
+    record(
+      "package A",
+      "closing-soon cards carry urgency, phase, venue and a direct contest link",
+      cards.length > 0 &&
+        cards.length <= 6 &&
+        cards.every(
+          (card) =>
+            /^[a-z0-9-]+$/.test(card.slug) &&
+            Number.isFinite(card.days) &&
+            card.href.startsWith(`/contest/${card.slug}`) &&
+            /(Ends today|1 day left|\d+ days left)/.test(card.text) &&
+            /(Online|In-person|Hybrid)/.test(card.text) &&
+            /(Registration|Qualifier|Regional|Final|Contest)/.test(card.text),
+        ),
+      `${cards.length} cards`,
+    );
+    const seeAllHref = await page.locator('[data-testid="closing-see-all"]').getAttribute("href");
+    record(
+      "package A",
+      "closing-soon See all sorts the contest list by deadline",
+      (seeAllHref ?? "").startsWith("/contest") && new URL(seeAllHref ?? "", BASE).searchParams.get("sort") === "deadline",
+      seeAllHref ?? "",
+    );
+
+    const bar = page.locator('[data-testid="subscribe-bar"]');
+    const googleHref = await bar.locator('[data-testid="subscribe-google"]').getAttribute("href");
+    const appleHref = await bar.locator('[data-testid="subscribe-apple"]').getAttribute("href");
+    const outlookHref = await bar.locator('[data-testid="subscribe-outlook"]').getAttribute("href");
+    const icsHref = await bar.locator('[data-testid="subscribe-ics"]').getAttribute("href");
+    const icsUrl = new URL(icsHref ?? "", BASE);
+    record(
+      "package A",
+      "home subscribe bar offers Google, Apple, Outlook and direct .ics links",
+      (await bar.count()) === 1 &&
+        (googleHref ?? "").startsWith("https://calendar.google.com/calendar/render?") &&
+        (googleHref ?? "").includes("cid=") &&
+        (appleHref ?? "").startsWith("webcal://") &&
+        (outlookHref ?? "").startsWith("https://outlook.live.com/calendar/0/addfromweb?") &&
+        icsUrl.pathname === "/api/ics" &&
+        icsUrl.searchParams.get("lang") === null,
+      `google=${googleHref?.slice(0, 48)} apple=${appleHref} outlook=${outlookHref?.slice(0, 48)} ics=${icsHref}`,
+    );
+    record(
+      "package A",
+      "home subscribe bar has copy-link and calendar-page actions",
+      (await bar.locator('[data-testid="subscribe-copy"]').count()) === 1 &&
+        (await bar.locator('a[href^="/calendar"]').count()) >= 1,
+    );
+
+    // ---- guest favorite flow (no login wall) ------------------------------
+    await page.goto(`${BASE}/contest`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const firstSave = page.locator("main button[aria-pressed]").first();
+    await firstSave.waitFor({ timeout: 15000 });
+    const slug = await firstSave.getAttribute("data-slug");
+    record("package A", "contest cards expose a guest save control", Boolean(slug), slug ?? "none");
+    if (slug) {
+      await firstSave.click();
+      const stored = await page
+        .waitForFunction(
+          (expected) => {
+            try {
+              const raw = localStorage.getItem("atlas-guest-favorites");
+              const list = raw ? JSON.parse(raw) : [];
+              return Array.isArray(list) && list.includes(expected);
+            } catch {
+              return false;
+            }
+          },
+          slug,
+          { timeout: 8000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      record(
+        "package A",
+        "signed-out visitor can save a contest without being sent to login",
+        stored && !page.url().includes("/login") && (await firstSave.getAttribute("aria-pressed")) === "true",
+        `url=${page.url()} stored=${stored}`,
+      );
+      const badge = (await page.locator('[data-testid="saved-count"]').first().innerText()).trim();
+      record("package A", "header Saved entry shows a live count badge", badge === "1", badge);
+
+      await page.goto(`${BASE}/saved`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const savedBody = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+      record(
+        "package A",
+        "guest saved list renders with a non-blocking sign-in sync banner",
+        (await page.locator('[data-testid="guest-saved-banner"]').count()) === 1 &&
+          /Sign in to sync across devices/.test(savedBody) &&
+          (await page.locator(`main a[href^="/contest/${slug}"]`).count()) > 0,
+        savedBody.slice(0, 100),
+      );
+
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      record(
+        "package A",
+        "guest saved contest survives a reload",
+        (await page.locator(`main a[href^="/contest/${slug}"]`).count()) > 0,
+      );
+
+      try {
+        const [dl] = await Promise.all([
+          page.waitForEvent("download", { timeout: 20000 }),
+          page.locator('[data-testid="saved-download-ics"]').click(),
+        ]);
+        const name = dl.suggestedFilename();
+        const file = join(DOWNLOADS, name);
+        await dl.saveAs(file);
+        const content = await readFile(file, "utf8");
+        record(
+          "package A",
+          "guest can download a valid saved-list .ics",
+          /^contest-atlas-saved-en-\d{4}-\d{2}-\d{2}\.ics$/.test(name) &&
+            content.startsWith("BEGIN:VCALENDAR") &&
+            content.includes("BEGIN:VEVENT") &&
+            content.includes(`${slug}-`),
+          `${name} events=${(content.match(/BEGIN:VEVENT/g) ?? []).length}`,
+        );
+      } catch (err) {
+        record("package A", "guest can download a valid saved-list .ics", false, err.message.slice(0, 140));
+      }
+
+      const removeBtn = page.locator(`main button[aria-pressed="true"][data-slug="${slug}"]`);
+      await removeBtn.click();
+      const removed = await page
+        .waitForFunction(
+          (expected) => {
+            try {
+              const raw = localStorage.getItem("atlas-guest-favorites");
+              const list = raw ? JSON.parse(raw) : [];
+              return Array.isArray(list) && !list.includes(expected);
+            } catch {
+              return false;
+            }
+          },
+          slug,
+          { timeout: 8000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const emptyBody = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+      record(
+        "package A",
+        "removing a guest favorite persists across reload",
+        removed && emptyBody.includes("Nothing saved yet") && (await page.locator(`main a[href^="/contest/${slug}"]`).count()) === 0,
+        `removed=${removed}`,
+      );
+    }
+    record(
+      "package A",
+      "guest homepage and saved flow stayed free of console errors",
+      errors.length === 0,
+      [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160),
+    );
+  } catch (err) {
+    record("package A", "suite", false, err.message.slice(0, 160));
+  } finally {
+    await context.close();
+  }
+
+  // ---- mobile 390x844 home overflow ----------------------------------------
+  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobilePage = await mobileContext.newPage();
+  try {
+    await mobilePage.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(mobilePage);
+    await mobilePage.waitForTimeout(400);
+    const metrics = await mobilePage.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+    }));
+    record(
+      "package A",
+      "mobile 390x844 homepage has no document horizontal overflow",
+      metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth,
+      `scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} bodyScrollWidth=${metrics.bodyScrollWidth}`,
+    );
+    record(
+      "package A",
+      "mobile homepage still renders the closing-soon strip",
+      (await mobilePage.locator('[data-testid="closing-soon-card"]').count()) > 0,
+    );
+  } catch (err) {
+    record("package A", "mobile overflow", false, err.message.slice(0, 160));
+  } finally {
+    await mobileContext.close();
+  }
+}
+
 async function suiteAgentPersonal() {
   group("agent personal api");
 
@@ -2049,6 +2296,7 @@ try {
   await suiteTrust();
   await suiteSources(browser);
   await suiteReminders();
+  await suitePackageA(browser);
   await suiteAgentPersonal();
 } finally {
   await browser.close();

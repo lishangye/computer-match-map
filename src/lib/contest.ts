@@ -200,6 +200,30 @@ function nextStart(contest: Contest, today: string): number {
 const DEADLINE_PHASES = new Set<PhaseKey>(["registration", "prelim", "regional", "final", "contest"]);
 
 /**
+ * The next phase whose end is an actionable deadline on or after `today`.
+ *
+ * `nextUpcomingDeadline` returns just the date for sorting/reminders, while the
+ * calendar and "closing soon" surfaces need the whole phase (label and range).
+ * Both callers share this selector so they cannot disagree about which phase
+ * comes next.
+ */
+export function nextActionablePhase(
+  contest: Pick<Contest, "periodic" | "season">,
+  today = todayISO(),
+): SeasonPhase | null {
+  if (contest.periodic) return null;
+  const upcoming = contest.season
+    .filter((phase) => DEADLINE_PHASES.has(phase.phase) && phase.end >= today)
+    .sort(
+      (a, b) =>
+        a.end.localeCompare(b.end) ||
+        a.start.localeCompare(b.start) ||
+        a.phase.localeCompare(b.phase),
+    );
+  return upcoming[0] ?? null;
+}
+
+/**
  * The soonest upcoming deadline (`YYYY-MM-DD`) on or after `today`, or `null`
  * when the contest is periodic or has no future actionable end date.
  *
@@ -212,12 +236,7 @@ export function nextUpcomingDeadline(
   contest: Pick<Contest, "periodic" | "season">,
   today = todayISO(),
 ): string | null {
-  if (contest.periodic) return null;
-  const upcoming = contest.season
-    .filter((phase) => DEADLINE_PHASES.has(phase.phase) && phase.end >= today)
-    .map((phase) => phase.end)
-    .sort();
-  return upcoming[0] ?? null;
+  return nextActionablePhase(contest, today)?.end ?? null;
 }
 
 function nextDeadline(contest: Contest, today: string): number {

@@ -23,20 +23,8 @@ function SavedPage() {
   const { authPending, signedIn, ready, slugs, catalog } = useAtlas();
   const items = publicContests(catalog, todayISO()).filter((contest) => slugs.includes(contest.slug));
 
-  if (authPending || (signedIn && !ready)) {
+  if (authPending || !ready) {
     return <div className="h-40 animate-pulse rounded-card border border-fg/10 bg-surface" />;
-  }
-
-  if (!signedIn) {
-    return (
-      <div className="rounded-card border border-dashed border-fg/15 px-4 py-12 text-center">
-        <h1 className="text-2xl font-semibold">{t.savedTitle}</h1>
-        <p className="mt-2 text-sm text-muted">{t.savedEmptyBody}</p>
-        <Link to="/login" search={{ lang }} className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent">
-          {t.signIn}
-        </Link>
-      </div>
-    );
   }
 
   return (
@@ -45,6 +33,24 @@ function SavedPage() {
         <h1 className="text-3xl font-semibold tracking-tight">{t.savedTitle}</h1>
         <p className="mt-2 text-sm text-muted">{resultsCount(items.length, lang, t.results)}</p>
       </div>
+      {!signedIn ? (
+        <div
+          data-testid="guest-saved-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent/30 bg-accent/5 p-4"
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{t.guestBannerTitle}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">{t.guestBannerBody}</p>
+          </div>
+          <Link
+            to="/login"
+            search={{ lang }}
+            className="inline-flex h-11 shrink-0 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
+          >
+            {t.signIn}
+          </Link>
+        </div>
+      ) : null}
       <SavedExportBar />
       {items.length === 0 ? (
         <div className="rounded-card border border-dashed border-fg/15 px-4 py-12 text-center">

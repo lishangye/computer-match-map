@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { buildFeedLinks } from "@/lib/calendar-links";
 import { cn } from "@/lib/cn";
 
 type Props = {
@@ -17,35 +18,39 @@ type Props = {
  *
  * The `.ics` buttons elsewhere are one-shot downloads — a corrected date never
  * reaches anyone who already exported. This points at `/api/ics`, which a
- * calendar app can re-poll, so corrections land on their own.
+ * calendar app can re-poll, so corrections land on their own. The same link
+ * feeds Google, Apple and Outlook so the calendar page, contest detail and home
+ * subscribe bar never disagree.
  *
- * `webcal://` only resolves on an https origin, and the origin is not knowable
- * during SSR. So the webcal links appear only after mount, and the plain
- * download (a relative URL, valid anywhere) is what the first paint shows.
+ * The absolute origin is only known in the browser here, so the external
+ * subscription links appear after mount; the plain download (a relative URL,
+ * valid anywhere) is what the first paint shows.
  */
 export function SubscribeCard({ slug, year, month, compact = false, className }: Props) {
   const { lang, t } = useI18n();
   const [origin, setOrigin] = useState<string | null>(null);
-  // `webcal://` is only resolvable over https — on plain http (localhost, LAN,
-  // a file preview) a calendar app cannot fetch it, so the button is withheld
-  // there instead of being offered and then failing.
+
   useEffect(() => {
-    if (window.location.protocol === "https:") setOrigin(window.location.origin);
+    setOrigin(window.location.origin);
   }, []);
 
-  const query = (extra: Record<string, string | number | undefined>) => {
-    const params = new URLSearchParams({ lang });
-    if (slug) params.set("contest", slug);
-    for (const [key, value] of Object.entries(extra)) {
-      if (value !== undefined) params.set(key, String(value));
-    }
-    return `/api/ics?${params.toString()}`;
-  };
+  const allLinks = buildFeedLinks({ origin: origin ?? "", lang, name: t.siteName, slug });
+  const monthLinks =
+    !slug && year !== undefined && month !== undefined
+      ? buildFeedLinks({
+          origin: origin ?? "",
+          lang,
+          name: `${t.siteName} · ${t.months[month - 1]} ${year}`,
+          year,
+          month,
+        })
+      : null;
+  const downloadHref = monthLinks ? monthLinks.ics : allLinks.ics;
 
-  const allHref = query({});
-  const monthHref = slug ? undefined : query({ year, month });
-  const webcalAll = origin ? `webcal://${origin.replace(/^https?:\/\//, "")}${allHref}` : null;
-  const webcalMonth = origin && monthHref ? `webcal://${origin.replace(/^https?:\/\//, "")}${monthHref}` : null;
+  const primary =
+    "inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg";
+  const secondary =
+    "inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm text-fg";
 
   return (
     <section className={cn(compact ? "" : "rounded-card border border-fg/10 bg-surface p-4", className)}>
@@ -56,17 +61,32 @@ export function SubscribeCard({ slug, year, month, compact = false, className }:
         </>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        {webcalAll ? (
-          <a
-            href={webcalAll}
-            className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
-          >
-            {t.subscribeAll}
-          </a>
+        {origin ? (
+          <>
+            <a
+              href={allLinks.google}
+              target="_blank"
+              rel="noreferrer noopener"
+              className={primary}
+            >
+              {t.calendarGoogle}
+            </a>
+            <a href={allLinks.apple} className={secondary}>
+              {t.calendarApple}
+            </a>
+            <a
+              href={allLinks.outlook}
+              target="_blank"
+              rel="noreferrer noopener"
+              className={secondary}
+            >
+              {t.calendarOutlook}
+            </a>
+          </>
         ) : null}
-        {webcalMonth ? (
+        {origin && monthLinks ? (
           <a
-            href={webcalMonth}
+            href={monthLinks.apple}
             className="inline-flex h-11 items-center rounded-lg border border-accent/50 px-4 text-sm font-medium text-accent"
           >
             {t.subscribeMonth}
@@ -74,11 +94,7 @@ export function SubscribeCard({ slug, year, month, compact = false, className }:
         ) : null}
         {/* Always available: a relative URL works over plain http too, which is
             where `webcal://` is unavailable (localhost, LAN, file previews). */}
-        <a
-          href={slug ? allHref : (monthHref ?? allHref)}
-          className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm"
-          download
-        >
+        <a href={downloadHref} className={secondary} download>
           {t.downloadIcs}
         </a>
       </div>

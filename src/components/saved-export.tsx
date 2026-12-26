@@ -66,13 +66,13 @@ export function SavedExportBar({ className }: Props) {
       <h2 className="text-base font-semibold">{t.exportTitle}</h2>
       <p className="mt-1.5 text-sm leading-relaxed text-muted">{t.exportBody}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={button} onClick={exportIcs} disabled={slugs.length === 0}>
+        <button type="button" data-testid="saved-download-ics" className={button} onClick={exportIcs} disabled={slugs.length === 0}>
           {t.exportIcs}
         </button>
-        <button type="button" className={button} onClick={exportJson} disabled={slugs.length === 0}>
+        <button type="button" data-testid="saved-export-json" className={button} onClick={exportJson} disabled={slugs.length === 0}>
           {t.exportJson}
         </button>
-        <button type="button" className={button} onClick={() => fileRef.current?.click()}>
+        <button type="button" data-testid="saved-import-json" className={button} onClick={() => fileRef.current?.click()}>
           {t.importJson}
         </button>
         <input

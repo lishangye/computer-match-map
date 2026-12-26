@@ -137,6 +137,29 @@ export type Dict = {
   subscribeAll: string;
   subscribeMonth: string;
   downloadIcs: string;
+  subscribeBarTitle: string;
+  subscribeBarBody: string;
+  subscribeViewCalendar: string;
+  calendarGoogle: string;
+  calendarApple: string;
+  calendarOutlook: string;
+  calendarCopyLink: string;
+  calendarCopied: string;
+  addGoogleCalendar: string;
+  appleOutlookIcs: string;
+  kpiActive: string;
+  kpiOpen: string;
+  kpiClosing7: string;
+  closingThisWeek: string;
+  closingInTwoWeeks: string;
+  closingUpcoming: string;
+  closingNone: string;
+  daysLeftToday: string;
+  dayLeftOne: string;
+  daysLeftMany: string;
+  closingVenueOnline: string;
+  closingVenueOnsite: string;
+  closingVenueHybrid: string;
   confirm: string;
   also: string;
   signIn: string;
@@ -148,6 +171,8 @@ export type Dict = {
   save: string;
   saved: string;
   saveLocked: string;
+  guestBannerTitle: string;
+  guestBannerBody: string;
   loginTitle: string;
   loginLead: string;
   registerTitle: string;
@@ -513,6 +538,29 @@ export const dictionary: Record<Lang, Dict> = {
     subscribeAll: "订阅全部赛程",
     subscribeMonth: "只订本月",
     downloadIcs: "下载 .ics",
+    subscribeBarTitle: "一键订阅全部赛程",
+    subscribeBarBody: "点一下把实时赛程加进日历，日期有更正会自动同步。",
+    subscribeViewCalendar: "查看年历",
+    calendarGoogle: "Google 日历",
+    calendarApple: "Apple / iPhone 日历",
+    calendarOutlook: "Outlook 日历",
+    calendarCopyLink: "复制链接",
+    calendarCopied: "已复制",
+    addGoogleCalendar: "加入 Google 日历",
+    appleOutlookIcs: "Apple / Outlook（.ics）",
+    kpiActive: "在办赛事",
+    kpiOpen: "正在报名",
+    kpiClosing7: "7 天内截止",
+    closingThisWeek: "7 天内即将截止",
+    closingInTwoWeeks: "14 天内即将截止",
+    closingUpcoming: "近期截止赛程",
+    closingNone: "近期没有带明确日期的截止节点。",
+    daysLeftToday: "今天截止",
+    dayLeftOne: "剩 1 天",
+    daysLeftMany: "剩 {n} 天",
+    closingVenueOnline: "线上",
+    closingVenueOnsite: "线下",
+    closingVenueHybrid: "混合",
     confirm: "以官网为准",
     also: "还有",
     signIn: "登录",
@@ -524,6 +572,8 @@ export const dictionary: Record<Lang, Dict> = {
     save: "收藏",
     saved: "已收藏",
     saveLocked: "登录后收藏",
+    guestBannerTitle: "登录可跨设备同步收藏",
+    guestBannerBody: "不登录也能在本机收藏赛事。登录后可跨设备同步，并解锁个人实时 ICS 订阅地址和自动截止提醒。",
     loginTitle: "登录",
     loginLead: "收藏和私人备忘跟着账号走，用邮箱和密码登录即可。",
     registerTitle: "注册",
@@ -562,7 +612,7 @@ export const dictionary: Record<Lang, Dict> = {
     savedEmptyBody: "在比赛卡片上点收藏，之后从这里回来。",
     exportTitle: "导出与导入",
     exportBody: "把收藏导成日历或数据文件；换设备时再导回来，收藏会合并而不是覆盖。",
-    exportIcs: "导出日历（ICS）",
+    exportIcs: "下载 .ics",
     exportJson: "导出数据（JSON）",
     importJson: "导入 JSON",
     importedCount: "已导入 {n} 项。",
@@ -941,6 +991,29 @@ export const dictionary: Record<Lang, Dict> = {
     subscribeAll: "Subscribe to all dates",
     subscribeMonth: "This month only",
     downloadIcs: "Download .ics",
+    subscribeBarTitle: "Subscribe to all deadlines",
+    subscribeBarBody: "Add the live schedule to your calendar in one click; date corrections sync automatically.",
+    subscribeViewCalendar: "Open calendar",
+    calendarGoogle: "Google Calendar",
+    calendarApple: "Apple / iPhone",
+    calendarOutlook: "Outlook",
+    calendarCopyLink: "Copy link",
+    calendarCopied: "Copied",
+    addGoogleCalendar: "Add to Google Calendar",
+    appleOutlookIcs: "Apple / Outlook (.ics)",
+    kpiActive: "Active contests",
+    kpiOpen: "Open for registration",
+    kpiClosing7: "Closing in 7 days",
+    closingThisWeek: "Closing this week",
+    closingInTwoWeeks: "Closing in 14 days",
+    closingUpcoming: "Upcoming deadlines",
+    closingNone: "No dated deadlines coming up.",
+    daysLeftToday: "Ends today",
+    dayLeftOne: "1 day left",
+    daysLeftMany: "{n} days left",
+    closingVenueOnline: "Online",
+    closingVenueOnsite: "In-person",
+    closingVenueHybrid: "Hybrid",
     confirm: "Confirm on the official site",
     also: "Also",
     signIn: "Sign in",
@@ -952,6 +1025,9 @@ export const dictionary: Record<Lang, Dict> = {
     save: "Save",
     saved: "Saved",
     saveLocked: "Sign in to save",
+    guestBannerTitle: "Sign in to sync across devices",
+    guestBannerBody:
+      "Your saved list works on this device without an account. Sign in to sync it across devices and unlock a live personal ICS feed URL plus automated deadline reminders.",
     loginTitle: "Sign in",
     loginLead: "Saves and private notes follow the account. Sign in with your email and password.",
     registerTitle: "Create account",
@@ -988,7 +1064,7 @@ export const dictionary: Record<Lang, Dict> = {
     exportTitle: "Export & import",
     exportBody:
       "Take your saved list into a calendar or a data file. Importing on a new device merges — it never overwrites.",
-    exportIcs: "Export calendar (ICS)",
+    exportIcs: "Download .ics",
     exportJson: "Export data (JSON)",
     importJson: "Import JSON",
     importedCount: "Imported {n}.",
