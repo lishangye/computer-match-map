@@ -13,6 +13,12 @@ export function sitemapPaths(contests: readonly Pick<Contest, "slug">[]): string
     "/calendar",
     "/archive",
     "/about",
+    "/closing-soon",
+    "/ai",
+    "/cash-prizes",
+    "/online",
+    "/open-to-all",
+    "/sources",
     ...contests.map((contest) => `/contest/${contest.slug}`),
   ];
 }

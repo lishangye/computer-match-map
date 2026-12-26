@@ -18,6 +18,14 @@ const links = [
 
 const REPO_URL = "https://github.com/lishangye/computer-match-map";
 
+const collectionLinks = [
+  { to: "/closing-soon", key: "collectionClosingSoon" },
+  { to: "/ai", key: "collectionAi" },
+  { to: "/cash-prizes", key: "collectionCashPrizes" },
+  { to: "/online", key: "collectionOnline" },
+  { to: "/open-to-all", key: "collectionOpenToAll" },
+] as const;
+
 const categories = [
   { id: "oi", key: "catOi" },
   { id: "algorithm", key: "catAlgorithm" },
@@ -212,6 +220,21 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               {t.navGithub} · {t.navContribute}
             </a>
+          </nav>
+          <nav
+            aria-label={t.collectionsFooter}
+            data-testid="footer-collections"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted"
+          >
+            <span className="text-xs uppercase tracking-wide text-muted">{t.collectionsFooter}</span>
+            {collectionLinks.map((item) => (
+              <Link key={item.to} to={item.to} search={{ lang }} className="hover:text-fg">
+                {t[item.key]}
+              </Link>
+            ))}
+            <Link to="/sources" search={{ lang }} className="hover:text-fg" data-testid="footer-sources">
+              {t.navSources}
+            </Link>
           </nav>
           <p className="text-sm leading-relaxed text-muted">{t.disclaimer}</p>
         </div>

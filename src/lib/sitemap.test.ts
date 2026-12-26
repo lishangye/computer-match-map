@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { sitemapPaths } from "./sitemap.ts";
 
 describe("sitemap paths", () => {
-  it("includes the archive index and every public contest detail", () => {
+  it("includes static pages, SEO collections, sources and every public contest detail", () => {
     const paths = sitemapPaths([{ slug: "lanqiao" }, { slug: "icpc-asia-east" }]);
     assert.deepEqual(paths, [
       "/",
@@ -11,6 +11,12 @@ describe("sitemap paths", () => {
       "/calendar",
       "/archive",
       "/about",
+      "/closing-soon",
+      "/ai",
+      "/cash-prizes",
+      "/online",
+      "/open-to-all",
+      "/sources",
       "/contest/lanqiao",
       "/contest/icpc-asia-east",
     ]);
@@ -19,6 +25,16 @@ describe("sitemap paths", () => {
   it("never adds a duplicate path when the input has no contests", () => {
     const paths = sitemapPaths([]);
     assert.equal(new Set(paths).size, paths.length);
-    assert.ok(paths.includes("/archive"));
+    for (const path of [
+      "/archive",
+      "/closing-soon",
+      "/ai",
+      "/cash-prizes",
+      "/online",
+      "/open-to-all",
+      "/sources",
+    ]) {
+      assert.ok(paths.includes(path), `${path} missing from sitemap`);
+    }
   });
 });

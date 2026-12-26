@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { listPublic, toPublicContest } from "@/lib/contests-store.server";
-import { alternates, absoluteUrl } from "@/lib/site";
+import { alternates } from "@/lib/site";
 import { requestOrigin } from "@/lib/site.server";
 import { freshnessOf } from "@/lib/contest";
 import { sitemapPaths } from "@/lib/sitemap";
@@ -35,15 +35,27 @@ export const Route = createFileRoute("/sitemap.xml")({
           };
         });
 
-        // Newest data change is the honest lastmod for the catalog index.
+        // Newest data change is the honest lastmod for the catalog index and
+        // every page derived from the live public catalog.
         const stamps = contests
           .map((contest) => freshnessOf(contest)?.iso)
           .filter((day): day is string => Boolean(day))
           .sort();
         const catalogLastmod = stamps.at(-1);
+        const catalogPaths = new Set([
+          "/",
+          "/contest",
+          "/closing-soon",
+          "/ai",
+          "/cash-prizes",
+          "/online",
+          "/open-to-all",
+          "/sources",
+        ]);
         if (catalogLastmod) {
           for (const entry of entries) {
-            if (entry.loc.endsWith("/contest") || entry.loc === absoluteUrl("/", origin)) entry.lastmod = catalogLastmod;
+            const path = new URL(entry.loc).pathname;
+            if (catalogPaths.has(path)) entry.lastmod = catalogLastmod;
           }
         }
         for (const contest of contests) {

@@ -74,6 +74,54 @@ function AboutPage() {
         </div>
       </section>
       <section>
+        <h2 className="text-xl font-semibold">{t.collectionsFooter}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">{t.aboutCommunityBody}</p>
+        <nav className="mt-3 flex flex-wrap gap-2 text-sm" aria-label={t.collectionsFooter}>
+          <Link
+            to="/closing-soon"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.collectionClosingSoon}
+          </Link>
+          <Link
+            to="/ai"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.collectionAi}
+          </Link>
+          <Link
+            to="/cash-prizes"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.collectionCashPrizes}
+          </Link>
+          <Link
+            to="/online"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.collectionOnline}
+          </Link>
+          <Link
+            to="/open-to-all"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.collectionOpenToAll}
+          </Link>
+          <Link
+            to="/sources"
+            search={{ lang }}
+            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
+          >
+            {t.navSources}
+          </Link>
+        </nav>
+      </section>
+      <section>
         <h2 className="text-xl font-semibold">{t.sourcesTitle}</h2>
         <ul className="mt-3 divide-y divide-fg/10 rounded-card border border-fg/10 bg-surface">
           {sources.map(([name, href]) => (
