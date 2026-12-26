@@ -147,9 +147,9 @@ test("contestJsonLd emits a WebPage plus one Event per phase", () => {
 });
 
 test("contestJsonLd falls back to the loud invalid host, never a plausible one", () => {
-  // It takes no origin parameter, so it resolves through `site.ts`'s fallback.
-  // That is deliberate: a guessed-but-wrong canonical is the failure mode that
-  // costs a site its indexing, and an obviously invalid host is not.
+  // Without an origin it resolves through `site.ts`'s fallback. That is
+  // deliberate: a guessed-but-wrong canonical is the failure mode that costs a
+  // site its indexing, and an obviously invalid host is not.
   const graph = contestJsonLd(noip, "zh", "2026-10-01") as {
     "@graph": { "@id"?: string; url?: string }[];
   };
@@ -165,6 +165,28 @@ test("contestJsonLd falls back to the loud invalid host, never a plausible one",
     }
   }
   assert.deepEqual([...hosts], ["https://contest-atlas.invalid"], [...hosts].join(", "));
+});
+
+test("contestJsonLd uses the provided origin for the page, events, and isPartOf", () => {
+  const graph = contestJsonLd(noip, "zh", "2026-10-01", ORIGIN) as {
+    "@graph": {
+      "@type": string;
+      "@id"?: string;
+      url?: string;
+      isPartOf?: { "@id"?: string };
+    }[];
+  };
+  const pageUrl = `${ORIGIN}/contest/${noip.slug}`;
+  const nodes = graph["@graph"];
+  assert.equal(nodes[0]?.["@id"], pageUrl);
+  assert.equal(nodes[0]?.url, pageUrl);
+  assert.equal(nodes[0]?.isPartOf?.["@id"], `${ORIGIN}/contest`);
+  assert.equal(nodes.filter((node) => node["@type"] === "Event").length, noip.season.length);
+  for (const node of nodes) {
+    if (node.url) assert.ok(node.url.startsWith(`${ORIGIN}/`), `off-origin url: ${node.url}`);
+    if (node["@id"]) assert.ok(node["@id"].startsWith(`${ORIGIN}/`), `off-origin @id: ${node["@id"]}`);
+  }
+  assert.ok(!JSON.stringify(graph).includes("contest-atlas.invalid"), "fallback host leaked into JSON-LD");
 });
 
 test("JSON-LD @ids are unique and anchored to the page", () => {

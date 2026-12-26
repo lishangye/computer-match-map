@@ -164,8 +164,8 @@ export function collectionJsonLd({
  * that is the shape search engines render as a date in the result — a
  * registration window and a final three months apart are not one occurrence.
  */
-export function contestJsonLd(contest: Contest, lang: Lang, today: string): unknown {
-  const page = absoluteUrl(`/contest/${contest.slug}`);
+export function contestJsonLd(contest: Contest, lang: Lang, today: string, origin?: string): unknown {
+  const page = absoluteUrl(`/contest/${contest.slug}`, origin);
   const name = (zh: string, en: string) => (lang === "zh" ? zh : en);
 
   const events = [...contest.season]
@@ -200,7 +200,7 @@ export function contestJsonLd(contest: Contest, lang: Lang, today: string): unkn
         description: name(contest.summary_zh, contest.summary_en),
         url: page,
         inLanguage: lang === "zh" ? "zh-CN" : "en",
-        isPartOf: { "@id": absoluteUrl("/contest") },
+        isPartOf: { "@id": absoluteUrl("/contest", origin) },
       },
       ...events,
     ],

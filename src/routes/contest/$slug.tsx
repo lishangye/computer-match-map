@@ -50,14 +50,15 @@ export const Route = createFileRoute("/contest/$slug")({
     // Fall back to the root loader's origin so 404 responses never advertise
     // the invalid fallback host.
     const rootOrigin = (matches[0]?.loaderData as { origin?: string } | undefined)?.origin;
+    const origin = loaderData?.origin ?? rootOrigin;
     return seoHead({
       page: "contest",
       lang,
       path: `/contest/${params.slug}`,
       title: contest ? `${lang === "zh" ? contest.name_zh : contest.name_en} - ${brand}` : brand,
       description: contest ? (lang === "zh" ? contest.summary_zh : contest.summary_en) : undefined,
-      jsonLd: contest ? contestJsonLd(contest, lang, todayISO()) : undefined,
-      origin: loaderData?.origin ?? rootOrigin,
+      jsonLd: contest ? contestJsonLd(contest, lang, todayISO(), origin) : undefined,
+      origin,
     });
   },
   notFoundComponent: ContestNotFound,
