@@ -51,8 +51,16 @@ export type Dict = {
   venueOnsite: string;
   sortStart: string;
   sortDeadline: string;
+  sortPrize: string;
   sortHot: string;
   sortRelevance: string;
+  prizeFilter: string;
+  prizeAnyCash: string;
+  prize1k: string;
+  prize10k: string;
+  prize50k: string;
+  cashPrize: string;
+  prizePool: string;
   official: string;
   details: string;
   emptyTitle: string;
@@ -150,6 +158,14 @@ export type Dict = {
   kpiActive: string;
   kpiOpen: string;
   kpiClosing7: string;
+  kpiPrize: string;
+  qfOnline: string;
+  qfPrize10k: string;
+  qfCash: string;
+  qfClosing7: string;
+  qfOpen: string;
+  qfAi: string;
+  qfSaved: string;
   closingThisWeek: string;
   closingInTwoWeeks: string;
   closingUpcoming: string;
@@ -448,8 +464,16 @@ export const dictionary: Record<Lang, Dict> = {
     venueOnsite: "线下",
     sortStart: "开赛时间",
     sortDeadline: "最近截止 DDL",
+    sortPrize: "按奖池最高",
     sortHot: "热门",
     sortRelevance: "相关度",
+    prizeFilter: "奖金",
+    prizeAnyCash: "任意现金奖",
+    prize1k: "$1,000+",
+    prize10k: "$1 万+",
+    prize50k: "$5 万+",
+    cashPrize: "现金奖",
+    prizePool: "现金奖池",
     official: "官网",
     details: "详情",
     emptyTitle: "没有对上的比赛",
@@ -551,6 +575,14 @@ export const dictionary: Record<Lang, Dict> = {
     kpiActive: "在办赛事",
     kpiOpen: "正在报名",
     kpiClosing7: "7 天内截止",
+    kpiPrize: "总现金奖池",
+    qfOnline: "线上",
+    qfPrize10k: "奖池 $1 万+",
+    qfCash: "有现金奖",
+    qfClosing7: "7 天内截止",
+    qfOpen: "不限学生证",
+    qfAi: "AI / 数据科学",
+    qfSaved: "已收藏",
     closingThisWeek: "7 天内即将截止",
     closingInTwoWeeks: "14 天内即将截止",
     closingUpcoming: "近期截止赛程",
@@ -901,8 +933,16 @@ export const dictionary: Record<Lang, Dict> = {
     venueOnsite: "On-site",
     sortStart: "Start date",
     sortDeadline: "Nearest DDL",
+    sortPrize: "Highest prize",
     sortHot: "Popular",
     sortRelevance: "Relevance",
+    prizeFilter: "Prize",
+    prizeAnyCash: "Any cash prize",
+    prize1k: "$1,000+",
+    prize10k: "$10,000+",
+    prize50k: "$50,000+",
+    cashPrize: "Cash prize",
+    prizePool: "Cash prize pool",
     official: "Official site",
     details: "Details",
     emptyTitle: "No contests match",
@@ -1004,6 +1044,14 @@ export const dictionary: Record<Lang, Dict> = {
     kpiActive: "Active contests",
     kpiOpen: "Open for registration",
     kpiClosing7: "Closing in 7 days",
+    kpiPrize: "Total cash prize",
+    qfOnline: "Online",
+    qfPrize10k: "$10K+ prize",
+    qfCash: "Cash prize",
+    qfClosing7: "Closes in 7 days",
+    qfOpen: "No student ID",
+    qfAi: "AI & Data",
+    qfSaved: "Saved",
     closingThisWeek: "Closing this week",
     closingInTwoWeeks: "Closing in 14 days",
     closingUpcoming: "Upcoming deadlines",

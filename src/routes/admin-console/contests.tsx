@@ -59,6 +59,7 @@ type FormState = {
   seasonRows: SeasonRow[];
   linkRows: LinkRow[];
   popularity: string;
+  prize_usd: string;
   featured: boolean;
   periodic: boolean;
   hidden: boolean;
@@ -96,6 +97,7 @@ const emptyForm = (): FormState => ({
   seasonRows: [],
   linkRows: [],
   popularity: "50",
+  prize_usd: "",
   featured: false,
   periodic: false,
   hidden: false,
@@ -134,6 +136,7 @@ function fromContest(c: Contest & { hidden?: boolean; note_zh?: string; note_en?
     seasonRows: seasonToRows(c.season),
     linkRows: linkToRows(c.extra_links),
     popularity: String(c.popularity ?? 50),
+    prize_usd: c.prize_usd !== undefined ? String(c.prize_usd) : "",
     featured: Boolean(c.featured),
     periodic: Boolean(c.periodic),
     hidden: Boolean(c.hidden),
@@ -151,6 +154,15 @@ function fromContest(c: Contest & { hidden?: boolean; note_zh?: string; note_en?
  */
 function toPayload(form: FormState) {
   const slug = form.slug.trim().toLowerCase();
+  const prizeRaw = form.prize_usd.trim();
+  let prize_usd: number | null = null;
+  if (prizeRaw) {
+    const prize = Number(prizeRaw);
+    if (!Number.isFinite(prize) || prize <= 0) {
+      throw new Error("现金奖池（USD）必须是正数；留空表示清除。");
+    }
+    prize_usd = Math.round(prize);
+  }
   return {
     id: form.id.trim() || slug,
     slug,
@@ -180,6 +192,7 @@ function toPayload(form: FormState) {
     season: rowsToSeason(form.seasonRows),
     extra_links: rowsToLinks(form.linkRows),
     popularity: Number(form.popularity) || 0,
+    prize_usd,
     featured: form.featured,
     periodic: form.periodic,
     hidden: form.hidden,
@@ -358,6 +371,7 @@ function ConsoleContests() {
               ["short_en", "Short (EN)"],
               ["official_url", "官方 URL"],
               ["popularity", "热度 0-100"],
+              ["prize_usd", "现金奖池 USD（留空清除）"],
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="block text-xs text-slate-400">

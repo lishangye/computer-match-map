@@ -40,6 +40,7 @@
   "periodic": false,
   "featured": true,
   "popularity": 70,
+  "prize_usd": 50000,
   "tags": [
     "ai",
     "fundraising",

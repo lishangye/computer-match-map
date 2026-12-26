@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { Category, Contest } from "@/data/types";
 import { formatPhaseWhen, nearestPhase, statusOf, todayISO } from "@/lib/contest";
+import { formatPrizeUsd } from "@/lib/prize";
 import { useI18n } from "@/lib/i18n";
 import { StatusChip } from "@/components/status-chip";
 import { FavoriteButton } from "@/components/favorite-button";
@@ -30,7 +31,11 @@ export function ContestCard({ contest }: { contest: Contest }) {
       : t.confirm;
 
   return (
-    <article className="flex h-full flex-col gap-3 rounded-card border border-fg/10 bg-surface p-4 transition-colors duration-200 hover:border-accent/40">
+    <article
+      data-testid="contest-card"
+      data-slug={contest.slug}
+      className="flex h-full flex-col gap-3 rounded-card border border-fg/10 bg-surface p-4 transition-colors duration-200 hover:border-accent/40"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium tracking-wide text-accent">{short}</p>
@@ -39,7 +44,17 @@ export function ContestCard({ contest }: { contest: Contest }) {
         <StatusChip status={status} />
       </div>
       <p className="text-sm text-fg">{when}</p>
-      <p className="w-fit rounded-md border border-fg/15 px-2 py-1 text-xs text-muted">{t[categoryKey[contest.category]]}</p>
+      <div className="flex flex-wrap gap-1.5">
+        <p className="w-fit rounded-md border border-fg/15 px-2 py-1 text-xs text-muted">{t[categoryKey[contest.category]]}</p>
+        {contest.prize_usd !== undefined ? (
+          <p
+            data-testid="prize-pill"
+            className="w-fit rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-xs font-medium text-accent"
+          >
+            {t.cashPrize} · {formatPrizeUsd(contest.prize_usd, lang, { compact: true })}
+          </p>
+        ) : null}
+      </div>
       <p className="line-clamp-3 text-sm leading-relaxed text-muted">{summary}</p>
       <div className="mt-auto flex flex-wrap gap-2 pt-1">
         <Link

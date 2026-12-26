@@ -82,6 +82,8 @@ export type Contest = {
   periodic: boolean;
   featured: boolean;
   popularity: number;
+  /** Verified total cash prize pool in USD, when the awards explicitly state one. */
+  prize_usd?: number;
   tags: string[];
   /**
    * When this record was last written (`contests.updated_at`), ISO-ish. Runtime
@@ -105,7 +107,7 @@ export type Contest = {
  * `relevance` is only offered while a query is active; without terms every
  * contest scores 0, so it is not a meaningful order on its own.
  */
-export type SortKey = "start" | "deadline" | "hot" | "relevance";
+export type SortKey = "start" | "deadline" | "prize" | "hot" | "relevance";
 
 export type ContestQuery = {
   q?: string;
@@ -116,6 +118,10 @@ export type ContestQuery = {
   status?: string;
   month?: number;
   year?: number;
+  /** Minimum structured cash prize in USD. */
+  minPrize?: number;
+  /** Only contests with an actionable deadline in 0..closingDays days. */
+  closingDays?: number;
   sort?: SortKey;
   saved?: boolean;
   lang?: Lang;

@@ -785,7 +785,7 @@ async function suiteSignedIn(browser) {
 
   await page.goto(`${BASE}/contest`, { waitUntil: "domcontentloaded" });
   await settle(page);
-  const saves = page.locator('button[aria-pressed]');
+  const saves = page.locator('button[aria-pressed][data-slug]');
   const total = await saves.count();
   record("signed in", "cards expose a save control", total > 0, `${total}`);
   // Save a bounded number. An earlier version walked the whole list, which made
@@ -842,7 +842,7 @@ async function suiteSignedIn(browser) {
     await page.goto(`${BASE}/contest`, { waitUntil: "domcontentloaded" });
     await settle(page);
     for (let i = 0; i < 40; i += 1) {
-      const pressed = page.locator('button[aria-pressed="true"]');
+      const pressed = page.locator('button[aria-pressed="true"][data-slug]');
       if ((await pressed.count()) === 0) break;
       await pressed.first().click();
       await page.waitForTimeout(1000);
@@ -1273,14 +1273,14 @@ async function suiteAdmin(browser) {
   // leftovers is how it ends up passing on a fixture that no longer exists.
   await page.goto(`${BASE}/contest`, { waitUntil: "domcontentloaded" });
   await settle(page);
-  if ((await page.locator('button[aria-pressed="true"]').count()) === 0) {
-    await page.locator("button[aria-pressed]").first().click();
+  if ((await page.locator('button[aria-pressed="true"][data-slug]').count()) === 0) {
+    await page.locator("button[aria-pressed][data-slug]").first().click();
     await page.waitForTimeout(1800);
   }
   record(
     "admin",
     "at least one favorite exists to report on",
-    (await page.locator('button[aria-pressed="true"]').count()) > 0,
+    (await page.locator('button[aria-pressed="true"][data-slug]').count()) > 0,
   );
 
   await page.goto(`${BASE}/admin-console/favorites`, { waitUntil: "domcontentloaded" });
@@ -2058,7 +2058,7 @@ async function suitePackageA(browser) {
     // ---- guest favorite flow (no login wall) ------------------------------
     await page.goto(`${BASE}/contest`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
-    const firstSave = page.locator("main button[aria-pressed]").first();
+    const firstSave = page.locator("main button[aria-pressed][data-slug]").first();
     await firstSave.waitFor({ timeout: 15000 });
     const slug = await firstSave.getAttribute("data-slug");
     record("package A", "contest cards expose a guest save control", Boolean(slug), slug ?? "none");
@@ -2201,6 +2201,399 @@ async function suitePackageA(browser) {
   }
 }
 
+// ============================== package B: prize schema + quick filters
+
+async function suitePackageB(browser) {
+  group("package B");
+
+  const contestToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const addDaysIso = (iso, days) => {
+    const date = new Date(`${iso}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+
+  const slug = `e2e-prize-${Date.now()}`;
+  let created = false;
+  const auth = TOKEN ? { Authorization: `Bearer ${TOKEN}` } : null;
+
+  if (TOKEN) {
+    const doc = {
+      slug,
+      name_zh: "端到端奖金探针赛",
+      name_en: "E2E Prize Probe Cup",
+      short_zh: "奖金探针",
+      short_en: "Prize Probe",
+      category: "ai",
+      audience: "open",
+      format: { team: "individual", venue: "online" },
+      organizer_zh: "自动化",
+      organizer_en: "Automation",
+      summary_zh: "由 e2e 创建的现金奖探针。",
+      summary_en: "Cash prize probe created by e2e.",
+      rules_zh: "",
+      rules_en: "",
+      focus_zh: "",
+      focus_en: "",
+      awards_zh: "$50,000 USD",
+      awards_en: "$50,000 USD",
+      weight_zh: "",
+      weight_en: "",
+      official_url: "https://example.com/",
+      extra_links: [],
+      sites_zh: [],
+      sites_en: [],
+      season: [
+        {
+          year: Number(contestToday.slice(0, 4)),
+          phase: "contest",
+          start: contestToday,
+          end: addDaysIso(contestToday, 5),
+          note_zh: "",
+          note_en: "",
+        },
+      ],
+      periodic: false,
+      featured: false,
+      popularity: 90,
+      prize_usd: 50000,
+      tags: ["e2e"],
+    };
+    try {
+      const res = await fetch(`${BASE}/api/agent/v1/contests`, {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify(doc),
+      });
+      const body = await res.json().catch(() => null);
+      created = res.status === 201;
+      record(
+        "package B",
+        "Agent API accepts and returns structured prize_usd",
+        res.status === 201 && body?.data?.prize_usd === 50000,
+        `status=${res.status} prize_usd=${body?.data?.prize_usd}`,
+      );
+    } catch (err) {
+      record("package B", "Agent API accepts and returns structured prize_usd", false, err.message.slice(0, 140));
+    }
+  } else {
+    skip("package B", "Agent API prize probe", "ATLAS_E2E_TOKEN not set");
+  }
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+  const waitParam = (key, expected) =>
+    page
+      .waitForFunction(
+        ({ param, value }) => new URL(location.href).searchParams.get(param) === value,
+        { param: key, value: expected },
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+
+  const waitPressed = (id, expected) =>
+    page
+      .waitForFunction(
+        ({ testId, value }) =>
+          document.querySelector(`[data-testid="quick-filter-${testId}"]`)?.getAttribute("aria-pressed") === value,
+        { testId: id, value: expected },
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+
+  try {
+    // ---- homepage search + pills ------------------------------------------
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    await page.locator('[data-testid="home-search-input"]').fill("lanqiao");
+    await page.locator('[data-testid="home-search-form"] button[type="submit"]').click();
+    const searched = await page
+      .waitForFunction(
+        () => location.pathname === "/contest" && new URL(location.href).searchParams.get("q") === "lanqiao",
+        undefined,
+        { timeout: 10000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    const searchUrl = new URL(page.url());
+    record(
+      "package B",
+      "homepage search bar submits to /contest?q=...",
+      searched &&
+        searchUrl.pathname === "/contest" &&
+        searchUrl.searchParams.get("q") === "lanqiao" &&
+        searchUrl.searchParams.get("lang") === "en",
+      searchUrl.search,
+    );
+
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const expectedHomePills = {
+      online: ["venue", "online"],
+      prize10k: ["minPrize", "10000"],
+      cash: ["minPrize", "1"],
+      closing7: ["closingDays", "7"],
+      open: ["audience", "open"],
+      ai: ["category", "ai"],
+      saved: ["saved", "true"],
+    };
+    const homePills = await page.locator('[data-testid="quick-filter-pills"] a').evaluateAll((els) =>
+      els.map((el) => ({ id: el.getAttribute("data-testid") ?? "", href: el.getAttribute("href") ?? "" })),
+    );
+    const homePillProblems = [];
+    for (const [id, [key, value]] of Object.entries(expectedHomePills)) {
+      const pill = homePills.find((item) => item.id === `quick-filter-${id}`);
+      if (!pill) {
+        homePillProblems.push(`${id}: missing`);
+        continue;
+      }
+      const url = new URL(pill.href, BASE);
+      if (
+        url.pathname !== "/contest" ||
+        url.searchParams.get(key) !== value ||
+        url.searchParams.get("lang") !== "en"
+      ) {
+        homePillProblems.push(`${id}: ${pill.href}`);
+      }
+    }
+    record(
+      "package B",
+      "home quick filter pills link to /contest with exact params and current lang",
+      homePillProblems.length === 0 && homePills.length === Object.keys(expectedHomePills).length,
+      homePillProblems.join(" | ") || `${homePills.length} pills`,
+    );
+
+    await page.locator('[data-testid="quick-filter-ai"]').click();
+    const pillNavigated = await waitParam("category", "ai");
+    const aiPressed = await waitPressed("ai", "true");
+    record(
+      "package B",
+      "clicking a home quick filter pill navigates to the filtered contest list",
+      pillNavigated && aiPressed && new URL(page.url()).pathname === "/contest",
+      page.url(),
+    );
+    await page.locator('[data-testid="quick-filter-ai"]').click();
+    const aiOff = (await waitParam("category", null)) && (await waitPressed("ai", "false"));
+
+    // ---- toggle every pill on /contest (including AI back off) --------------
+    await page.goto(`${BASE}/contest?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const toggleProblems = aiOff ? [] : ["ai: did not toggle off"];
+    for (const [id, [key, value]] of Object.entries(expectedHomePills)) {
+      const button = page.locator(`[data-testid="quick-filter-${id}"]`);
+      if ((await button.getAttribute("aria-pressed")) !== "false") {
+        toggleProblems.push(`${id}: started pressed`);
+      }
+      await button.click();
+      const on = (await waitParam(key, value)) && (await waitPressed(id, "true"));
+      if (!on) toggleProblems.push(`${id}: did not toggle on`);
+      await button.click();
+      const off = (await waitParam(key, null)) && (await waitPressed(id, "false"));
+      if (!off) toggleProblems.push(`${id}: did not toggle off`);
+    }
+    record(
+      "package B",
+      "quick filter pills toggle cleanly on /contest with aria-pressed",
+      toggleProblems.length === 0,
+      toggleProblems.join(" | ") || "all 7 pills toggled on and off",
+    );
+
+    // ---- prize UI checks against the probe --------------------------------
+    if (!created) {
+      skip("package B", "prize badges / filter / sort / hero KPI", "no probe contest was created");
+    } else {
+      await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      await page.waitForTimeout(400);
+      const prizeKpi = page.locator('[data-testid="kpi-prize"]');
+      const prizeKpiText = (await prizeKpi.count()) > 0 ? (await prizeKpi.innerText()).trim() : "";
+      const kpiCount = await page.locator('[data-testid="home-kpis"] > div').count();
+      record(
+        "package B",
+        "homepage hero renders the total cash prize KPI when prizes exist",
+        kpiCount === 4 && prizeKpiText.includes("$50K"),
+        `tiles=${kpiCount} kpi=${prizeKpiText}`,
+      );
+      const stripPrize = page.locator(
+        `[data-testid="closing-soon-card"][data-slug="${slug}"] [data-testid="closing-prize-badge"]`,
+      );
+      record(
+        "package B",
+        "closing-soon cards carry a compact prize badge when prize_usd exists",
+        (await stripPrize.count()) > 0 && (await stripPrize.innerText()).includes("$50K"),
+        (await stripPrize.count()) > 0 ? (await stripPrize.innerText()).trim() : "badge missing",
+      );
+
+      // Prize filter select.
+      await page.goto(`${BASE}/contest?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const prizeSelect = page.locator("select").filter({ has: page.locator('option[value="10000"]') }).first();
+      await prizeSelect.selectOption("10000");
+      const prizeUrlOk = await waitParam("minPrize", "10000");
+      await page
+        .waitForSelector(`[data-testid="contest-card"][data-slug="${slug}"]`, { timeout: 10000 })
+        .catch(() => {});
+      const prizeCards = await page.locator('[data-testid="contest-card"]').evaluateAll((els) =>
+        els.map((el) => ({
+          slug: el.getAttribute("data-slug") ?? "",
+          hasPill: Boolean(el.querySelector('[data-testid="prize-pill"]')),
+        })),
+      );
+      record(
+        "package B",
+        "contest list prize filter and card prize badge work for minPrize=10000",
+        prizeUrlOk &&
+          prizeCards.some((card) => card.slug === slug && card.hasPill) &&
+          prizeCards.every((card) => card.hasPill),
+        JSON.stringify(prizeCards),
+      );
+
+      // closingDays filter.
+      await page.goto(`${BASE}/contest?closingDays=7&lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const inWindow = await page
+        .waitForSelector(`[data-testid="contest-card"][data-slug="${slug}"]`, { timeout: 10000 })
+        .then(() => true)
+        .catch(() => false);
+      await page.goto(`${BASE}/contest?closingDays=2&lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      await page.waitForTimeout(300);
+      const outWindow = (await page.locator(`[data-testid="contest-card"][data-slug="${slug}"]`).count()) === 0;
+      record(
+        "package B",
+        "closingDays filters to actionable deadlines inside 0..N days",
+        inWindow && outWindow,
+        `in7=${inWindow} out2=${outWindow}`,
+      );
+
+      // No student ID (audience=open) pill on /contest.
+      await page.goto(`${BASE}/contest?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      await page.locator('[data-testid="quick-filter-open"]').click();
+      const openUrlOk = await waitParam("audience", "open");
+      const openPressed = await waitPressed("open", "true");
+      const openProbe = await page
+        .waitForSelector(`[data-testid="contest-card"][data-slug="${slug}"]`, { timeout: 10000 })
+        .then(() => true)
+        .catch(() => false);
+      record(
+        "package B",
+        "No student ID quick filter applies audience=open",
+        openUrlOk && openPressed && openProbe,
+        `url=${page.url()} pressed=${openPressed} probe=${openProbe}`,
+      );
+
+      // sort=prize via select.
+      await page.goto(`${BASE}/contest?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const sortSelect = page.locator("select").filter({ has: page.locator('option[value="prize"]') }).first();
+      await sortSelect.selectOption("prize");
+      const sortUrlOk = await waitParam("sort", "prize");
+      await page
+        .waitForSelector(`[data-testid="contest-card"][data-slug="${slug}"]`, { timeout: 10000 })
+        .catch(() => {});
+      const sortedFirst = await page.locator('[data-testid="contest-card"]').first().evaluate((el) => ({
+        slug: el.getAttribute("data-slug") ?? "",
+        pill: (el.querySelector('[data-testid="prize-pill"]')?.textContent ?? "").trim(),
+      }));
+      record(
+        "package B",
+        "sort=prize puts the highest cash prize first and shows its badge",
+        sortUrlOk && sortedFirst.slug === slug && sortedFirst.pill.includes("$50K"),
+        JSON.stringify(sortedFirst),
+      );
+
+      // Detail page prize highlight.
+      await page.goto(`${BASE}/contest/${slug}?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const detailPrize = page.locator('[data-testid="detail-prize"]');
+      const detailText = (await page.locator("article").innerText()).replace(/\s+/g, " ");
+      record(
+        "package B",
+        "contest detail highlights structured prize_usd alongside status and awards",
+        (await detailPrize.count()) === 1 &&
+          (await detailPrize.innerText()).includes("$50,000") &&
+          /Cash prize pool/.test(detailText),
+        (await detailPrize.count()) === 1 ? (await detailPrize.innerText()).trim() : "missing",
+      );
+    }
+
+    // ---- mobile 390x844 overflow on home and contest list -------------------
+    const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobilePage = await mobileContext.newPage();
+    try {
+      for (const path of ["/", "/contest"]) {
+        await mobilePage.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await settle(mobilePage);
+        await mobilePage.waitForTimeout(400);
+        const metrics = await mobilePage.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          bodyScrollWidth: document.body.scrollWidth,
+        }));
+        record(
+          "package B",
+          `mobile 390x844 ${path} has no horizontal overflow`,
+          metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth,
+          `scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} bodyScrollWidth=${metrics.bodyScrollWidth}`,
+        );
+      }
+    } catch (err) {
+      record("package B", "mobile overflow", false, err.message.slice(0, 140));
+    } finally {
+      await mobileContext.close();
+    }
+
+    // ---- Agent API validation + clearing ----------------------------------
+    if (created && TOKEN && auth) {
+      const headers = { ...auth, "Content-Type": "application/json" };
+      const bad = await fetch(`${BASE}/api/agent/v1/contests/${slug}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ prize_usd: -5 }),
+      });
+      record("package B", "Agent API rejects invalid prize_usd with 400", bad.status === 400, `status=${bad.status}`);
+      const cleared = await fetch(`${BASE}/api/agent/v1/contests/${slug}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ prize_usd: null }),
+      });
+      const clearedBody = await cleared.json().catch(() => null);
+      record(
+        "package B",
+        "Agent API clears prize_usd with null",
+        cleared.status === 200 && clearedBody?.data?.prize_usd === undefined,
+        `status=${cleared.status} prize_usd=${JSON.stringify(clearedBody?.data?.prize_usd)}`,
+      );
+    }
+
+    record(
+      "package B",
+      "console clean across package B checks",
+      errors.length === 0,
+      [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160),
+    );
+  } catch (err) {
+    record("package B", "suite", false, err.message.slice(0, 160));
+  } finally {
+    await context.close();
+    if (created && TOKEN && auth) {
+      await fetch(`${BASE}/api/agent/v1/contests/${slug}`, { method: "DELETE", headers: auth }).catch(() => {});
+    }
+  }
+}
+
 async function suiteAgentPersonal() {
   group("agent personal api");
 
@@ -2297,6 +2690,7 @@ try {
   await suiteSources(browser);
   await suiteReminders();
   await suitePackageA(browser);
+  await suitePackageB(browser);
   await suiteAgentPersonal();
 } finally {
   await browser.close();

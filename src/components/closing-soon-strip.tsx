@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { Contest } from "@/data/types";
 import type { ClosingSoonStrip as ClosingSoonStripData } from "@/lib/closing-soon";
 import { formatDay } from "@/lib/contest";
+import { formatPrizeUsd } from "@/lib/prize";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
@@ -95,6 +96,14 @@ export function ClosingSoonStrip({ strip }: { strip: ClosingSoonStripData }) {
                 <span className="rounded-md border border-fg/15 px-2 py-0.5">
                   {venue(item.venue)}
                 </span>
+                {item.prizeUsd !== undefined ? (
+                  <span
+                    data-testid="closing-prize-badge"
+                    className="rounded-md border border-accent/40 bg-accent/10 px-2 py-0.5 font-medium text-accent"
+                  >
+                    {formatPrizeUsd(item.prizeUsd, lang, { compact: true })}
+                  </span>
+                ) : null}
               </div>
             </article>
           ))}

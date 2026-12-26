@@ -40,6 +40,7 @@
   "periodic": true,
   "featured": false,
   "popularity": 55,
+  "prize_usd": 100000,
   "tags": [
     "analytics",
     "kaggle",

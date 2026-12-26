@@ -22,6 +22,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contests as seedContests } from "../src/data/contests.ts";
+import { normalizePrizeUsd } from "../src/lib/prize.ts";
 import {
   AUDIENCES,
   CATEGORIES,
@@ -286,6 +287,11 @@ export function validateContestDocument(raw, expectedSlug) {
       throw new Error(`${key} must be a boolean`);
     }
   }
+  let prize_usd;
+  if (raw.prize_usd !== undefined && raw.prize_usd !== null) {
+    prize_usd = normalizePrizeUsd(raw.prize_usd);
+    if (prize_usd === undefined) throw new Error("prize_usd must be a positive number");
+  }
   for (const key of ["tags", "sites_zh", "sites_en"]) {
     if (raw[key] !== undefined && !Array.isArray(raw[key])) throw new Error(`${key} must be an array`);
   }
@@ -324,6 +330,7 @@ export function validateContestDocument(raw, expectedSlug) {
     periodic: raw.periodic === true,
     featured: raw.featured === true,
     popularity,
+    ...(prize_usd !== undefined ? { prize_usd } : {}),
     tags: [...new Set(strList(raw.tags))].sort((a, b) => a.localeCompare(b)),
   };
 }
@@ -385,6 +392,7 @@ export function canonicalizeContest(raw, fallbackSlug = "") {
   const idRaw = text(o.id) || slugRaw;
   const popularityRaw =
     typeof o.popularity === "number" && Number.isFinite(o.popularity) ? o.popularity : 50;
+  const prize_usd = normalizePrizeUsd(o.prize_usd);
 
   return {
     id: SLUG_RE.test(idRaw) && idRaw.length <= 64 ? idRaw : slugRaw,
@@ -416,6 +424,7 @@ export function canonicalizeContest(raw, fallbackSlug = "") {
     periodic: o.periodic === true,
     featured: o.featured === true,
     popularity: Math.max(0, Math.min(100, Math.round(popularityRaw))),
+    ...(prize_usd !== undefined ? { prize_usd } : {}),
     tags: [...new Set(strList(o.tags))].sort((a, b) => a.localeCompare(b)),
   };
 }

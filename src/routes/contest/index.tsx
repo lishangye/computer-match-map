@@ -2,13 +2,20 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
+import { QuickFilterPills } from "@/components/quick-filter-pills";
 import { filterContests, publicContests, todayISO } from "@/lib/contest";
 import { resultsCount } from "@/lib/plural";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
+
+function positiveInt(value: unknown): number | undefined {
+  if (typeof value !== "number" && typeof value !== "string") return undefined;
+  if (typeof value === "string" && !value.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
 
 function readQuery(search: Record<string, unknown>): ContestQuery {
   const month = Number(search.month);
@@ -23,7 +30,12 @@ function readQuery(search: Record<string, unknown>): ContestQuery {
     status: typeof search.status === "string" ? search.status : undefined,
     month: month >= 1 && month <= 12 ? month : undefined,
     year: year >= 2020 && year <= 2035 ? year : undefined,
-    sort: sort === "deadline" || sort === "hot" || sort === "start" || sort === "relevance" ? sort : undefined,
+    minPrize: positiveInt(search.minPrize),
+    closingDays: positiveInt(search.closingDays),
+    sort:
+      sort === "deadline" || sort === "hot" || sort === "start" || sort === "relevance" || sort === "prize"
+        ? sort
+        : undefined,
     saved: search.saved === true || search.saved === "1" || search.saved === "true" ? true : undefined,
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   };
@@ -167,6 +179,18 @@ function ContestListPage() {
           options={[["all", t.all], ...t.months.map((label, index) => [String(index + 1), label] as [string, string])]}
         />
         <Select
+          label={t.prizeFilter}
+          value={search.minPrize ? String(search.minPrize) : "all"}
+          onChange={(prize) => patch({ minPrize: prize === "all" ? undefined : Number(prize) })}
+          options={[
+            ["all", t.all],
+            ["1", t.prizeAnyCash],
+            ["1000", t.prize1k],
+            ["10000", t.prize10k],
+            ["50000", t.prize50k],
+          ]}
+        />
+        <Select
           label={t.sort}
           // Must mirror `filterContests`: with a query and no explicit choice,
           // the list is relevance-ordered, so showing "开始时间" here would lie.
@@ -176,32 +200,31 @@ function ContestListPage() {
             ...(search.q ? ([["relevance", t.sortRelevance]] as [string, string][]) : []),
             ["start", t.sortStart],
             ["deadline", t.sortDeadline],
+            ["prize", t.sortPrize],
             ["hot", t.sortHot],
           ]}
         />
       </div>
 
-      <div className="flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          className={cn(
-            "h-11 rounded-lg border px-3 text-sm",
-            search.saved ? "border-accent bg-accent text-bg" : "border-fg/15",
-          )}
-          onClick={() => patch({ saved: search.saved ? undefined : true })}
-        >
-          {t.onlySaved}
-        </button>
-        <button
-          type="button"
-          className="h-11 rounded-lg border border-fg/15 px-3 text-sm"
-          onClick={() => {
-            setDraft("");
-            void navigate({ to: "/contest", search: { lang: search.lang }, replace: true });
-          }}
-        >
-          {t.reset}
-        </button>
+      <div className="space-y-2">
+        <QuickFilterPills
+          lang={lang}
+          mode="toggle"
+          search={search}
+          onToggle={(partial) => patch(partial)}
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className="h-11 rounded-lg border border-fg/15 px-3 text-sm"
+            onClick={() => {
+              setDraft("");
+              void navigate({ to: "/contest", search: { lang: search.lang }, replace: true });
+            }}
+          >
+            {t.reset}
+          </button>
+        </div>
       </div>
 
       {pending || (search.saved && !ready) ? (

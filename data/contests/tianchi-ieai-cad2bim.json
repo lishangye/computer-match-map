@@ -48,6 +48,7 @@
   "periodic": false,
   "featured": true,
   "popularity": 70,
+  "prize_usd": 13889,
   "tags": [
     "agent",
     "bim",

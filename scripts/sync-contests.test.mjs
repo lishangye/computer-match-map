@@ -290,4 +290,45 @@ describe("sync-contests export/import", () => {
     assert.deepEqual(result.removed, ["stale.json"]);
     assert.deepEqual(await readdir(dir), ["fresh-doc.json"]);
   });
+
+  it("validates, exports, imports and clears structured prize_usd", async () => {
+    const invalid = sampleDoc("prize-bad", { prize_usd: -5 });
+    assert.throws(
+      () => validateContestDocument(invalid, "prize-bad"),
+      /prize_usd must be a positive number/,
+    );
+    assert.throws(
+      () => validateContestDocument(sampleDoc("prize-bad", { prize_usd: "5000" }), "prize-bad"),
+      /prize_usd must be a positive number/,
+    );
+
+    const dir = await freshDir("prize");
+    const doc = sampleDoc("prize-demo", { prize_usd: 50000 });
+    await writeFile(join(dir, "prize-demo.json"), JSON.stringify(doc), "utf8");
+    const validated = validateContestDocument(doc, "prize-demo");
+    assert.equal(validated.prize_usd, 50000);
+
+    const first = await importContests({ sql: db.sql, dir });
+    assert.equal(first.created, 1);
+    const rows = await db.sql`
+      select payload->>'prize_usd' as prize_usd from contests where slug = ${"prize-demo"}
+    `;
+    assert.equal(rows[0].prize_usd, "50000");
+
+    const out = await freshDir("prize-export");
+    await exportContests({ sql: db.sql, outDir: out, catalog: [doc] });
+    const exported = JSON.parse(await readFile(join(out, "prize-demo.json"), "utf8"));
+    assert.equal(exported.prize_usd, 50000);
+
+    const unchanged = await importContests({ sql: db.sql, dir });
+    assert.equal(unchanged.unchanged, 1);
+
+    await writeFile(join(dir, "prize-demo.json"), JSON.stringify(sampleDoc("prize-demo")), "utf8");
+    const cleared = await importContests({ sql: db.sql, dir });
+    assert.equal(cleared.updated, 1);
+    const after = await db.sql`
+      select payload ? 'prize_usd' as has_prize from contests where slug = ${"prize-demo"}
+    `;
+    assert.equal(after[0].has_prize, false);
+  });
 });
