@@ -99,6 +99,63 @@ describe("admin console and Agent API store reads keep ended contests", () => {
   });
 });
 
+describe("prize_usd validation and clearing", () => {
+  it("accepts positive numbers, rounds them, and rejects malformed values", () => {
+    const created = store.validateContestInput({
+      slug: "prize-demo",
+      name_zh: "奖金示例赛",
+      name_en: "Prize Demo",
+      category: "ai",
+      audience: "open",
+      format: { team: "individual", venue: "online" },
+      prize_usd: 12345.6,
+    });
+    assert.equal(created.prize_usd, 12346);
+    const empty = store.validateContestInput({ slug: "prize-demo", prize_usd: "" }, { partial: true });
+    assert.equal(empty.prize_usd, null);
+    for (const bad of [0, -1, Number.NaN, "abc", true, {}]) {
+      assert.throws(
+        () => store.validateContestInput({ slug: "prize-demo", prize_usd: bad }, { partial: true }),
+        /Invalid prize_usd/,
+      );
+    }
+  });
+
+  it("persists prize_usd, preserves it when omitted, and clears it with null", async () => {
+    const created = await store.create(
+      store.validateContestInput({
+        slug: "prize-store-demo",
+        name_zh: "奖金存储示例",
+        name_en: "Prize Store Demo",
+        category: "ai",
+        audience: "open",
+        format: { team: "individual", venue: "online" },
+        prize_usd: 50000,
+      }),
+      "test",
+    );
+    assert.equal(created.prize_usd, 50000);
+    assert.equal(store.toPublicContest(created).prize_usd, 50000);
+
+    const omitted = store.validateContestInput(
+      { slug: "prize-store-demo", summary_en: "updated" },
+      { partial: true },
+    );
+    assert.equal("prize_usd" in omitted, false);
+    const preserved = await store.update("prize-store-demo", omitted, "test");
+    assert.equal(preserved.prize_usd, 50000);
+
+    const clearedInput = store.validateContestInput(
+      { slug: "prize-store-demo", prize_usd: null },
+      { partial: true },
+    );
+    assert.equal(clearedInput.prize_usd, null);
+    const cleared = await store.update("prize-store-demo", clearedInput, "test");
+    assert.equal(cleared.prize_usd, undefined);
+    assert.equal(store.toPublicContest(cleared).prize_usd, undefined);
+  });
+});
+
 describe("category validation", () => {
   it("accepts ai on create and partial update, and rejects unknown categories", () => {
     const created = store.validateContestInput({

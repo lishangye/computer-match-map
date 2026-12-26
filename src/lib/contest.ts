@@ -267,6 +267,15 @@ export function filterContests(list: Contest[], query: ContestQuery, today = tod
       return false;
     }
     if (query.status && query.status !== "all" && statusOf(contest, today) !== query.status) return false;
+    if (query.minPrize !== undefined && (contest.prize_usd ?? 0) < query.minPrize) return false;
+    if (query.closingDays !== undefined) {
+      const phase = nextActionablePhase(contest, today);
+      if (!phase) return false;
+      const daysLeft = Math.round(
+        (Date.parse(`${phase.end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+      );
+      if (!Number.isFinite(daysLeft) || daysLeft < 0 || daysLeft > query.closingDays) return false;
+    }
     if (query.month && query.month >= 1 && query.month <= 12) {
       const year = query.year ?? Number(today.slice(0, 4));
       if (contest.periodic) return true;
@@ -286,6 +295,17 @@ export function filterContests(list: Contest[], query: ContestQuery, today = tod
   return filtered.sort((a, b) => {
     if (sort === "hot") return b.popularity - a.popularity || a.id.localeCompare(b.id);
     if (sort === "deadline") return nextDeadline(a, today) - nextDeadline(b, today) || b.popularity - a.popularity;
+    if (sort === "prize") {
+      const aPrize = a.prize_usd;
+      const bPrize = b.prize_usd;
+      if (aPrize === undefined && bPrize === undefined) {
+        return b.popularity - a.popularity || a.slug.localeCompare(b.slug);
+      }
+      if (aPrize === undefined) return 1;
+      if (bPrize === undefined) return -1;
+      if (bPrize !== aPrize) return bPrize - aPrize;
+      return b.popularity - a.popularity || a.slug.localeCompare(b.slug);
+    }
     return nextStart(a, today) - nextStart(b, today) || b.popularity - a.popularity;
   });
 }

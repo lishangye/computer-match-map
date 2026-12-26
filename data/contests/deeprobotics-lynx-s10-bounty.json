@@ -40,6 +40,7 @@
   "periodic": false,
   "featured": false,
   "popularity": 50,
+  "prize_usd": 6250,
   "tags": [
     "bounty",
     "china",

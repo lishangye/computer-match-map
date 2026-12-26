@@ -15,6 +15,7 @@ import { getSql } from "@/lib/db";
 import { publicContests } from "@/lib/contest";
 import { ensureContestSources } from "@/lib/sources-backfill.server";
 import { relevance, tokenize } from "@/lib/search";
+import { normalizePrizeUsd } from "@/lib/prize";
 import { normalizeSeason, parseSeasonInput, seasonFieldFromInput } from "@/lib/season-schedule";
 
 import {
@@ -41,7 +42,7 @@ export type StoredContest = Contest & {
   updated_by?: string | null;
 };
 
-export type ContestInput = Partial<Contest> & {
+export type ContestInput = Omit<Partial<Contest>, "prize_usd"> & {
   slug: string;
   name_zh: string;
   name_en: string;
@@ -49,6 +50,8 @@ export type ContestInput = Partial<Contest> & {
   short_en?: string;
   category: Category;
   audience: Audience;
+  /** Optional USD cash prize. `null` or an empty string clears it on update. */
+  prize_usd?: number | null;
   hidden?: boolean;
   note_zh?: string;
   note_en?: string;
@@ -113,6 +116,7 @@ function normalizePayload(raw: unknown, fallbackSlug: string): Contest {
   const extra_links = Array.isArray(o.extra_links)
     ? (o.extra_links.filter((p) => p && typeof p === "object") as ExtraLink[])
     : [];
+  const prize_usd = normalizePrizeUsd(o.prize_usd);
   return {
     id,
     slug,
@@ -143,6 +147,7 @@ function normalizePayload(raw: unknown, fallbackSlug: string): Contest {
     periodic: bool(o.periodic),
     featured: bool(o.featured),
     popularity: num(o.popularity),
+    ...(prize_usd !== undefined ? { prize_usd } : {}),
     tags: strList(o.tags),
   };
 }
@@ -217,6 +222,7 @@ export function contestPayload(contest: Contest): Contest {
     periodic: Boolean(contest.periodic),
     featured: Boolean(contest.featured),
     popularity: Number(contest.popularity) || 0,
+    ...(contest.prize_usd !== undefined ? { prize_usd: contest.prize_usd } : {}),
     tags: contest.tags ?? [],
   };
 }
@@ -244,6 +250,7 @@ export function validateContestInput(input: unknown, { partial = false } = {}): 
     if (!TEAMS.has(team) || !VENUES.has(venue)) throw new Error("Invalid format");
     const id =
       typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 64) : slugRaw;
+    const prize_usd = has("prize_usd") ? parsePrizeUsdInput(raw.prize_usd) : null;
 
     return {
       id,
@@ -274,6 +281,7 @@ export function validateContestInput(input: unknown, { partial = false } = {}): 
       season: parseSeasonInput(seasonFieldFromInput(raw, false).value),
       extra_links: Array.isArray(raw.extra_links) ? (raw.extra_links as ExtraLink[]) : [],
       popularity: clampPopularity(raw.popularity) ?? 50,
+      ...(typeof prize_usd === "number" ? { prize_usd } : {}),
       featured: Boolean(raw.featured),
       periodic: Boolean(raw.periodic),
       hidden: Boolean(raw.hidden),
@@ -339,6 +347,7 @@ export function validateContestInput(input: unknown, { partial = false } = {}): 
   if (seasonField.present) result.season = parseSeasonInput(seasonField.value);
   if (has("extra_links") && Array.isArray(raw.extra_links)) result.extra_links = raw.extra_links as ExtraLink[];
   if (has("popularity")) result.popularity = clampPopularity(raw.popularity) ?? 0;
+  if (has("prize_usd")) result.prize_usd = parsePrizeUsdInput(raw.prize_usd);
   if (has("featured")) result.featured = Boolean(raw.featured);
   if (has("periodic")) result.periodic = Boolean(raw.periodic);
   if (has("hidden")) result.hidden = Boolean(raw.hidden);
@@ -376,11 +385,29 @@ function clampPopularity(value: unknown): number | undefined {
   return undefined;
 }
 
+function parsePrizeUsdInput(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    if (!value.trim()) return null;
+    const normalized = normalizePrizeUsd(Number(value));
+    if (normalized === undefined) throw new Error("Invalid prize_usd");
+    return normalized;
+  }
+  if (typeof value === "number") {
+    const normalized = normalizePrizeUsd(value);
+    if (normalized === undefined) throw new Error("Invalid prize_usd");
+    return normalized;
+  }
+  throw new Error("Invalid prize_usd");
+}
+
 function mergeContest(base: Contest, patch: ContestInput): Contest {
   return contestPayload({
     ...base,
     ...Object.fromEntries(
-      Object.entries(patch).filter(([k, v]) => v !== undefined && k !== "hidden" && k !== "note_zh" && k !== "note_en"),
+      Object.entries(patch).filter(
+        ([k, v]) => v !== undefined && k !== "hidden" && k !== "note_zh" && k !== "note_en" && k !== "prize_usd",
+      ),
     ),
     id: patch.id || base.id,
     slug: patch.slug || base.slug,
@@ -390,6 +417,7 @@ function mergeContest(base: Contest, patch: ContestInput): Contest {
     sites_en: patch.sites_en ?? base.sites_en,
     season: patch.season ?? base.season,
     extra_links: patch.extra_links ?? base.extra_links,
+    prize_usd: patch.prize_usd === null ? undefined : (patch.prize_usd ?? base.prize_usd),
   } as Contest);
 }
 
@@ -591,6 +619,7 @@ export async function create(
     periodic: Boolean(input.periodic),
     featured: Boolean(input.featured),
     popularity: input.popularity ?? 50,
+    ...(typeof input.prize_usd === "number" ? { prize_usd: input.prize_usd } : {}),
     tags: input.tags ?? [],
   };
   await upsertRow(blank, {

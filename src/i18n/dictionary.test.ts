@@ -102,6 +102,17 @@ test("no string value is empty or just whitespace", () => {
   assert.deepEqual(empties, [], `empty strings: ${empties.join(", ")}`);
 });
 
+test("English dictionary has no CJK leaks", () => {
+  const leaks: string[] = [];
+  for (const path of pathsOf("en")) {
+    const value = path
+      .split(".")
+      .reduce<unknown>((node, key) => (node as Record<string, unknown>)?.[key], dictionary.en);
+    if (typeof value === "string" && /[\u4e00-\u9fff]/.test(value)) leaks.push(`en.${path} = ${value}`);
+  }
+  assert.deepEqual(leaks, [], leaks.join("\n"));
+});
+
 test("every interpolation token is a known one", () => {
   // `{n}` is the only token this app interpolates. A typo — `{count}`,
   // `{{n}}`, `{ n }` — does not throw; it renders literally in the UI, so the

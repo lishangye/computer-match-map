@@ -10,6 +10,7 @@ import { SourceList } from "@/components/source-list";
 import { FeedbackForm } from "@/components/feedback-form";
 import { contestIcsEvents, downloadIcs, formatPhaseWhen, isEnded, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
 import { buildContestGoogleEventUrl, feedPath } from "@/lib/calendar-links";
+import { formatPrizeUsd } from "@/lib/prize";
 import { contestForDetail } from "@/lib/catalog-source";
 import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
@@ -136,7 +137,17 @@ function ContestDetail() {
             <h1 className="mt-1 text-3xl font-semibold tracking-tight">{name}</h1>
             <p className="mt-1 text-sm text-muted">{other}</p>
           </div>
-          <StatusChip status={statusOf(contest)} />
+          <div className="flex flex-col items-start gap-2 sm:items-end">
+            <StatusChip status={statusOf(contest, today)} />
+            {contest.prize_usd !== undefined ? (
+              <span
+                data-testid="detail-prize"
+                className="inline-flex items-center rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-accent"
+              >
+                {t.cashPrize} · {formatPrizeUsd(contest.prize_usd, lang)}
+              </span>
+            ) : null}
+          </div>
         </div>
         <p className="mt-4 max-w-3xl text-base leading-relaxed text-fg">{pick(contest.summary_zh, contest.summary_en)}</p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -187,6 +198,9 @@ function ContestDetail() {
         <Fact title={t.who} body={audience} />
         <Fact title={t.how} body={`${team} · ${venue}\n${pick(contest.rules_zh, contest.rules_en)}`} />
         <Fact title={t.focus} body={pick(contest.focus_zh, contest.focus_en)} />
+        {contest.prize_usd !== undefined ? (
+          <Fact title={t.prizePool} body={formatPrizeUsd(contest.prize_usd, lang)} />
+        ) : null}
         <Fact title={t.awards} body={pick(contest.awards_zh, contest.awards_en)} />
         <Fact title={t.weight} body={pick(contest.weight_zh, contest.weight_en)} />
       </dl>

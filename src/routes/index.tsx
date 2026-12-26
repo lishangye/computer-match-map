@@ -1,13 +1,15 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
 import type { ContestStatus, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { ReminderPanel } from "@/components/reminder-panel";
 import { SubscribeBar } from "@/components/subscribe-bar";
 import { ClosingSoonStrip } from "@/components/closing-soon-strip";
+import { QuickFilterPills } from "@/components/quick-filter-pills";
 import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
 import { contestsInMonth, publicContests, statusOf, todayISO } from "@/lib/contest";
 import { catalogKpis, closingSoonStrip } from "@/lib/closing-soon";
+import { formatPrizeUsd } from "@/lib/prize";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
@@ -71,6 +73,7 @@ const buckets: ContestStatus[] = ["open", "upcoming", "ongoing"];
 
 function Home() {
   const { lang, t } = useI18n();
+  const navigate = useNavigate();
   const { catalog, hiddenSlugs } = useAtlas();
   const today = todayISO();
   const publicCatalog = publicContests(
@@ -82,6 +85,15 @@ function Home() {
   const currentMonth = Number(today.slice(5, 7));
   const [month, setMonth] = useState<number | null>(currentMonth);
   const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const onHomeSearch = (event: FormEvent) => {
+    event.preventDefault();
+    void navigate({
+      to: "/contest",
+      search: { q: query.trim() || undefined, lang },
+    });
+  };
 
   const kpis = catalogKpis(publicCatalog, today);
   const closing = closingSoonStrip(publicCatalog, today);
@@ -100,7 +112,33 @@ function Home() {
           <p className="text-xs font-medium tracking-widest text-accent uppercase">Contest Atlas</p>
           <h1 className="mt-2 text-4xl font-semibold tracking-tight">{t.brand}</h1>
           <p className="mt-3 max-w-xl text-base leading-relaxed text-muted">{t.tagline}</p>
-          <div data-testid="home-kpis" className="mt-5 grid grid-cols-3 gap-2">
+          <form onSubmit={onHomeSearch} data-testid="home-search-form" className="mt-4 flex max-w-xl items-center gap-2">
+            <label htmlFor="home-search" className="sr-only">
+              {t.search}
+            </label>
+            <input
+              id="home-search"
+              data-testid="home-search-input"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t.searchPlaceholder}
+              className="h-11 min-w-0 flex-1 rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg placeholder:text-muted"
+            />
+            <button
+              type="submit"
+              className="h-11 shrink-0 rounded-lg bg-accent px-4 text-sm font-medium text-bg"
+            >
+              {t.search}
+            </button>
+          </form>
+          <QuickFilterPills lang={lang} mode="link" className="mt-3" />
+          <div
+            data-testid="home-kpis"
+            className={cn(
+              "mt-5 grid gap-2",
+              kpis.totalPrizeUsd > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3",
+            )}
+          >
             <div className="min-w-0 rounded-lg border border-fg/10 bg-bg px-3 py-2">
               <p data-testid="kpi-active" className="text-xl font-semibold tabular-nums" suppressHydrationWarning>
                 {kpis.active}
@@ -119,6 +157,14 @@ function Home() {
               </p>
               <p className="mt-0.5 text-xs leading-snug text-muted">{t.kpiClosing7}</p>
             </div>
+            {kpis.totalPrizeUsd > 0 ? (
+              <div className="min-w-0 rounded-lg border border-accent/30 bg-bg px-3 py-2">
+                <p data-testid="kpi-prize" className="text-xl font-semibold tabular-nums text-accent" suppressHydrationWarning>
+                  {formatPrizeUsd(kpis.totalPrizeUsd, lang, { compact: true })}
+                </p>
+                <p className="mt-0.5 text-xs leading-snug text-muted">{t.kpiPrize}</p>
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="border-t border-fg/10 pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">

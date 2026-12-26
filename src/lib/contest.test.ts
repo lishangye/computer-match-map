@@ -302,3 +302,66 @@ describe("nextUpcomingDeadline and nearest-DDL sort", () => {
     assert.deepEqual(sorted.slice(2).sort(), ["periodic", "workshop-only"]);
   });
 });
+
+describe("prize and closing-days filters plus prize sort", () => {
+  const today = "2026-12-26";
+  const fiveDays = contest("five-days", [phase(today, "2026-12-31", { phase: "registration" })], {
+    popularity: 10,
+    prize_usd: 50000,
+  });
+  const tenDays = contest("ten-days", [phase("2026-12-27", "2027-01-05", { phase: "final" })], {
+    popularity: 20,
+    prize_usd: 10000,
+  });
+  const noDeadline = contest("periodic-prize", [], { periodic: true, popularity: 30, prize_usd: 50000 });
+  const unpricedHot = contest("unpriced-hot", [phase("2027-02-01", "2027-02-02")], { popularity: 99 });
+  const unpricedCold = contest("unpriced-cold", [phase("2027-02-01", "2027-02-02")], { popularity: 1 });
+  const all = [unpricedCold, tenDays, noDeadline, fiveDays, unpricedHot];
+
+  it("filters minPrize by structured prize_usd and treats unpriced contests as zero", () => {
+    assert.deepEqual(
+      filterContests(all, { minPrize: 1 }, today).map((item) => item.slug).sort(),
+      ["five-days", "periodic-prize", "ten-days"],
+    );
+    assert.deepEqual(
+      filterContests(all, { minPrize: 10000 }, today).map((item) => item.slug).sort(),
+      ["five-days", "periodic-prize", "ten-days"],
+    );
+    assert.deepEqual(
+      filterContests(all, { minPrize: 50000 }, today).map((item) => item.slug).sort(),
+      ["five-days", "periodic-prize"],
+    );
+  });
+
+  it("filters closingDays to actionable deadlines inside 0..N days from today", () => {
+    assert.deepEqual(
+      filterContests(all, { closingDays: 7 }, today).map((item) => item.slug),
+      ["five-days"],
+    );
+    assert.deepEqual(
+      filterContests(all, { closingDays: 10 }, today).map((item) => item.slug).sort(),
+      ["five-days", "ten-days"],
+    );
+    assert.deepEqual(filterContests(all, { closingDays: 1 }, today), []);
+  });
+
+  it("sorts prize descending, keeps unpriced contests last, then tie-breaks by popularity and slug", () => {
+    const tieA = contest("tie-a", [phase("2027-01-01", "2027-01-02")], { popularity: 5, prize_usd: 25000 });
+    const tieB = contest("tie-b", [phase("2027-01-01", "2027-01-02")], { popularity: 5, prize_usd: 25000 });
+    const tieHot = contest("tie-hot", [phase("2027-01-01", "2027-01-02")], { popularity: 50, prize_usd: 25000 });
+    const sorted = filterContests(
+      [unpricedCold, tieB, fiveDays, unpricedHot, tieA, tieHot, tenDays],
+      { sort: "prize" },
+      today,
+    ).map((item) => item.slug);
+    assert.deepEqual(sorted, [
+      "five-days",
+      "tie-hot",
+      "tie-a",
+      "tie-b",
+      "ten-days",
+      "unpriced-hot",
+      "unpriced-cold",
+    ]);
+  });
+});

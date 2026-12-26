@@ -2,6 +2,7 @@
 // `closing-soon.test.ts`, and bare node cannot resolve the path alias.
 import type { Contest, PhaseKey } from "../data/types.ts";
 import { nextActionablePhase, publicContests, statusOf } from "./contest.ts";
+import { normalizePrizeUsd, totalPrizePoolUsd } from "./prize.ts";
 
 /**
  * Homepage urgency summary.
@@ -29,6 +30,7 @@ export type ClosingSoonItem = {
   daysLeft: number;
   venue: Contest["format"]["venue"];
   popularity: number;
+  prizeUsd?: number;
 };
 
 export type ClosingSoonStrip = {
@@ -45,6 +47,8 @@ export type CatalogKpis = {
   open: number;
   /** Public contests with an actionable deadline inside 0..7 days. */
   closingWithin7: number;
+  /** Sum of structured cash prizes across public contests. */
+  totalPrizeUsd: number;
 };
 
 function dayNumber(iso: string): number {
@@ -78,6 +82,7 @@ export function actionableDeadlines(
       daysLeft,
       venue: contest.format.venue,
       popularity: contest.popularity,
+      prizeUsd: normalizePrizeUsd(contest.prize_usd),
     });
   }
   out.sort(
@@ -137,5 +142,10 @@ export function catalogKpis(
     const daysLeft = daysBetween(today, phase.end);
     return Number.isFinite(daysLeft) && daysLeft >= 0 && daysLeft <= CLOSING_SOON_PRIMARY_DAYS;
   }).length;
-  return { active: active.length, open, closingWithin7 };
+  return {
+    active: active.length,
+    open,
+    closingWithin7,
+    totalPrizeUsd: totalPrizePoolUsd(active),
+  };
 }

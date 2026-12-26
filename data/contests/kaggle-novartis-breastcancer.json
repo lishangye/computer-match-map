@@ -48,6 +48,7 @@
   "periodic": false,
   "featured": false,
   "popularity": 45,
+  "prize_usd": 50000,
   "tags": [
     "kaggle",
     "medical",

@@ -46,6 +46,7 @@
   "periodic": true,
   "featured": false,
   "popularity": 50,
+  "prize_usd": 75000,
   "tags": [
     "bounty",
     "kyc-required",

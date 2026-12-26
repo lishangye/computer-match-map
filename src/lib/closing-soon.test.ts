@@ -123,8 +123,23 @@ describe("closing soon strip", () => {
     assert.ok(kpis.active > 0);
     assert.ok(kpis.open >= 0);
     assert.ok(kpis.closingWithin7 >= 0);
+    assert.equal(kpis.totalPrizeUsd, 0);
     const strip = closingSoonStrip(seedContests, today);
     assert.ok(strip.items.length > 0);
     assert.ok(strip.items.every((item) => item.daysLeft >= 0 && item.date >= today));
+  });
+
+  it("carries structured prizes onto strip items and totals the active prize pool", () => {
+    const list = [
+      contest("prize-closing", [phase("2026-12-26", "2026-12-29")], { prize_usd: 50000 }),
+      contest("prize-later", [phase("2027-02-01", "2027-02-05")], { prize_usd: 12500 }),
+      contest("prize-ended", [phase("2026-01-01", "2026-01-02")], { prize_usd: 999999 }),
+      contest("no-prize", [phase("2026-12-26", "2026-12-28")]),
+    ];
+    const strip = closingSoonStrip(list, today);
+    const closing = strip.items.find((item) => item.slug === "prize-closing");
+    assert.equal(closing?.prizeUsd, 50000);
+    assert.equal(strip.items.find((item) => item.slug === "no-prize")?.prizeUsd, undefined);
+    assert.equal(catalogKpis(list, today).totalPrizeUsd, 62500);
   });
 });
