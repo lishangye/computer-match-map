@@ -47,7 +47,8 @@ export type SeoInput = {
  * page. This adds a real title/description per route plus the two things a
  * bilingual site most conspicuously lacked: a `canonical` that keeps filter
  * queries from splitting ranking, and `hreflang` tying the zh and en versions
- * together.
+ * together. The bare path is the default English page; Chinese carries
+ * `?lang=zh`.
  *
  * No `og:*`/`twitter:*` on purpose: the workspace PWA injector owns those and
  * overwrites whatever a route sets.
@@ -65,12 +66,12 @@ export function seoHead({ page, lang, path, title, description, jsonLd, origin }
       { rel: "canonical", href: absoluteUrl(path, origin) },
       { rel: "alternate", hrefLang: "zh-CN", href: zh },
       { rel: "alternate", hrefLang: "en", href: en },
-      { rel: "alternate", hrefLang: "x-default", href: zh },
+      { rel: "alternate", hrefLang: "x-default", href: en },
       // Feed autodiscovery. Notices are not pages, so they are absent from the
       // sitemap; without this link nothing tells a reader that the site has a
       // machine-readable announcement stream at all. Absolute, because a
       // relative feed href is ignored by several readers.
-      { rel: "alternate", type: "application/rss+xml", title: "赛图公告 · Contest Atlas notices", href: absoluteUrl("/feed.xml", origin) },
+      { rel: "alternate", type: "application/rss+xml", title: "Contest Atlas notices", href: absoluteUrl("/feed.xml", origin) },
       { rel: "alternate", type: "application/atom+xml", title: "Contest Atlas notices (Atom)", href: absoluteUrl("/atom.xml", origin) },
     ],
   };
@@ -85,10 +86,10 @@ export function seoHead({ page, lang, path, title, description, jsonLd, origin }
   return head;
 }
 
-/** Read `?lang` out of a validated search object; anything unexpected is zh. */
+/** Read `?lang` out of a validated search object; anything unexpected is en. */
 export function langOf(search: unknown): Lang {
   const value = (search as { lang?: unknown } | undefined)?.lang;
-  return value === "en" ? "en" : "zh";
+  return value === "zh" ? "zh" : "en";
 }
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;

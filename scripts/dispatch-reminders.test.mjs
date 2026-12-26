@@ -181,8 +181,9 @@ it("dry-run plans without writing or calling channels, and webhook dispatch is i
   });
   assert.equal(mails.length, 1);
   assert.equal(mails[0].to, "mail@example.test");
-  assert.match(mails[0].subject, /未来 1 个/);
-  assert.match(mails[0].text, /提醒测试赛/);
+  // The default reminder language is English.
+  assert.match(mails[0].subject, /1 upcoming sign-up and starts/);
+  assert.match(mails[0].text, /Reminder Test Contest/);
   assert.equal(mailFirst.sent, 1);
   const mailRows = await sql`
     select channel, delivered from reminder_deliveries where user_id = ${mailUser}
@@ -268,6 +269,12 @@ it("parseArgs rejects unknown options, positional arguments, missing values, and
 });
 
 it("parseArgs accepts valid options while the CLI rejects invalid flags with exit code 2", () => {
+  assert.deepEqual(parseArgs([]), {
+    dryRun: false,
+    today: undefined,
+    lang: "en",
+    siteUrl: undefined,
+  });
   assert.deepEqual(parseArgs(["--dry-run", "--today=2026-10-01", "--lang=en"]), {
     dryRun: true,
     today: "2026-10-01",

@@ -63,7 +63,7 @@ where those defects show up; unit tests cannot see them.
 
 ## Adding UI copy vs contest content
 
-- Fixed chrome strings → `src/i18n/dictionary.ts` (zh/en keys must stay aligned)
+- Fixed chrome strings → `src/i18n/dictionary.ts` (zh/en keys must stay aligned; the UI defaults to `en`, and `?lang=zh` / `localStorage["atlas-lang"]` selects Chinese)
 - Contest body fields → DB via admin console / Agent API (seed file `src/data/contests.ts` only for empty-table import)
 
 ## Route map (app)

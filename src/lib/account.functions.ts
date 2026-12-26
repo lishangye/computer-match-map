@@ -323,7 +323,7 @@ export const exportMyData = createServerFn({ method: "GET" })
         favoritesOnly: pref.favoritesOnly,
         emailDigest: pref.emailDigest,
       },
-      saved: buildSavedExport(stored, catalog, "zh"),
+      saved: buildSavedExport(stored, catalog, "en"),
       notes: noteRows.map((row) => ({
         slug: row.contest_slug,
         body: row.body,

@@ -35,7 +35,7 @@ export const Route = createFileRoute("/api/agent/v1/reminders")({
             );
           }
         }
-        const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
+        const lang = url.searchParams.get("lang") === "zh" ? "zh" : "en";
         const leadRaw = url.searchParams.get("lead_days");
         let leadDays: number | null = null;
         if (leadRaw !== null) {

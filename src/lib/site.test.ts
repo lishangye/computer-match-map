@@ -81,31 +81,31 @@ test("absoluteUrl falls back to an obviously invalid host rather than a wrong on
   assert.match(result, /^https:\/\/contest-atlas\.invalid\//, result);
 });
 
-test("alternates keep ?lang=en, which is the entire point of the pair", () => {
+test("alternates keep ?lang=zh while en is the bare default", () => {
   const { zh, en } = alternates("/contest/noip", ORIGIN);
-  assert.equal(zh, `${ORIGIN}/contest/noip`);
-  assert.equal(en, `${ORIGIN}/contest/noip?lang=en`);
+  assert.equal(zh, `${ORIGIN}/contest/noip?lang=zh`);
+  assert.equal(en, `${ORIGIN}/contest/noip`);
 });
 
 test("alternates append with & when the path already has a query", () => {
   const { zh, en } = alternates("/contest?category=ctf", ORIGIN);
-  // zh is the canonical form (query stripped), en keeps the filter so the two
+  // en is the canonical form (query stripped), zh keeps the filter so the two
   // languages still describe the same view.
-  assert.equal(zh, `${ORIGIN}/contest`);
-  assert.equal(en, `${ORIGIN}/contest?category=ctf&lang=en`);
+  assert.equal(zh, `${ORIGIN}/contest?category=ctf&lang=zh`);
+  assert.equal(en, `${ORIGIN}/contest`);
 });
 
-test("alternates and canonical agree on the zh URL", () => {
+test("alternates and canonical agree on the en URL", () => {
   // A sitemap that disagreed with the page head is a signal to distrust both.
   for (const path of ["/", "/contest", "/calendar", "/contest/noip", "/saved"]) {
-    assert.equal(alternates(path, ORIGIN).zh, absoluteUrl(path, ORIGIN), path);
+    assert.equal(alternates(path, ORIGIN).en, absoluteUrl(path, ORIGIN), path);
   }
 });
 
-test("the root path alternates to ?lang=en without a double slash", () => {
+test("the root path alternates to ?lang=zh without a double slash", () => {
   const { zh, en } = alternates("/", ORIGIN);
-  assert.equal(zh, `${ORIGIN}/`);
-  assert.equal(en, `${ORIGIN}/?lang=en`);
+  assert.equal(zh, `${ORIGIN}/?lang=zh`);
+  assert.equal(en, `${ORIGIN}/`);
 });
 
 test("SLUG_RE accepts the shape the seed catalog and the agent API both use", () => {

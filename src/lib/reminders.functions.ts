@@ -123,7 +123,7 @@ export const sendMyDigest = createServerFn({ method: "POST" })
     const result = await sendDigestNow({
       email: user.email,
       reminders,
-      lang: "zh",
+      lang: "en",
       siteUrl: requestOrigin(),
     });
     if (result.dispatched) {
@@ -222,7 +222,7 @@ export const testMyWebhook = createServerFn({ method: "POST" })
         channel,
         webhookUrl: pref.webhookUrl,
         telegramChatId: pref.telegramChatId,
-        lang: "zh",
+        lang: "en",
         siteUrl: requestOrigin(),
       });
     } catch (err) {

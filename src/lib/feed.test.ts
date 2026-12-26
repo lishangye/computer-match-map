@@ -129,6 +129,11 @@ describe("buildRssFeed", () => {
     assert.match(RSS_CONTENT_TYPE, /charset="utf-8"/);
     assert.match(ATOM_CONTENT_TYPE, /charset="utf-8"/);
   });
+
+  it("writes en as the language tag for an English feed", () => {
+    const xml = buildRssFeed({ ...meta, lang: "en" }, [item]);
+    assert.match(xml, /<language>en<\/language>/);
+  });
 });
 
 describe("buildAtomFeed", () => {
@@ -169,6 +174,12 @@ describe("buildAtomFeed", () => {
     const xml = buildAtomFeed(meta, []);
     assertParses(xml);
     assert.doesNotMatch(xml, /<entry>/);
+  });
+
+  it("uses xml:lang en for an English feed", () => {
+    const xml = buildAtomFeed({ ...meta, lang: "en" }, [item]);
+    assertParses(xml);
+    assert.match(xml, /xml:lang="en"/);
   });
 });
 
