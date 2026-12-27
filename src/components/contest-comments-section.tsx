@@ -416,16 +416,19 @@ function CommentNode({
               submitReply();
             }}
           >
-            <textarea
-              name="commentReplyBody"
-              data-testid={`comment-reply-input-${comment.id}`}
-              value={replyBody}
-              onChange={(event) => setReplyBody(event.target.value)}
-              required
-              maxLength={1500}
-              placeholder={t.commentReplyPlaceholder}
-              className={textareaClass}
-            />
+            <label className="block min-w-0 text-xs text-muted">
+              {t.commentReply}
+              <textarea
+                name="commentReplyBody"
+                data-testid={`comment-reply-input-${comment.id}`}
+                value={replyBody}
+                onChange={(event) => setReplyBody(event.target.value)}
+                required
+                maxLength={1500}
+                placeholder={t.commentReplyPlaceholder}
+                className={textareaClass}
+              />
+            </label>
             <p className="text-xs text-muted">{t.commentReplyDepthHint}</p>
             {replyError ? (
               <p role="alert" className="break-words text-sm text-accent">
