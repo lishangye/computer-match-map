@@ -8,6 +8,8 @@ import { StatusChip } from "@/components/status-chip";
 import { TrustBadge, TrustWarning } from "@/components/trust-badge";
 import { SourceList } from "@/components/source-list";
 import { FeedbackForm } from "@/components/feedback-form";
+import { ContestTeamSection } from "@/components/contest-team-section";
+import { ContestCommentsSection } from "@/components/contest-comments-section";
 import { contestIcsEvents, downloadIcs, formatPhaseWhen, isEnded, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
 import { buildContestGoogleEventUrl, feedPath } from "@/lib/calendar-links";
 import { formatPrizeUsd } from "@/lib/prize";
@@ -16,6 +18,8 @@ import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { publicContestBySlug } from "@/lib/admin/console.functions";
 import { getContestSources } from "@/lib/admin/sources.functions";
+import { listContestComments, listTeamPosts } from "@/lib/community.functions";
+import type { PublicComment, PublicTeamPost } from "@/lib/community";
 import type { PublicSource } from "@/lib/sources";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
@@ -28,7 +32,15 @@ export const Route = createFileRoute("/contest/$slug")({
   // `head()` has no React context, so this loader is what makes a per-contest
   // title and JSON-LD possible. The body reads the same row, so the visible
   // timeline and the JSON-LD dates cannot diverge.
-  loader: async ({ params }): Promise<{ contest: Contest; sources: PublicSource[]; origin: string }> => {
+  loader: async ({
+    params,
+  }): Promise<{
+    contest: Contest;
+    sources: PublicSource[];
+    comments: PublicComment[];
+    teamPosts: PublicTeamPost[];
+    origin: string;
+  }> => {
     const contest = await publicContestBySlug({ data: params.slug }).catch(() => null);
     // Hidden, ended and missing contests all resolve to no public row. Throwing
     // `notFound` gives the route a real 404 instead of a 200 page that happens
@@ -38,8 +50,17 @@ export const Route = createFileRoute("/contest/$slug")({
     // the old flat list when the registry is empty would hide exactly the records
     // this signal exists to flag -- a contest nobody registered a source for must
     // say so, not quietly render the old unlabelled row.
-    const sources = await getContestSources({ data: { slug: params.slug } }).catch(() => []);
-    return { contest, sources, ...(await seoOriginLoader()) };
+    const [sources, comments, teamPosts, originData] = await Promise.all([
+      getContestSources({ data: { slug: params.slug } }).catch(() => []),
+      listContestComments({ data: { contestSlug: params.slug } })
+        .then((result) => result.comments)
+        .catch(() => []),
+      listTeamPosts({ data: { contestSlug: params.slug } })
+        .then((result) => result.posts)
+        .catch(() => []),
+      seoOriginLoader(),
+    ]);
+    return { contest, sources, comments, teamPosts, ...originData };
   },
   head: ({ match, matches, params, loaderData }) => {
     const lang = langOf(match.search);
@@ -80,7 +101,7 @@ function ContestNotFound() {
 
 function ContestDetail() {
   const { slug } = Route.useParams();
-  const { contest: loaded, sources } = Route.useLoaderData();
+  const { contest: loaded, sources, comments, teamPosts } = Route.useLoaderData();
   const { lang, t } = useI18n();
   const { catalog, catalogReady, hiddenSlugs } = useAtlas();
   // The loader row is the database record (the same one JSON-LD uses). The
@@ -278,6 +299,10 @@ function ContestDetail() {
         lang={lang}
         className="mt-2"
       />
+
+      <ContestTeamSection contest={contest} initialPosts={teamPosts} />
+
+      <ContestCommentsSection contest={contest} initialComments={comments} />
 
       <FeedbackForm contestSlug={contest.slug} className="mt-4" />
 

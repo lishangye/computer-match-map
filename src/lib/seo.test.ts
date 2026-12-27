@@ -29,6 +29,7 @@ const PAGES: SeoPage[] = [
   "online",
   "openToAll",
   "sources",
+  "teams",
 ];
 
 function linksOf(head: ReturnType<typeof seoHead>) {

@@ -12,6 +12,7 @@ describe("sitemap paths", () => {
       "/archive",
       "/about",
       "/closing-soon",
+      "/teams",
       "/ai",
       "/cash-prizes",
       "/online",
@@ -28,6 +29,7 @@ describe("sitemap paths", () => {
     for (const path of [
       "/archive",
       "/closing-soon",
+      "/teams",
       "/ai",
       "/cash-prizes",
       "/online",

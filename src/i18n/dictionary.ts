@@ -462,6 +462,151 @@ export type Dict = {
   publicSourcesAboutLink: string;
   publicSourcesNotRecorded: string;
   publicSourcesContestLink: string;
+
+  // ── Community: contest comments & team-up board ──
+  navTeams: string;
+  teamTitle: string;
+  teamStudyTitle: string;
+  teamLead: string;
+  teamStudyLead: string;
+  teamBrowseAll: string;
+  teamSpotsLeft: string;
+  teamRoles: string;
+  teamGoal: string;
+  teamTimezone: string;
+  teamCommitment: string;
+  teamIntro: string;
+  teamContact: string;
+  teamContactChannel: string;
+  teamContactValue: string;
+  teamContactPrivate: string;
+  teamContactUnlocked: string;
+  teamContactOwner: string;
+  teamContactApplicant: string;
+  teamPostCreate: string;
+  teamPostCreateTitle: string;
+  teamPostTitle: string;
+  teamPostRoles: string;
+  teamPostSpots: string;
+  teamPostGoal: string;
+  teamPostTimezone: string;
+  teamPostCommitment: string;
+  teamPostIntro: string;
+  teamPostSubmit: string;
+  teamPostCreated: string;
+  teamPostEmpty: string;
+  teamPostedBy: string;
+  teamOwnPost: string;
+  teamSignInToPost: string;
+  teamSignInToApply: string;
+  teamEndedNotice: string;
+  teamApply: string;
+  teamApplyTitle: string;
+  teamApplyRole: string;
+  teamApplyIntro: string;
+  teamApplyIntroPlaceholder: string;
+  teamApplyContactNote: string;
+  teamApplySubmit: string;
+  teamAppliedStatus: string;
+  teamApplyPending: string;
+  teamApplyAccepted: string;
+  teamApplyDeclined: string;
+  teamApplyWithdrawn: string;
+  teamStatusOpen: string;
+  teamStatusFull: string;
+  teamStatusClosed: string;
+  teamModeTeam: string;
+  teamModeStudy: string;
+  teamModeAll: string;
+  teamGoalLearn: string;
+  teamGoalPortfolio: string;
+  teamGoalAward: string;
+  teamRoleAiMl: string;
+  teamRoleAlgorithm: string;
+  teamRoleBackend: string;
+  teamRoleFrontend: string;
+  teamRoleSecurity: string;
+  teamRoleSystems: string;
+  teamRoleDesign: string;
+  teamRoleHardware: string;
+  teamRoleOther: string;
+  teamReport: string;
+  teamReportReason: string;
+  teamReportDetail: string;
+  teamReportDetailPlaceholder: string;
+  teamReportSubmit: string;
+  teamReportSent: string;
+  teamReportSignIn: string;
+  reportReasonSpam: string;
+  reportReasonHarassment: string;
+  reportReasonScam: string;
+  reportReasonOffTopic: string;
+  reportReasonOther: string;
+  contactWechat: string;
+  contactDiscord: string;
+  contactTelegram: string;
+  contactEmail: string;
+  contactGithub: string;
+  contactOther: string;
+  commentTitle: string;
+  commentLead: string;
+  commentEmpty: string;
+  commentSignIn: string;
+  commentPlaceholder: string;
+  commentTagLabel: string;
+  commentTagAll: string;
+  commentTagQuestion: string;
+  commentTagRules: string;
+  commentTagExperience: string;
+  commentTagResource: string;
+  commentPost: string;
+  commentReply: string;
+  commentReplyPlaceholder: string;
+  commentCancel: string;
+  commentHelpful: string;
+  commentReport: string;
+  commentDelete: string;
+  commentPinned: string;
+  commentEndedNotice: string;
+  commentReplyDepthHint: string;
+  teamsTitle: string;
+  teamsLead: string;
+  teamsTabBrowse: string;
+  teamsTabMine: string;
+  teamsFilterContest: string;
+  teamsFilterRole: string;
+  teamsFilterGoal: string;
+  teamsFilterTimezone: string;
+  teamsFilterMode: string;
+  teamsFilterStatus: string;
+  teamsAll: string;
+  teamsFilterReset: string;
+  teamsEmpty: string;
+  teamsMineTitle: string;
+  teamsMyPosts: string;
+  teamsMyApplications: string;
+  teamsNoPosts: string;
+  teamsNoApplications: string;
+  teamsApplicants: string;
+  teamsNoApplicants: string;
+  teamsAccept: string;
+  teamsDecline: string;
+  teamsWithdraw: string;
+  teamsMarkOpen: string;
+  teamsMarkFull: string;
+  teamsMarkClosed: string;
+  teamsDelete: string;
+  teamsSignInTitle: string;
+  teamsSignInBody: string;
+  teamsOwnerContact: string;
+  teamsApplicantContact: string;
+  teamsContactHidden: string;
+  teamsApplicantContactHidden: string;
+  teamsMyPostStatus: string;
+  teamsHiddenNotice: string;
+  teamsPostedAt: string;
+  teamsViewContest: string;
+  teamsMatchCount: string;
 };
 
 export const dictionary: Record<Lang, Dict> = {
@@ -948,6 +1093,150 @@ export const dictionary: Record<Lang, Dict> = {
     publicSourcesNotRecorded: "暂无记录",
     publicSourcesContestLink: "赛事详情",
 
+    navTeams: "组队",
+    teamTitle: "组队",
+    teamStudyTitle: "找备赛搭子",
+    teamLead: "为这场比赛寻找队友。联系方式默认私密，仅在申请被接受后向对方开放。",
+    teamStudyLead: "为这场比赛寻找备赛搭子。联系方式默认私密，仅在申请被接受后向对方开放。",
+    teamBrowseAll: "浏览全部组队招募",
+    teamSpotsLeft: "剩余名额",
+    teamRoles: "需要角色",
+    teamGoal: "目标",
+    teamTimezone: "时区",
+    teamCommitment: "投入时间",
+    teamIntro: "简介",
+    teamContact: "联系方式",
+    teamContactChannel: "联系渠道",
+    teamContactValue: "联系方式内容",
+    teamContactPrivate: "联系方式默认私密，仅对招募发起人和已接受的申请人可见。",
+    teamContactUnlocked: "联系方式已解锁",
+    teamContactOwner: "发起人联系方式",
+    teamContactApplicant: "申请人联系方式",
+    teamPostCreate: "发布招募",
+    teamPostCreateTitle: "发布组队招募",
+    teamPostTitle: "标题",
+    teamPostRoles: "需要的角色",
+    teamPostSpots: "总名额",
+    teamPostGoal: "目标",
+    teamPostTimezone: "时区",
+    teamPostCommitment: "投入时间",
+    teamPostIntro: "介绍",
+    teamPostSubmit: "发布招募",
+    teamPostCreated: "招募已发布。",
+    teamPostEmpty: "还没有组队招募。",
+    teamPostedBy: "发布者",
+    teamOwnPost: "我的招募",
+    teamSignInToPost: "登录后即可发布组队招募。",
+    teamSignInToApply: "登录后即可申请加入。",
+    teamEndedNotice: "该赛事已结束，组队板仅可查看。",
+    teamApply: "申请加入",
+    teamApplyTitle: "申请加入队伍",
+    teamApplyRole: "角色",
+    teamApplyIntro: "简短介绍",
+    teamApplyIntroPlaceholder: "你能为队伍带来什么",
+    teamApplyContactNote: "你的联系方式默认私密：仅在申请待处理或已接受时向招募发起人展示，绝不会公开显示。",
+    teamApplySubmit: "提交申请",
+    teamAppliedStatus: "申请状态",
+    teamApplyPending: "待处理",
+    teamApplyAccepted: "已接受",
+    teamApplyDeclined: "已拒绝",
+    teamApplyWithdrawn: "已撤回",
+    teamStatusOpen: "招募中",
+    teamStatusFull: "已满员",
+    teamStatusClosed: "已关闭",
+    teamModeTeam: "组队",
+    teamModeStudy: "找搭子",
+    teamModeAll: "全部模式",
+    teamGoalLearn: "学习",
+    teamGoalPortfolio: "作品集",
+    teamGoalAward: "冲奖",
+    teamRoleAiMl: "AI / 机器学习",
+    teamRoleAlgorithm: "算法",
+    teamRoleBackend: "后端",
+    teamRoleFrontend: "前端",
+    teamRoleSecurity: "安全",
+    teamRoleSystems: "系统",
+    teamRoleDesign: "设计",
+    teamRoleHardware: "硬件",
+    teamRoleOther: "其他",
+    teamReport: "举报",
+    teamReportReason: "原因",
+    teamReportDetail: "补充说明",
+    teamReportDetailPlaceholder: "可选，供管理员审核参考",
+    teamReportSubmit: "提交举报",
+    teamReportSent: "举报已提交，等待管理员审核。",
+    teamReportSignIn: "登录后即可举报。",
+    reportReasonSpam: "垃圾广告",
+    reportReasonHarassment: "骚扰辱骂",
+    reportReasonScam: "诈骗",
+    reportReasonOffTopic: "无关内容",
+    reportReasonOther: "其他",
+    contactWechat: "微信",
+    contactDiscord: "Discord",
+    contactTelegram: "Telegram",
+    contactEmail: "邮箱",
+    contactGithub: "GitHub",
+    contactOther: "其他",
+    commentTitle: "讨论",
+    commentLead: "提问、分享规则与参赛经验，或留下有用资源。",
+    commentEmpty: "还没有评论，来发起讨论吧。",
+    commentSignIn: "登录后即可参与讨论。",
+    commentPlaceholder: "写下评论（最多 1500 字）",
+    commentTagLabel: "标签",
+    commentTagAll: "全部",
+    commentTagQuestion: "提问",
+    commentTagRules: "规则",
+    commentTagExperience: "经验",
+    commentTagResource: "资源",
+    commentPost: "发表评论",
+    commentReply: "回复",
+    commentReplyPlaceholder: "写下回复",
+    commentCancel: "取消",
+    commentHelpful: "有帮助",
+    commentReport: "举报",
+    commentDelete: "删除",
+    commentPinned: "置顶",
+    commentEndedNotice: "该赛事已结束，评论仅可查看。",
+    commentReplyDepthHint: "回复仅支持一层。",
+    teamsTitle: "组队大厅",
+    teamsLead: "为即将开始的计算机竞赛寻找队友或备赛搭子。联系方式默认私密，仅在申请被接受后开放。",
+    teamsTabBrowse: "浏览招募",
+    teamsTabMine: "我的队伍与申请",
+    teamsFilterContest: "赛事",
+    teamsFilterRole: "角色",
+    teamsFilterGoal: "目标",
+    teamsFilterTimezone: "时区",
+    teamsFilterMode: "模式",
+    teamsFilterStatus: "状态",
+    teamsAll: "全部",
+    teamsFilterReset: "重置筛选",
+    teamsEmpty: "没有符合筛选条件的组队招募。",
+    teamsMineTitle: "我的队伍与申请",
+    teamsMyPosts: "我发布的招募",
+    teamsMyApplications: "我提交的申请",
+    teamsNoPosts: "你还没有发布过组队招募。",
+    teamsNoApplications: "你还没有申请过队伍。",
+    teamsApplicants: "申请者",
+    teamsNoApplicants: "还没有申请。",
+    teamsAccept: "接受",
+    teamsDecline: "拒绝",
+    teamsWithdraw: "撤回",
+    teamsMarkOpen: "重新开放",
+    teamsMarkFull: "标记满员",
+    teamsMarkClosed: "关闭",
+    teamsDelete: "删除招募",
+    teamsSignInTitle: "登录后管理我的队伍",
+    teamsSignInBody: "登录后查看你发布的招募、提交的申请以及已解锁的联系方式。",
+    teamsOwnerContact: "发起人联系方式",
+    teamsApplicantContact: "申请人联系方式",
+    teamsContactHidden: "你的申请被接受后，才会解锁发起人的联系方式。",
+    teamsApplicantContactHidden: "申请被拒绝或撤回后，申请人联系方式隐藏。",
+    teamsMyPostStatus: "状态",
+    teamsHiddenNotice: "已被管理员隐藏",
+    teamsPostedAt: "发布于",
+    teamsViewContest: "查看赛事",
+    teamsMatchCount: "条符合条件的招募",
+
     seo: {
       home: {
         title: "赛图 Contest Atlas · 计算机竞赛介绍与赛程",
@@ -1016,6 +1305,10 @@ export const dictionary: Record<Lang, Dict> = {
       sources: {
         title: "数据来源与核对状态 · 赛图 Contest Atlas",
         desc: "查看赛图公开赛事的信息来源类型、主办方与第三方链接数量、人工核对状态与最近更新日期。",
+      },
+      teams: {
+        title: "组队大厅 · 赛图 Contest Atlas",
+        desc: "为计算机竞赛寻找队友或备赛搭子，按赛事、角色、目标、时区、模式与状态筛选；联系方式默认私密，仅在申请被接受后开放。",
       },
     },
   },
@@ -1502,6 +1795,150 @@ export const dictionary: Record<Lang, Dict> = {
     publicSourcesNotRecorded: "Not recorded",
     publicSourcesContestLink: "Contest page",
 
+    navTeams: "Teams",
+    teamTitle: "Team Up",
+    teamStudyTitle: "Study buddy",
+    teamLead: "Find teammates for this contest. Contact details stay private until an application is accepted.",
+    teamStudyLead: "Find a study buddy preparing for this contest. Contact details stay private until an application is accepted.",
+    teamBrowseAll: "Browse all team-up posts",
+    teamSpotsLeft: "Open spots",
+    teamRoles: "Roles needed",
+    teamGoal: "Goal",
+    teamTimezone: "Timezone",
+    teamCommitment: "Commitment",
+    teamIntro: "Intro",
+    teamContact: "Contact",
+    teamContactChannel: "Contact channel",
+    teamContactValue: "Contact detail",
+    teamContactPrivate: "Contact details are private and are shared only with the owner and accepted applicants.",
+    teamContactUnlocked: "Contact unlocked",
+    teamContactOwner: "Owner contact",
+    teamContactApplicant: "Applicant contact",
+    teamPostCreate: "Create a post",
+    teamPostCreateTitle: "Create a team-up post",
+    teamPostTitle: "Title",
+    teamPostRoles: "Roles needed",
+    teamPostSpots: "Total spots",
+    teamPostGoal: "Goal",
+    teamPostTimezone: "Timezone",
+    teamPostCommitment: "Commitment",
+    teamPostIntro: "Introduction",
+    teamPostSubmit: "Publish post",
+    teamPostCreated: "Post published.",
+    teamPostEmpty: "No team-up posts yet.",
+    teamPostedBy: "Posted by",
+    teamOwnPost: "Your post",
+    teamSignInToPost: "Sign in to create a team-up post.",
+    teamSignInToApply: "Sign in to apply.",
+    teamEndedNotice: "This contest has ended. The team board is read-only.",
+    teamApply: "Apply",
+    teamApplyTitle: "Apply to join",
+    teamApplyRole: "Role",
+    teamApplyIntro: "Short intro",
+    teamApplyIntroPlaceholder: "What you bring to the team",
+    teamApplyContactNote: "Your contact detail is private: the team owner sees it while your application is pending or accepted, and it is never shown publicly.",
+    teamApplySubmit: "Send application",
+    teamAppliedStatus: "Application",
+    teamApplyPending: "Pending",
+    teamApplyAccepted: "Accepted",
+    teamApplyDeclined: "Declined",
+    teamApplyWithdrawn: "Withdrawn",
+    teamStatusOpen: "Open",
+    teamStatusFull: "Full",
+    teamStatusClosed: "Closed",
+    teamModeTeam: "Team",
+    teamModeStudy: "Study buddy",
+    teamModeAll: "All modes",
+    teamGoalLearn: "Learn",
+    teamGoalPortfolio: "Portfolio",
+    teamGoalAward: "Award",
+    teamRoleAiMl: "AI / ML",
+    teamRoleAlgorithm: "Algorithm",
+    teamRoleBackend: "Backend",
+    teamRoleFrontend: "Frontend",
+    teamRoleSecurity: "Security",
+    teamRoleSystems: "Systems",
+    teamRoleDesign: "Design",
+    teamRoleHardware: "Hardware",
+    teamRoleOther: "Other",
+    teamReport: "Report",
+    teamReportReason: "Reason",
+    teamReportDetail: "Details",
+    teamReportDetailPlaceholder: "Optional details for moderators",
+    teamReportSubmit: "Submit report",
+    teamReportSent: "Report submitted for review.",
+    teamReportSignIn: "Sign in to report.",
+    reportReasonSpam: "Spam",
+    reportReasonHarassment: "Harassment",
+    reportReasonScam: "Scam",
+    reportReasonOffTopic: "Off topic",
+    reportReasonOther: "Other",
+    contactWechat: "WeChat",
+    contactDiscord: "Discord",
+    contactTelegram: "Telegram",
+    contactEmail: "Email",
+    contactGithub: "GitHub",
+    contactOther: "Other",
+    commentTitle: "Discussion",
+    commentLead: "Ask questions, share rules and experience, or leave a useful resource.",
+    commentEmpty: "No comments yet. Start the discussion.",
+    commentSignIn: "Sign in to join the discussion.",
+    commentPlaceholder: "Write a comment (max 1500 characters)",
+    commentTagLabel: "Tag",
+    commentTagAll: "All",
+    commentTagQuestion: "Question",
+    commentTagRules: "Rules",
+    commentTagExperience: "Experience",
+    commentTagResource: "Resource",
+    commentPost: "Post comment",
+    commentReply: "Reply",
+    commentReplyPlaceholder: "Write a reply",
+    commentCancel: "Cancel",
+    commentHelpful: "Helpful",
+    commentReport: "Report",
+    commentDelete: "Delete",
+    commentPinned: "Pinned",
+    commentEndedNotice: "This contest has ended. Comments are read-only.",
+    commentReplyDepthHint: "Replies are one level deep.",
+    teamsTitle: "Team Up Board",
+    teamsLead: "Find teammates or a study buddy for upcoming computer contests. Contact details are private until an application is accepted.",
+    teamsTabBrowse: "Browse",
+    teamsTabMine: "My Teams & Applications",
+    teamsFilterContest: "Contest",
+    teamsFilterRole: "Role",
+    teamsFilterGoal: "Goal",
+    teamsFilterTimezone: "Timezone",
+    teamsFilterMode: "Mode",
+    teamsFilterStatus: "Status",
+    teamsAll: "All",
+    teamsFilterReset: "Reset filters",
+    teamsEmpty: "No team-up posts match these filters.",
+    teamsMineTitle: "My Teams & Applications",
+    teamsMyPosts: "My posts",
+    teamsMyApplications: "My applications",
+    teamsNoPosts: "You have not posted a team-up yet.",
+    teamsNoApplications: "You have not applied to any team yet.",
+    teamsApplicants: "Applicants",
+    teamsNoApplicants: "No applications yet.",
+    teamsAccept: "Accept",
+    teamsDecline: "Decline",
+    teamsWithdraw: "Withdraw",
+    teamsMarkOpen: "Reopen",
+    teamsMarkFull: "Mark full",
+    teamsMarkClosed: "Close",
+    teamsDelete: "Delete post",
+    teamsSignInTitle: "Sign in to manage your teams",
+    teamsSignInBody: "Sign in to see your posts, applications, and unlocked contacts.",
+    teamsOwnerContact: "Owner contact",
+    teamsApplicantContact: "Applicant contact",
+    teamsContactHidden: "Owner contact unlocks after your application is accepted.",
+    teamsApplicantContactHidden: "Applicant contact is hidden after a decline or withdrawal.",
+    teamsMyPostStatus: "Status",
+    teamsHiddenNotice: "Hidden by moderation",
+    teamsPostedAt: "Posted",
+    teamsViewContest: "View contest",
+    teamsMatchCount: "matching posts",
+
     seo: {
       home: {
         title: "Contest Atlas · Computer contest introductions and schedules",
@@ -1570,6 +2007,10 @@ export const dictionary: Record<Lang, Dict> = {
       sources: {
         title: "Data sources & freshness · Contest Atlas",
         desc: "See source kinds, first-party and third-party link counts, human verification state and latest update dates for public contests.",
+      },
+      teams: {
+        title: "Team Up board · Contest Atlas",
+        desc: "Find teammates or a study buddy for computer contests. Filter by contest, role, goal, timezone, mode and status; contact details stay private until an application is accepted.",
       },
     },
   },

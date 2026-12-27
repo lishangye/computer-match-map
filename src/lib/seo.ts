@@ -5,7 +5,12 @@ import type { Contest, Lang } from "@/data/types";
 import { dictionary } from "../i18n/dictionary.ts";
 import { absoluteUrl, alternates } from "./site.ts";
 
-/** Keys of the `seo` dictionary block, one per indexable page. */
+/**
+ * Keys of the `seo` dictionary block, one per indexable page.
+ *
+ * The bilingual dictionary is the single registry (including `/teams`), so a
+ * new page cannot be rendered without matching zh/en title and description.
+ */
 export type SeoPage = keyof (typeof dictionary)["zh"]["seo"];
 
 type HeadMeta = { title: string } | { name: string; content: string } | Record<string, string>;

@@ -65,6 +65,7 @@ test("the nested seo block covers every page the routes can request", () => {
     "online",
     "openToAll",
     "sources",
+    "teams",
   ] as const;
   for (const locale of LOCALES) {
     const seo = dictionary[locale].seo;

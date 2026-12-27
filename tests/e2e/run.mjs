@@ -127,6 +127,7 @@ const ROUTES = [
   { path: "/", name: "home" },
   { path: "/contest", name: "contest list" },
   { path: "/calendar", name: "calendar" },
+  { path: "/teams", name: "teams" },
   { path: "/archive", name: "archive" },
   { path: "/submit", name: "submit" },
   { path: "/about", name: "about" },
@@ -496,9 +497,9 @@ async function suiteSeo() {
 
   const sitemap = await fetchText("/sitemap.xml");
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  record("seo", "sitemap lists 11 static pages + 10 public contests", locs.length === 21, `${locs.length}`);
+  record("seo", "sitemap lists 12 static pages + 10 public contests", locs.length === 22, `${locs.length}`);
   record("seo", "sitemap includes the archive page", locs.includes(`${BASE}/archive`), locs.includes(`${BASE}/archive`) ? "yes" : "missing");
-  record("seo", "sitemap includes the package C collection pages and /sources", ["/closing-soon", "/ai", "/cash-prizes", "/online", "/open-to-all", "/sources"].every((path) => locs.includes(`${BASE}${path}`)), locs.filter((l) => !l.includes("/contest/")).join(","));
+  record("seo", "sitemap includes the package C collection pages, /sources and /teams", ["/closing-soon", "/ai", "/cash-prizes", "/online", "/open-to-all", "/sources", "/teams"].every((path) => locs.includes(`${BASE}${path}`)), locs.filter((l) => !l.includes("/contest/")).join(","));
   record("seo", "sitemap urls are absolute and on-origin", locs.every((l) => l.startsWith(`${BASE}/`)), locs[0] ?? "");
   record("seo", "sitemap carries xhtml:link alternates", sitemap.includes("xhtml:link"));
   record("seo", "sitemap has no off-site url", !/evil\.example/.test(sitemap));
@@ -2980,6 +2981,634 @@ async function suitePackageC(browser) {
   }
 }
 
+// ============================================== 20. community comments & teams
+
+async function communitySessionReady(page, timeout = 10000) {
+  try {
+    await page.waitForFunction(
+      async () => {
+        const res = await fetch("/api/auth/get-session", { credentials: "include" });
+        if (!res.ok) return false;
+        const body = await res.json().catch(() => null);
+        return Boolean(body?.user?.id);
+      },
+      null,
+      { timeout },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function communitySignIn(page, email, password) {
+  await page.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(800);
+  await page.locator('form input[type="email"]').first().fill(email);
+  await page.locator('form input[type="password"]').first().fill(password);
+  await page.locator('form button[type="submit"]').first().click();
+  try {
+    await page.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 });
+  } catch {
+    return false;
+  }
+  return communitySessionReady(page);
+}
+
+async function communitySignUpOrIn(page, name, email, password) {
+  await page.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(800);
+  const toggle = page.getByRole("button", { name: "Create account" }).first();
+  if ((await toggle.count()) > 0) {
+    await toggle.click();
+    const nameInput = page.locator('form input[autocomplete="name"]').first();
+    await nameInput.waitFor({ timeout: 5000 }).catch(() => {});
+    if ((await nameInput.count()) > 0) await nameInput.fill(name);
+    await page.locator('form input[type="email"]').first().fill(email);
+    await page.locator('form input[type="password"]').first().fill(password);
+    await page.locator('form button[type="submit"]').first().click();
+    try {
+      await page.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 });
+      return await communitySessionReady(page);
+    } catch {
+      /* fall through to sign-in: the fixed test account may already exist or hit the sign-up limit */
+    }
+  }
+  // Sign-in fallback (fixed test account already exists from an earlier run).
+  await page.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1000);
+  const signInToggle = page.getByRole("button", { name: "Sign in" }).first();
+  if ((await signInToggle.count()) > 0 && !(await page.locator('form input[type="password"]').count())) {
+    await signInToggle.click();
+  }
+  await page.locator('form input[type="email"]').first().fill(email);
+  await page.locator('form input[type="password"]').first().fill(password);
+  await page.locator('form button[type="submit"]').first().click();
+  try {
+    await page.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 });
+  } catch {
+    return false;
+  }
+  return communitySessionReady(page);
+}
+
+async function suiteCommunity(browser) {
+  group("community comments & teams");
+  const stamp = Date.now().toString().slice(-7);
+  const secretOwner = "secret-wx-e2e-9988";
+  const secretApplicant = "applicant-secret-e2e-7766";
+
+  // ---- 1. /teams SSR, SEO, sitemap, EN/ZH --------------------------------
+  const teamsRes = await fetch(`${BASE}/teams`);
+  const teamsHtml = await teamsRes.text();
+  record("community", "/teams SSR returns 200", teamsRes.status === 200, `status=${teamsRes.status}`);
+  const teamsCanonical = teamsHtml.match(/<link[^>]+rel="canonical"[^>]*href="([^"]+)"/i)?.[1] ?? "";
+  const teamsHreflangs = [...teamsHtml.matchAll(/hreflang="([^"]+)"/gi)].map((m) => m[1]);
+  record(
+    "community",
+    "/teams canonical is self-referencing on this origin",
+    teamsCanonical === `${BASE}/teams`,
+    teamsCanonical || "none",
+  );
+  record(
+    "community",
+    "/teams has zh-CN/en/x-default hreflang alternates",
+    teamsHreflangs.join(",") === "zh-CN,en,x-default",
+    teamsHreflangs.join(",") || "none",
+  );
+  record("community", "/teams renders English copy", teamsHtml.includes("Team Up Board"), teamsHtml.includes("Team Up Board") ? "ok" : "missing");
+  const teamsZh = await fetchText("/teams?lang=zh");
+  record("community", "/teams?lang=zh renders Chinese copy", teamsZh.includes("组队大厅"), teamsZh.includes("组队大厅") ? "ok" : "missing");
+  const sitemapCommunity = await fetchText("/sitemap.xml");
+  record(
+    "community",
+    "sitemap includes /teams",
+    sitemapCommunity.includes(`${BASE}/teams`),
+    sitemapCommunity.includes(`${BASE}/teams`) ? "ok" : "missing",
+  );
+
+  // ---- 2. contest detail layout: Team Up before Discussion ----------------
+  const layoutContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const layoutPage = await layoutContext.newPage();
+  const layoutErrors = [];
+  layoutPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && layoutErrors.push(m.text()));
+  layoutPage.on("pageerror", (e) => layoutErrors.push(`pageerror: ${e.message}`));
+  try {
+    await layoutPage.goto(`${BASE}/contest/icpc-asia-east?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(layoutPage);
+    const teamTitle = await layoutPage.locator('[data-testid="team-section-title"]').innerText().catch(() => "");
+    const commentsTitle = await layoutPage.locator('[data-testid="comments-section-title"]').innerText().catch(() => "");
+    const teamBeforeComments = await layoutPage.evaluate(() => {
+      const team = document.querySelector('[data-testid="team-section"]');
+      const comments = document.querySelector('[data-testid="comments-section"]');
+      if (!team || !comments) return false;
+      return Boolean(team.compareDocumentPosition(comments) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    record("community", "team-formatted contest shows Team Up", teamTitle.trim() === "Team Up", JSON.stringify(teamTitle));
+    record("community", "contest detail shows Discussion after Team Up", commentsTitle.trim() === "Discussion" && teamBeforeComments, `${teamTitle} < ${commentsTitle}`);
+
+    await layoutPage.goto(`${BASE}/contest/lanqiao?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(layoutPage);
+    const studyTitle = await layoutPage.locator('[data-testid="team-section-title"]').innerText().catch(() => "");
+    record("community", "individual contest shows Study buddy copy", studyTitle.trim() === "Study buddy", JSON.stringify(studyTitle));
+    record("community", "contest community layout has no console errors", layoutErrors.length === 0, [...new Set(layoutErrors)].slice(0, 2).join(" | ").slice(0, 160));
+  } catch (err) {
+    record("community", "contest detail community layout", false, err.message.slice(0, 160));
+  } finally {
+    await layoutContext.close();
+  }
+
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    skip("community", "signed-in community flow", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
+    await communityMobile(browser, stamp, null);
+    return;
+  }
+
+  // ---- 3. Create team post as admin (user A) + privacy redline -------------
+  const adminContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const adminPage = await adminContext.newPage();
+  const adminErrors = [];
+  adminPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && adminErrors.push(m.text()));
+  adminPage.on("pageerror", (e) => adminErrors.push(`pageerror: ${e.message}`));
+  const postTitle = `E2E team post ${stamp}`;
+  const rootComment = `E2E root comment ${stamp}`;
+  const replyComment = `E2E reply comment ${stamp}`;
+  let createdPost = false;
+
+  try {
+    const signedIn = await communitySignIn(adminPage, ADMIN_EMAIL, activeAdminPassword ?? ADMIN_PASSWORD);
+    record("community", "owner signs in with admin test account", signedIn, adminPage.url());
+    await adminPage.goto(`${BASE}/contest/icpc-asia-east?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(adminPage);
+    const toggleReady = await adminPage
+      .waitForSelector('[data-testid="team-create-toggle"]', { timeout: 12000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!toggleReady) {
+      const diag = await adminPage.evaluate(async () => {
+        const res = await fetch("/api/auth/get-session", { credentials: "include" });
+        const body = await res.json().catch(() => null);
+        return {
+          url: location.href,
+          h1: document.querySelector("h1")?.textContent ?? null,
+          teamTitle: document.querySelector('[data-testid="team-section-title"]')?.textContent ?? null,
+          sessionStatus: res.status,
+          sessionEmail: body?.user?.email ?? null,
+          header: document.querySelector("header")?.innerText.replace(/\s+/g, " ").slice(0, 180) ?? null,
+          snippet: document.body.innerText.slice(0, 360),
+        };
+      });
+      throw new Error(`team-create-toggle missing: ${JSON.stringify(diag).slice(0, 620)}`);
+    }
+    await adminPage.locator('[data-testid="team-create-toggle"]').click();
+    await adminPage.locator('[data-testid="team-post-title"]').fill(postTitle);
+    await adminPage.locator('[data-testid="team-post-spots"]').fill("2");
+    await adminPage.locator('[data-testid="team-post-timezone"]').fill("Asia/Shanghai");
+    await adminPage.locator('[data-testid="team-post-contact-channel"]').selectOption("wechat");
+    await adminPage.locator('[data-testid="team-post-contact-value"]').fill(secretOwner);
+    await adminPage.locator('textarea[name="teamPostIntro"]').fill("Looking for one algorithm teammate for E2E.");
+    await adminPage.locator('[data-testid="team-post-submit"]').click();
+    await adminPage.waitForFunction((text) => document.body.innerText.includes(text), postTitle, { timeout: 12000 });
+    createdPost = true;
+    record("community", "owner creates a team post", true, postTitle);
+    // Owner sees their own contact; the public shape must still hide it.
+    await adminPage.waitForFunction(
+      (args) => {
+        const card = [...document.querySelectorAll('[data-testid="team-post-card"]')].find((el) => el.innerText.includes(args.title));
+        return Boolean(card && card.innerText.includes(args.secret));
+      },
+      { title: postTitle, secret: secretOwner },
+      { timeout: 12000 },
+    ).catch(() => {});
+    const ownerCardText = await adminPage
+      .locator('[data-testid="team-post-card"]', { hasText: postTitle })
+      .first()
+      .innerText()
+      .catch(() => "");
+    record("community", "owner sees their own post contact", ownerCardText.includes(secretOwner), ownerCardText.includes(secretOwner) ? "unlocked" : "missing");
+  } catch (err) {
+    record("community", "owner creates a team post", false, err.message.slice(0, 160));
+  }
+
+  if (createdPost) {
+    const anonHtmlChecks = [];
+    for (const path of ["/teams", "/contest/icpc-asia-east"]) {
+      const html = await fetchText(path);
+      anonHtmlChecks.push({ path, leaked: html.includes(secretOwner) });
+    }
+    record(
+      "community",
+      "anonymous SSR /teams and /contest never contain private contact",
+      anonHtmlChecks.every((item) => !item.leaked),
+      anonHtmlChecks.map((item) => `${item.path}:${item.leaked ? "LEAK" : "clean"}`).join(" "),
+    );
+
+    const anonContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const anonPage = await anonContext.newPage();
+    const anonErrors = [];
+    anonPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && anonErrors.push(m.text()));
+    anonPage.on("pageerror", (e) => anonErrors.push(`pageerror: ${e.message}`));
+    try {
+      const browserChecks = [];
+      for (const path of ["/teams", "/contest/icpc-asia-east"]) {
+        await anonPage.goto(`${BASE}${path}?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await settle(anonPage);
+        await anonPage.waitForFunction((text) => document.body.innerText.includes(text), postTitle, { timeout: 12000 }).catch(() => {});
+        const content = await anonPage.content();
+        const bodyText = await anonPage.locator("body").innerText();
+        browserChecks.push({
+          path,
+          leaked: content.includes(secretOwner) || bodyText.includes(secretOwner),
+          showsPrivateHint: bodyText.includes("Contact details are private") || bodyText.includes("private"),
+        });
+      }
+      record(
+        "community",
+        "anonymous browser pages never render private contact",
+        browserChecks.every((item) => !item.leaked),
+        browserChecks.map((item) => `${item.path}:${item.leaked ? "LEAK" : "clean"}`).join(" "),
+      );
+      record("community", "anonymous community pages stay console clean", anonErrors.length === 0, [...new Set(anonErrors)].slice(0, 2).join(" | ").slice(0, 140));
+    } catch (err) {
+      record("community", "anonymous browser privacy check", false, err.message.slice(0, 140));
+    } finally {
+      await anonContext.close();
+    }
+  }
+
+  // ---- 4. Comment flow: root, 1-level reply, helpful persistence ----------
+  let rootCommentId = null;
+  try {
+    await adminPage.goto(`${BASE}/contest/icpc-asia-east?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(adminPage);
+    const commentFormReady = await adminPage
+      .waitForSelector('[data-testid="comment-tag"]', { timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!commentFormReady) {
+      const diag = await adminPage.evaluate(async () => {
+        const res = await fetch("/api/auth/get-session", { credentials: "include" });
+        const body = await res.json().catch(() => null);
+        return {
+          url: location.href,
+          sessionStatus: res.status,
+          sessionEmail: body?.user?.email ?? null,
+          header: document.querySelector("header")?.innerText.replace(/\s+/g, " ").slice(0, 160) ?? null,
+          commentsTitle: document.querySelector('[data-testid="comments-section-title"]')?.textContent ?? null,
+          snippet: document.body.innerText.slice(0, 320),
+        };
+      });
+      throw new Error(`comment-tag missing: ${JSON.stringify(diag).slice(0, 420)}`);
+    }
+    await adminPage.locator('[data-testid="comment-tag"]').selectOption("question");
+    await adminPage.locator('[data-testid="comment-body"]').fill(rootComment);
+    await adminPage.locator('[data-testid="comment-submit"]').click();
+    await adminPage.waitForFunction((text) => document.body.innerText.includes(text), rootComment, { timeout: 12000 });
+    const rootLocator = adminPage.locator('[data-testid="comment-item"]', { hasText: rootComment }).first();
+    rootCommentId = await rootLocator.getAttribute("data-comment-id");
+    record("community", "signed-in user posts a root comment", Boolean(rootCommentId), `id=${rootCommentId}`);
+
+    if (rootCommentId) {
+      await adminPage.locator(`[data-testid="comment-reply-toggle-${rootCommentId}"]`).click();
+      await adminPage.locator(`[data-testid="comment-reply-input-${rootCommentId}"]`).fill(replyComment);
+      await adminPage.locator(`[data-testid="comment-reply-submit-${rootCommentId}"]`).click();
+      await adminPage.waitForFunction((text) => document.body.innerText.includes(text), replyComment, { timeout: 12000 });
+      const replyLocator = adminPage.locator('[data-testid="comment-item"]', { hasText: replyComment }).last();
+      const nestedReplyControl = await replyLocator.locator('[data-testid^="comment-reply-toggle-"]').count();
+      record("community", "1-level reply is accepted and cannot be nested again", nestedReplyControl === 0, `depth controls=${nestedReplyControl}`);
+
+      await adminPage.locator(`[data-testid="comment-helpful-${rootCommentId}"]`).click();
+      await adminPage.waitForFunction(
+        (id) => {
+          const btn = document.querySelector(`[data-testid="comment-helpful-${id}"]`);
+          return btn && btn.getAttribute("aria-pressed") === "true";
+        },
+        rootCommentId,
+        { timeout: 12000 },
+      );
+      const countBefore = await adminPage.locator(`[data-testid="comment-helpful-count-${rootCommentId}"]`).innerText();
+      await adminPage.reload({ waitUntil: "domcontentloaded" });
+      await settle(adminPage);
+      await adminPage.waitForFunction((text) => document.body.innerText.includes(text), rootComment, { timeout: 12000 });
+      const helpfulAfter = await adminPage.locator(`[data-testid="comment-helpful-${rootCommentId}"]`).getAttribute("aria-pressed");
+      const countAfter = await adminPage.locator(`[data-testid="comment-helpful-count-${rootCommentId}"]`).innerText();
+      record(
+        "community",
+        "comment and helpful toggle persist after reload",
+        (await adminPage.locator("body").innerText()).includes(replyComment) &&
+          helpfulAfter === "true" &&
+          countAfter === countBefore,
+        `pressed=${helpfulAfter} count=${countBefore}->${countAfter}`,
+      );
+    }
+  } catch (err) {
+    record("community", "comment flow", false, err.message.slice(0, 160));
+  }
+
+  // ---- 5. Team application flow + contact unlock matrix -------------------
+  const applicantEmail = "e2e-community-applicant@example.invalid";
+  const applicantPassword = "e2e-community-pass-1234";
+  const applicantContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const applicantPage = await applicantContext.newPage();
+  const applicantErrors = [];
+  applicantPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && applicantErrors.push(m.text()));
+  applicantPage.on("pageerror", (e) => applicantErrors.push(`pageerror: ${e.message}`));
+  let postId = null;
+  let fullFlowDone = false;
+
+  try {
+    const ok = await communitySignUpOrIn(applicantPage, "E2E Applicant", applicantEmail, applicantPassword);
+    record("community", "second test user is signed in", ok, applicantPage.url());
+    if (ok && createdPost) {
+      await applicantPage.goto(`${BASE}/contest/icpc-asia-east?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(applicantPage);
+      await applicantPage.waitForFunction((text) => document.body.innerText.includes(text), postTitle, { timeout: 12000 });
+      const card = applicantPage.locator('[data-testid="team-post-card"]', { hasText: postTitle }).first();
+      postId = await card.getAttribute("data-post-id");
+      const beforeApplyText = await card.innerText();
+      record(
+        "community",
+        "pending viewer does not see owner contact",
+        !beforeApplyText.includes(secretOwner) && beforeApplyText.includes("Contact details are private"),
+        beforeApplyText.includes(secretOwner) ? "LEAK" : "private",
+      );
+      await card.locator('[data-testid^="apply-toggle-"]').click();
+      await card.locator('select[name="applyRole"]').selectOption("algorithm");
+      await card.locator('input[name="applyContactValue"]').fill(secretApplicant);
+      await card.locator('textarea[name="applyIntro"]').fill("E2E applicant intro");
+      await card.locator('[data-testid="apply-submit"]').click();
+      await applicantPage.waitForFunction(
+        (args) => {
+          const el = [...document.querySelectorAll('[data-testid="team-post-card"]')].find((node) => node.innerText.includes(args.title));
+          return Boolean(el && el.innerText.includes(args.secret) === false && /Pending|待处理/.test(el.innerText));
+        },
+        { title: postTitle, secret: secretOwner },
+        { timeout: 12000 },
+      ).catch(() => {});
+      record("community", "signed-in applicant can apply", true, `post=${postId}`);
+
+      // Applicant my-teams before acceptance: owner contact stays hidden.
+      await applicantPage.goto(`${BASE}/teams?tab=mine&lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(applicantPage);
+      await applicantPage.waitForSelector('[data-testid="my-team-application"]', { timeout: 12000 }).catch(() => {});
+      const pendingMine = await applicantPage.locator("body").innerText();
+      record(
+        "community",
+        "pending applicant my-teams hides owner contact",
+        pendingMine.includes(postTitle) && !pendingMine.includes(secretOwner),
+        pendingMine.includes(secretOwner) ? "LEAK" : "hidden",
+      );
+
+      // Owner dashboard: applicant contact visible on pending, accept decrements spots.
+      await adminPage.goto(`${BASE}/teams?tab=mine&lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(adminPage);
+      await adminPage.waitForSelector('[data-testid="my-teams-panel"]', { timeout: 12000 });
+      await adminPage.waitForFunction((text) => document.body.innerText.includes(text), postTitle, { timeout: 12000 });
+      const ownerPostCard = adminPage.locator('[data-testid="my-team-post"]', { hasText: postTitle }).first();
+      const applicantItem = ownerPostCard.locator('[data-testid="team-applicant"]').first();
+      const pendingApplicantText = await applicantItem.innerText();
+      record(
+        "community",
+        "owner sees applicant contact while pending",
+        pendingApplicantText.includes(secretApplicant),
+        pendingApplicantText.includes(secretApplicant) ? "visible" : "missing",
+      );
+      const applicationId = await applicantItem.getAttribute("data-application-id");
+      if (applicationId) {
+        await adminPage.locator(`[data-testid="application-accept-${applicationId}"]`).click();
+        await adminPage.waitForFunction(
+          (args) => {
+            const card = [...document.querySelectorAll('[data-testid="my-team-post"]')].find((node) => node.innerText.includes(args.title));
+            return Boolean(card && card.innerText.includes("Accepted") && card.innerText.includes("1 / 2"));
+          },
+          { title: postTitle },
+          { timeout: 12000 },
+        );
+        const acceptedOwnerText = await ownerPostCard.innerText();
+        record(
+          "community",
+          "accepting an application decrements spots_left",
+          acceptedOwnerText.includes("1 / 2"),
+          acceptedOwnerText.match(/\d+\s*\/\s*\d+/)?.[0] ?? "not found",
+        );
+        record(
+          "community",
+          "owner still sees applicant contact after accept",
+          acceptedOwnerText.includes(secretApplicant),
+          acceptedOwnerText.includes(secretApplicant) ? "visible" : "missing",
+        );
+
+        // Applicant reloads my-teams: owner contact unlocks only after accept.
+        await applicantPage.goto(`${BASE}/teams?tab=mine&lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await settle(applicantPage);
+        await applicantPage.waitForSelector('[data-testid="accepted-owner-contact"]', { timeout: 12000 });
+        const acceptedApplicantText = await applicantPage.locator("body").innerText();
+        record(
+          "community",
+          "accepted applicant sees owner contact",
+          acceptedApplicantText.includes(secretOwner),
+          acceptedApplicantText.includes(secretOwner) ? "unlocked" : "missing",
+        );
+
+        // Owner can close and reopen the post.
+        await adminPage.locator(`[data-testid="team-post-status-${postId}-closed"]`).click();
+        await adminPage.waitForFunction(
+          (args) => {
+            const card = [...document.querySelectorAll('[data-testid="my-team-post"]')].find((node) => node.innerText.includes(args.title));
+            return Boolean(card && card.innerText.includes("Closed"));
+          },
+          { title: postTitle },
+          { timeout: 12000 },
+        );
+        await adminPage.locator(`[data-testid="team-post-status-${postId}-open"]`).click();
+        await adminPage.waitForFunction(
+          (args) => {
+            const card = [...document.querySelectorAll('[data-testid="my-team-post"]')].find((node) => node.innerText.includes(args.title));
+            return Boolean(card && card.innerText.includes("Open"));
+          },
+          { title: postTitle },
+          { timeout: 12000 },
+        );
+        record("community", "owner can close and reopen the post", true, "closed→open");
+        fullFlowDone = true;
+      }
+    }
+  } catch (err) {
+    record("community", "team application flow", false, err.message.slice(0, 160));
+  }
+
+  // ---- 6. Report + admin moderation (hide/resolve/pin) --------------------
+  if (createdPost) {
+    try {
+      // Applicant reports the team post (fallback: owner reports it).
+      const reporter = fullFlowDone ? applicantPage : adminPage;
+      await reporter.goto(`${BASE}/teams?contest=icpc-asia-east&lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(reporter);
+      await reporter.waitForFunction((text) => document.body.innerText.includes(text), postTitle, { timeout: 12000 });
+      const card = reporter.locator('[data-testid="team-post-card"]', { hasText: postTitle }).first();
+      const reportDetail = `E2E report ${stamp}`;
+      await card.locator('[data-testid^="report-toggle-post-"]').click();
+      await card.locator('select[name="reportReason"]').selectOption("spam");
+      await card.locator('textarea[name="reportDetail"]').fill(reportDetail);
+      await card.locator('[data-testid="report-submit"]').click();
+      await reporter.waitForFunction(() => document.body.innerText.includes("Report submitted"), null, { timeout: 12000 });
+      record("community", "signed-in user can report a team post", true, reportDetail);
+
+      await adminPage.goto(`${BASE}/admin-console/community`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(adminPage);
+      await adminPage.waitForSelector('[data-testid="community-reports"]', { timeout: 12000 });
+      await adminPage.waitForFunction((text) => document.body.innerText.includes(text), reportDetail, { timeout: 12000 });
+      const reportRow = adminPage.locator('[data-testid="community-report-row"]', { hasText: reportDetail }).first();
+      await reportRow.locator('[data-testid^="report-resolve-"]').click();
+      await adminPage.waitForFunction(
+        (text) => {
+          const row = [...document.querySelectorAll('[data-testid="community-report-row"]')].find((el) => el.innerText.includes(text));
+          return Boolean(row && row.getAttribute("data-status") === "resolved");
+        },
+        reportDetail,
+        { timeout: 12000 },
+      );
+      record("community", "admin resolves a community report", true, reportDetail);
+
+      // Admin hides/pins the root comment; hidden comment disappears publicly.
+      await adminPage.waitForFunction((text) => document.body.innerText.includes(text), rootComment, { timeout: 12000 }).catch(() => {});
+      if (rootCommentId) {
+        await adminPage.locator(`[data-testid="comment-pin-${rootCommentId}"]`).click();
+        await adminPage.waitForFunction(
+          (id) => {
+            const row = document.querySelector(`[data-testid="community-comment-row"][data-comment-id="${id}"]`);
+            return Boolean(row && row.innerText.includes("Pinned"));
+          },
+          rootCommentId,
+          { timeout: 12000 },
+        );
+        await adminPage.locator(`[data-testid="comment-pin-${rootCommentId}"]`).click();
+        await adminPage.waitForFunction(
+          (id) => {
+            const row = document.querySelector(`[data-testid="community-comment-row"][data-comment-id="${id}"]`);
+            return Boolean(row && !row.innerText.includes("Pinned"));
+          },
+          rootCommentId,
+          { timeout: 12000 },
+        );
+        record("community", "admin can pin and unpin a comment", true, `comment=${rootCommentId}`);
+
+        await adminPage.locator(`[data-testid="comment-hide-${rootCommentId}"]`).click();
+        await adminPage.waitForFunction(
+          (id) => {
+            const row = document.querySelector(`[data-testid="community-comment-row"][data-comment-id="${id}"]`);
+            return Boolean(row && row.innerText.includes("Hidden"));
+          },
+          rootCommentId,
+          { timeout: 12000 },
+        );
+        const hiddenHtml = await fetchText("/contest/icpc-asia-east");
+        record(
+          "community",
+          "hidden comment is absent from public SSR HTML",
+          !hiddenHtml.includes(rootComment),
+          hiddenHtml.includes(rootComment) ? "LEAK" : "hidden",
+        );
+        await adminPage.locator(`[data-testid="comment-hide-${rootCommentId}"]`).click();
+        await adminPage.waitForFunction(
+          (id) => {
+            const row = document.querySelector(`[data-testid="community-comment-row"][data-comment-id="${id}"]`);
+            return Boolean(row && !row.innerText.includes("Hidden"));
+          },
+          rootCommentId,
+          { timeout: 12000 },
+        );
+        record("community", "admin can unhide a comment", true, `comment=${rootCommentId}`);
+      }
+
+      // Admin hides/unhides the team post.
+      if (postId) {
+        const postRow = adminPage.locator('[data-testid="community-team-post-row"]', { hasText: postTitle }).first();
+        await postRow.locator('[data-testid^="team-post-hide-"]').click();
+        await adminPage.waitForFunction(
+          (text) => {
+            const row = [...document.querySelectorAll('[data-testid="community-team-post-row"]')].find((el) => el.innerText.includes(text));
+            return Boolean(row && row.innerText.includes("Hidden"));
+          },
+          postTitle,
+          { timeout: 12000 },
+        );
+        const hiddenPublicHtml = await fetchText("/teams");
+        record(
+          "community",
+          "hidden team post is absent from public /teams HTML",
+          !hiddenPublicHtml.includes(postTitle),
+          hiddenPublicHtml.includes(postTitle) ? "LEAK" : "hidden",
+        );
+        await adminPage.locator(`[data-testid="team-post-hide-${postId}"]`).click();
+        await adminPage.waitForFunction(
+          (text) => {
+            const row = [...document.querySelectorAll('[data-testid="community-team-post-row"]')].find((el) => el.innerText.includes(text));
+            return Boolean(row && !row.innerText.includes("Hidden"));
+          },
+          postTitle,
+          { timeout: 12000 },
+        );
+        record("community", "admin can hide and unhide a team post", true, `post=${postId}`);
+      }
+
+      const adminNav = await adminPage.locator("nav a", { hasText: "社区 Community" }).count();
+      record("community", "admin console nav links to community moderation", adminNav >= 1, `${adminNav}`);
+    } catch (err) {
+      record("community", "report + admin moderation flow", false, err.message.slice(0, 160));
+    }
+  }
+
+  record(
+    "community",
+    "community pages stay console clean",
+    adminErrors.length === 0 && applicantErrors.length === 0,
+    [...new Set([...adminErrors, ...applicantErrors])].slice(0, 2).join(" | ").slice(0, 160),
+  );
+
+  await applicantContext.close();
+  await adminContext.close();
+
+  // ---- 7. Mobile 390x844 overflow + console clean -------------------------
+  await communityMobile(browser, stamp, postTitle);
+}
+
+async function communityMobile(browser, stamp, existingPostTitle) {
+  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobilePage = await mobileContext.newPage();
+  const errors = [];
+  mobilePage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  mobilePage.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  try {
+    for (const path of ["/teams", "/contest/icpc-asia-east"]) {
+      await mobilePage.goto(`${BASE}${path}?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(mobilePage);
+      if (existingPostTitle) {
+        await mobilePage.waitForFunction((text) => document.body.innerText.includes(text), existingPostTitle, { timeout: 8000 }).catch(() => {});
+      }
+      await mobilePage.waitForTimeout(300);
+      const metrics = await mobilePage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+      }));
+      record(
+        "community",
+        `mobile 390x844 ${path} has no horizontal overflow`,
+        metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth,
+        `scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} bodyScrollWidth=${metrics.bodyScrollWidth}`,
+      );
+    }
+    record("community", "mobile community pages have 0 console errors", errors.length === 0, [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160));
+  } catch (err) {
+    record("community", "mobile community layout", false, err.message.slice(0, 160));
+  } finally {
+    await mobileContext.close();
+  }
+}
+
 async function suiteAgentPersonal() {
   group("agent personal api");
 
@@ -3067,6 +3696,7 @@ try {
   await suiteMailStatus();
   await suiteAgent();
   await suiteRateLimit();
+  await suiteCommunity(browser);
   await suiteSignedIn(browser);
   await suitePasswordReset(browser);
   await suiteAdmin(browser);

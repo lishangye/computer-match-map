@@ -31,9 +31,11 @@ import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SourcesRouteImport } from './routes/sources'
 import { Route as SubmitRouteImport } from './routes/submit'
+import { Route as TeamsRouteImport } from './routes/teams'
 import { Route as AdminConsoleIndexRouteImport } from './routes/admin-console/index'
 import { Route as AdminConsoleApiTokensRouteImport } from './routes/admin-console/api-tokens'
 import { Route as AdminConsoleBackupRouteImport } from './routes/admin-console/backup'
+import { Route as AdminConsoleCommunityRouteImport } from './routes/admin-console/community'
 import { Route as AdminConsoleContestsRouteImport } from './routes/admin-console/contests'
 import { Route as AdminConsoleFavoritesRouteImport } from './routes/admin-console/favorites'
 import { Route as AdminConsoleFeedbackRouteImport } from './routes/admin-console/feedback'
@@ -167,6 +169,11 @@ const SubmitRoute = SubmitRouteImport.update({
   path: '/submit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TeamsRoute = TeamsRouteImport.update({
+  id: '/teams',
+  path: '/teams',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminConsoleIndexRoute = AdminConsoleIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -180,6 +187,11 @@ const AdminConsoleApiTokensRoute = AdminConsoleApiTokensRouteImport.update({
 const AdminConsoleBackupRoute = AdminConsoleBackupRouteImport.update({
   id: '/backup',
   path: '/backup',
+  getParentRoute: () => AdminConsoleRoute,
+} as any)
+const AdminConsoleCommunityRoute = AdminConsoleCommunityRouteImport.update({
+  id: '/community',
+  path: '/community',
   getParentRoute: () => AdminConsoleRoute,
 } as any)
 const AdminConsoleContestsRoute = AdminConsoleContestsRouteImport.update({
@@ -316,8 +328,10 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sources': typeof SourcesRoute
   '/submit': typeof SubmitRoute
+  '/teams': typeof TeamsRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
+  '/admin-console/community': typeof AdminConsoleCommunityRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
   '/admin-console/feedback': typeof AdminConsoleFeedbackRoute
@@ -364,8 +378,10 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sources': typeof SourcesRoute
   '/submit': typeof SubmitRoute
+  '/teams': typeof TeamsRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
+  '/admin-console/community': typeof AdminConsoleCommunityRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
   '/admin-console/feedback': typeof AdminConsoleFeedbackRoute
@@ -414,8 +430,10 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sources': typeof SourcesRoute
   '/submit': typeof SubmitRoute
+  '/teams': typeof TeamsRoute
   '/admin-console/api-tokens': typeof AdminConsoleApiTokensRoute
   '/admin-console/backup': typeof AdminConsoleBackupRoute
+  '/admin-console/community': typeof AdminConsoleCommunityRoute
   '/admin-console/contests': typeof AdminConsoleContestsRoute
   '/admin-console/favorites': typeof AdminConsoleFavoritesRoute
   '/admin-console/feedback': typeof AdminConsoleFeedbackRoute
@@ -465,8 +483,10 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/sources'
     | '/submit'
+    | '/teams'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
+    | '/admin-console/community'
     | '/admin-console/contests'
     | '/admin-console/favorites'
     | '/admin-console/feedback'
@@ -513,8 +533,10 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/sources'
     | '/submit'
+    | '/teams'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
+    | '/admin-console/community'
     | '/admin-console/contests'
     | '/admin-console/favorites'
     | '/admin-console/feedback'
@@ -562,8 +584,10 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/sources'
     | '/submit'
+    | '/teams'
     | '/admin-console/api-tokens'
     | '/admin-console/backup'
+    | '/admin-console/community'
     | '/admin-console/contests'
     | '/admin-console/favorites'
     | '/admin-console/feedback'
@@ -612,6 +636,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SourcesRoute: typeof SourcesRoute
   SubmitRoute: typeof SubmitRoute
+  TeamsRoute: typeof TeamsRoute
   ApiIcsRoute: typeof ApiIcsRoute
   ApiMailStatusRoute: typeof ApiMailStatusRoute
   ContestSlugRoute: typeof ContestSlugRoute
@@ -782,6 +807,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SubmitRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/teams': {
+      id: '/teams'
+      path: '/teams'
+      fullPath: '/teams'
+      preLoaderRoute: typeof TeamsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin-console/': {
       id: '/admin-console/'
       path: '/'
@@ -801,6 +833,13 @@ declare module '@tanstack/react-router' {
       path: '/backup'
       fullPath: '/admin-console/backup'
       preLoaderRoute: typeof AdminConsoleBackupRouteImport
+      parentRoute: typeof AdminConsoleRoute
+    }
+    '/admin-console/community': {
+      id: '/admin-console/community'
+      path: '/community'
+      fullPath: '/admin-console/community'
+      preLoaderRoute: typeof AdminConsoleCommunityRouteImport
       parentRoute: typeof AdminConsoleRoute
     }
     '/admin-console/contests': {
@@ -963,6 +1002,7 @@ declare module '@tanstack/react-router' {
 interface AdminConsoleRouteChildren {
   AdminConsoleApiTokensRoute: typeof AdminConsoleApiTokensRoute
   AdminConsoleBackupRoute: typeof AdminConsoleBackupRoute
+  AdminConsoleCommunityRoute: typeof AdminConsoleCommunityRoute
   AdminConsoleContestsRoute: typeof AdminConsoleContestsRoute
   AdminConsoleFavoritesRoute: typeof AdminConsoleFavoritesRoute
   AdminConsoleFeedbackRoute: typeof AdminConsoleFeedbackRoute
@@ -977,6 +1017,7 @@ interface AdminConsoleRouteChildren {
 const AdminConsoleRouteChildren: AdminConsoleRouteChildren = {
   AdminConsoleApiTokensRoute: AdminConsoleApiTokensRoute,
   AdminConsoleBackupRoute: AdminConsoleBackupRoute,
+  AdminConsoleCommunityRoute: AdminConsoleCommunityRoute,
   AdminConsoleContestsRoute: AdminConsoleContestsRoute,
   AdminConsoleFavoritesRoute: AdminConsoleFavoritesRoute,
   AdminConsoleFeedbackRoute: AdminConsoleFeedbackRoute,
@@ -1038,6 +1079,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SourcesRoute: SourcesRoute,
   SubmitRoute: SubmitRoute,
+  TeamsRoute: TeamsRoute,
   ApiIcsRoute: ApiIcsRoute,
   ApiMailStatusRoute: ApiMailStatusRoute,
   ContestSlugRoute: ContestSlugRoute,
