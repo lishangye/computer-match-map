@@ -124,6 +124,13 @@ export const listContestComments = createServerFn({ method: "GET" })
     return { contestSlug: slug };
   })
   .handler(async ({ data }): Promise<{ comments: PublicComment[] }> => {
+    // Comments inherit the contest's public visibility: hidden and ended
+    // contests are not reachable on the detail page, so their comments must
+    // not be readable through this endpoint either.
+    const { getPublicBySlug } = await import("@/lib/contests-store.server");
+    const contest = await getPublicBySlug(data.contestSlug, todayISO());
+    if (!contest) return { comments: [] };
+
     const sql = await getSql();
     const userId = await sessionUserId();
     const rows = await sql.query<CommunityCommentRow>(
@@ -331,11 +338,12 @@ export const toggleCommentHelpful = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ helpful: boolean; helpfulCount: number }> => {
     const sql = await getSql();
-    const rows = await sql<{ id: number; hidden: boolean }>`
-      select id, hidden from contest_comments where id = ${data.commentId} limit 1
+    const rows = await sql<{ id: number; contest_slug: string; hidden: boolean }>`
+      select id, contest_slug, hidden from contest_comments where id = ${data.commentId} limit 1
     `;
     const row = rows[0];
     if (!row || row.hidden) throw new Error("Comment not found / 评论不存在");
+    await requirePublicContest(row.contest_slug);
 
     const removed = await sql<{ comment_id: number }>`
       delete from comment_helpful_votes
