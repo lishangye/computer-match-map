@@ -67,7 +67,7 @@ export function ReminderPanel({ className }: { className?: string }) {
           onClick={() => setOpen((v) => !v)}
           className="mt-3 cursor-pointer text-sm font-medium text-accent underline-offset-4 hover:underline"
         >
-          {open ? t.close : `${t.viewAll}（${rows.length}）`}
+          {open ? t.close : t.viewAllWithCount.replace("{n}", String(rows.length))}
         </button>
       ) : null}
     </section>

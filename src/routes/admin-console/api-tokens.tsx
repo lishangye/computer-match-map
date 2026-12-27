@@ -37,7 +37,7 @@ function ConsoleApiTokens() {
         setRows(result.rows);
         setTotal(result.total);
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"));
 
   const reloadDeliveries = (page = deliveryPaging, token = scopeToken) =>
     consoleListWebhookDeliveries({ data: { limit: page.limit, offset: page.offset, tokenId: token } })
@@ -45,7 +45,7 @@ function ConsoleApiTokens() {
         setDeliveries(result.rows);
         setDeliveryTotal(result.total);
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"));
 
   useEffect(() => {
     void reload(paging);
@@ -77,7 +77,7 @@ function ConsoleApiTokens() {
         setUserId("");
         return reload();
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"))
       .finally(() => setBusy(false));
   };
 
@@ -119,7 +119,7 @@ function ConsoleApiTokens() {
             onChange={(e) => setName(e.target.value)}
             required
             className="mt-1 h-11 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-sm"
-            placeholder="e.g. contest-agent"
+            placeholder="例如 contest-agent"
           />
         </label>
         <label className="block text-xs text-slate-400">
@@ -189,23 +189,23 @@ function ConsoleApiTokens() {
                   <span className="text-xs text-slate-500">{row.tokenPrefix}…</span>
                   {row.revokedAt ? (
                     <span className="ml-2 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] uppercase text-rose-200">
-                      revoked
+                      已撤销
                     </span>
                   ) : (
                     <span className="ml-2 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] uppercase text-emerald-100">
-                      active
+                      启用中
                     </span>
                   )}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  scopes: {row.scopes}
-                  {row.webhookUrl ? ` · webhook: ${row.webhookUrl}` : ""}
-                  {row.userId ? ` · 绑定用户: ${row.userId}` : " · 部署级"}
+                  权限范围：{row.scopes}
+                  {row.webhookUrl ? ` · 回调：${row.webhookUrl}` : ""}
+                  {row.userId ? ` · 绑定用户：${row.userId}` : " · 部署级"}
                 </p>
-                <p className="text-xs text-slate-600">
-                  created {row.createdAt}
-                  {row.lastUsedAt ? ` · last used ${row.lastUsedAt}` : " · never used"}
-                  {row.revokedAt ? ` · revoked ${row.revokedAt}` : ""}
+                <p className="text-xs text-slate-500">
+                  创建于 {row.createdAt}
+                  {row.lastUsedAt ? ` · 最近使用 ${row.lastUsedAt}` : " · 从未使用"}
+                  {row.revokedAt ? ` · 撤销于 ${row.revokedAt}` : ""}
                 </p>
               </div>
               {!row.revokedAt ? (
@@ -218,7 +218,7 @@ function ConsoleApiTokens() {
                     setBusy(true);
                     void consoleRevokeApiToken({ data: row.id })
                       .then(() => reload())
-                      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+                      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"))
                       .finally(() => setBusy(false));
                   }}
                 >
@@ -237,7 +237,7 @@ function ConsoleApiTokens() {
           that has been 404ing for a month looked identical to one that works.
         */}
         <p className="text-xs text-slate-500">
-          Agent API 每次改动赛事后的回调结果。投递失败不会影响写入本身，但会在这里留痕。
+          Agent API 每次改动赛事后的回调结果（Webhook）。投递失败不会影响写入本身，但会在这里留痕。
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -308,7 +308,7 @@ function ConsoleApiTokens() {
                   {row.status === null ? "" : ` · HTTP ${row.status}`} · {row.durationMs}ms
                 </span>
                 {row.tokenId ? (
-                  <span className="ml-2 text-slate-600">{row.tokenId}</span>
+                  <span className="ml-2 text-slate-500">{row.tokenId}</span>
                 ) : null}
               </p>
               {row.error ? (

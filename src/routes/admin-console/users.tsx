@@ -28,7 +28,7 @@ function errorText(err: unknown): string {
   if (message === "Bad password") return `密码至少 ${MIN_PASSWORD_LENGTH} 位，最多 ${MAX_PASSWORD_LENGTH} 位`;
   if (message === "Email taken") return "该邮箱已被其他账号使用";
   if (message === "Unknown user") return "用户不存在";
-  return message || "Error";
+  return message || "操作失败，请稍后重试";
 }
 
 function ConsoleUsers() {
@@ -163,7 +163,7 @@ function ConsoleUsers() {
                 </p>
                 <p className="truncate text-sm text-slate-400">{row.email}</p>
                 <p className="text-xs text-slate-500">
-                  {row.role} · sessions {row.sessionCount} · {row.createdAt.slice(0, 19)}
+                  {row.role} · 会话 {row.sessionCount} · {row.createdAt.slice(0, 19)}
                   {row.lockedUntil ? ` · 锁定至 ${row.lockedUntil.slice(0, 19)}` : ""}
                 </p>
               </div>

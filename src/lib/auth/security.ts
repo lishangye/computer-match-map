@@ -252,7 +252,8 @@ export type AuthMessageKey =
   | "passwordTooShort"
   | "passwordTooLong"
   | "passwordTooCommon"
-  | "passwordContainsEmail";
+  | "passwordContainsEmail"
+  | "resetBadLink";
 
 /**
  * Map an auth API failure to a safe localized dictionary key.
@@ -281,6 +282,7 @@ export function authErrorMessageKey(
   if (normalizedCode === "PASSWORD_TOO_LONG") return "passwordTooLong";
   if (normalizedCode === "PASSWORD_TOO_COMMON") return "passwordTooCommon";
   if (normalizedCode === "PASSWORD_CONTAINS_EMAIL") return "passwordContainsEmail";
+  if (normalizedCode === "INVALID_TOKEN" || normalizedCode === "TOKEN_EXPIRED") return "resetBadLink";
   if (normalizedCode === "INVALID_EMAIL") return "loginInvalidEmail";
   if (
     normalizedCode === "USER_ALREADY_EXISTS" ||

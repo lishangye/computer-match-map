@@ -33,7 +33,7 @@ function ConsoleFavorites() {
         setRows(result.rows);
         setTotal(result.total);
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"));
   }, [paging.limit, paging.offset, query]);
 
   const onSearch = (event: FormEvent) => {
@@ -123,7 +123,7 @@ function ConsoleFavorites() {
           );
         })}
       </ul>
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-slate-500">
         用户的赛事备注（<code className="rounded bg-black/30 px-1">contest_notes</code>
         ）按设计不向管理员开放，那是用户写给自己的私人内容。
       </p>

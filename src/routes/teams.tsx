@@ -267,7 +267,7 @@ function TeamsPage() {
             <div className="h-32 animate-pulse rounded-card border border-fg/10 bg-surface" />
           ) : postsQuery.isError ? (
             <p role="alert" className="rounded-card border border-fg/10 bg-surface p-4 text-sm text-accent">
-              {postsQuery.error instanceof Error ? postsQuery.error.message : "Error"}
+              {postsQuery.error instanceof Error ? postsQuery.error.message : t.actionFailed}
             </p>
           ) : posts.length === 0 ? (
             <p className="rounded-card border border-fg/10 bg-surface p-4 text-sm text-muted">{t.teamsEmpty}</p>

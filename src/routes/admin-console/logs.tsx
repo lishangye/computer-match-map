@@ -42,7 +42,7 @@ function ConsoleLogs() {
         setRows(result.rows);
         setTotal(result.total);
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"));
   }, [paging.limit, paging.offset, filter]);
 
   const onSearch = (event: FormEvent) => {
@@ -68,7 +68,7 @@ function ConsoleLogs() {
             : `已导出全部 ${result.written} 条。`,
         );
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"))
       .finally(() => setExporting(false));
   };
 

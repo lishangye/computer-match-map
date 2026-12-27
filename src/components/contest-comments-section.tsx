@@ -89,7 +89,7 @@ export function ContestCommentsSection({
         setTag("");
         invalidate();
       },
-      onError: (err: unknown) => setError(err instanceof Error ? err.message : "Error"),
+      onError: (err: unknown) => setError(err instanceof Error ? err.message : t.actionFailed),
     });
   };
 
@@ -292,7 +292,7 @@ function CommentNode({
         setReplyOpen(false);
         onChanged();
       },
-      onError: (err: unknown) => setReplyError(err instanceof Error ? err.message : "Error"),
+      onError: (err: unknown) => setReplyError(err instanceof Error ? err.message : t.actionFailed),
     });
   };
 
@@ -304,7 +304,7 @@ function CommentNode({
         setReportOpen(false);
         setReportDetail("");
       },
-      onError: (err: unknown) => setReportError(err instanceof Error ? err.message : "Error"),
+      onError: (err: unknown) => setReportError(err instanceof Error ? err.message : t.actionFailed),
     });
   };
 

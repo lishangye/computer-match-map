@@ -1921,6 +1921,158 @@ async function suiteAuthSecurity(browser) {
   if (adminContext) await adminContext.close();
 }
 
+// ============================================== 9c. UI & copy audit
+
+async function suiteUiCopyAudit(browser) {
+  group("ui copy audit");
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    skip("ui copy", "suite", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
+    return;
+  }
+  const adminPassword = activeAdminPassword ?? ADMIN_PASSWORD;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+  const measureOverflow = () =>
+    page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+    }));
+
+  try {
+    await page.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    await page.locator('form input[type="email"]').first().fill(ADMIN_EMAIL);
+    await page.locator('form input[data-testid="login-password"]').first().fill(adminPassword);
+    await page.locator('form button[type="submit"]').first().click();
+    await page
+      .waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 })
+      .catch(() => {});
+
+    // ---- /account zh copy: no bookmark label on form submits ----------------
+    await page.goto(`${BASE}/account?lang=zh`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    await page.waitForSelector('[data-testid="card-email"]', { timeout: 12000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="card-password"]', { timeout: 12000 }).catch(() => {});
+    const zhAccountText = (await page.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
+    const zhSubmitLabels = await page
+      .locator('form button[type="submit"]')
+      .evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
+    record(
+      "ui copy",
+      "/account?lang=zh renders 更新邮箱 / 保存新密码 and no submit button says 收藏",
+      zhAccountText.includes("更新邮箱") &&
+        zhAccountText.includes("保存新密码") &&
+        zhAccountText.includes("保存") &&
+        zhSubmitLabels.some((label) => label === "更新邮箱") &&
+        zhSubmitLabels.some((label) => label === "保存新密码") &&
+        zhSubmitLabels.every((label) => !label.includes("收藏")),
+      JSON.stringify(zhSubmitLabels),
+    );
+    const zhMetrics = await measureOverflow();
+    record(
+      "ui copy",
+      "mobile 390x844 /account (zh) has no horizontal overflow",
+      zhMetrics.scrollWidth <= zhMetrics.innerWidth && zhMetrics.bodyScrollWidth <= zhMetrics.innerWidth,
+      `scrollWidth=${zhMetrics.scrollWidth} innerWidth=${zhMetrics.innerWidth} bodyScrollWidth=${zhMetrics.bodyScrollWidth}`,
+    );
+
+    await page.goto(`${BASE}/account?lang=en`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    await page.waitForSelector('[data-testid="card-email"]', { timeout: 12000 }).catch(() => {});
+    const enAccountText = (await page.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
+    const enSubmitLabels = await page
+      .locator('form button[type="submit"]')
+      .evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
+    record(
+      "ui copy",
+      "/account?lang=en renders Update email / Update password and leaks no zh form copy",
+      enAccountText.includes("Update email") &&
+        enAccountText.includes("Update password") &&
+        !enAccountText.includes("更新邮箱") &&
+        !enAccountText.includes("保存新密码") &&
+        enSubmitLabels.every((label) => !label.includes("收藏") && !/[\u4e00-\u9fff]/.test(label)),
+      JSON.stringify(enSubmitLabels),
+    );
+    const enMetrics = await measureOverflow();
+    record(
+      "ui copy",
+      "mobile 390x844 /account (en) has no horizontal overflow",
+      enMetrics.scrollWidth <= enMetrics.innerWidth && enMetrics.bodyScrollWidth <= enMetrics.innerWidth,
+      `scrollWidth=${enMetrics.scrollWidth} innerWidth=${enMetrics.innerWidth} bodyScrollWidth=${enMetrics.bodyScrollWidth}`,
+    );
+
+    // ---- key admin pages in both EN and ZH at 390x844 ----------------------
+    const ADMIN_PAGES = [
+      "/admin-console",
+      "/admin-console/contests",
+      "/admin-console/sources",
+      "/admin-console/notices",
+      "/admin-console/feedback",
+      "/admin-console/community",
+      "/admin-console/favorites",
+      "/admin-console/users",
+      "/admin-console/sessions",
+      "/admin-console/api-tokens",
+      "/admin-console/logs",
+      "/admin-console/backup",
+    ];
+    for (const lang of ["en", "zh"]) {
+      const langErrors = [];
+      const bookmarkButtons = [];
+      for (const path of ADMIN_PAGES) {
+        errors.length = 0;
+        await page.goto(`${BASE}${path}?lang=${lang}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await settle(page);
+        await page.waitForTimeout(350);
+        const metrics = await measureOverflow();
+        record(
+          "ui copy",
+          `mobile 390x844 ${path} (${lang}) has no horizontal overflow`,
+          metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth,
+          `scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} bodyScrollWidth=${metrics.bodyScrollWidth}`,
+        );
+        const labels = await page
+          .locator("button")
+          .evaluateAll((els) => els.map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()));
+        for (const label of labels) {
+          if (label.includes("收藏")) bookmarkButtons.push(`${path}:${label}`);
+        }
+        if (errors.length > 0) langErrors.push(`${path}: ${[...new Set(errors)].slice(0, 2).join(" | ")}`);
+        if (path === "/admin-console") {
+          const overviewText = await page.locator("body").innerText();
+          record(
+            "ui copy",
+            `admin overview (${lang}) no longer prints a stale admin@example.com credential hint`,
+            !overviewText.includes("admin@example.com"),
+            overviewText.match(/admin@example\.com/g)?.join(",") ?? "absent",
+          );
+        }
+      }
+      record(
+        "ui copy",
+        `mobile admin pages (${lang}) have zero buttons labelled 收藏`,
+        bookmarkButtons.length === 0,
+        bookmarkButtons.slice(0, 3).join(" | ") || "none",
+      );
+      record(
+        "ui copy",
+        `mobile admin pages (${lang}) have 0 console errors`,
+        langErrors.length === 0,
+        langErrors.slice(0, 2).join(" | ").slice(0, 160),
+      );
+    }
+  } catch (err) {
+    record("ui copy", "ui copy audit", false, err.message.slice(0, 160));
+  } finally {
+    await context.close();
+  }
+}
+
 // ================================================ 10b. ended contests hidden
 
 async function suitePublicVisibility() {
@@ -2365,7 +2517,7 @@ async function suiteSources(browser) {
 
         // Saving a label is not a check. Reload through the edit form without
         // ticking the box; the date must survive untouched.
-        await page.locator(`button:has-text("编辑")`).first().click();
+        await page.getByRole("button", { name: /^(?:编辑|Edit)$/ }).first().click();
         await page.waitForTimeout(800);
         record("sources", "the edit form loads the row", (await page.locator("[data-testid='source-form'] input[type='text']").count()) >= 0);
         record(
@@ -4170,6 +4322,7 @@ try {
   await suitePasswordReset(browser);
   await suiteAdmin(browser);
   await suiteAuthSecurity(browser);
+  await suiteUiCopyAudit(browser);
   await suiteSubmission(browser);
   await suiteFeeds();
   await suiteTrust();

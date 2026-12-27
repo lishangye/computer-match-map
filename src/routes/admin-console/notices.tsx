@@ -60,7 +60,7 @@ function errorText(err: unknown): string {
   const message = err instanceof Error ? err.message : "";
   if (message === "Missing fields") return "请填完整中英标题与正文";
   if (message === "Unknown notice") return "公告不存在（可能已被删除）";
-  return message || "Error";
+  return message || "操作失败，请稍后重试";
 }
 
 function ConsoleNotices() {
@@ -269,7 +269,7 @@ function ConsoleNotices() {
                     {notice.bodyEn}
                   </p>
                 </div>
-                <p className="mt-2 text-[11px] text-slate-600">
+                <p className="mt-2 text-[11px] text-slate-500">
                   #{notice.id} · 发布 {notice.createdAt.slice(0, 19)}
                   {notice.updatedAt !== notice.createdAt
                     ? ` · 最后修改 ${notice.updatedAt.slice(0, 19)}`

@@ -287,11 +287,11 @@ function EmailCard({ current, lang }: { current: string; lang: Lang }) {
           disabled={change.isPending}
           className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60"
         >
-          {change.isPending ? t.working : t.save}
+          {change.isPending ? t.working : t.saveEmail}
         </button>
         {change.isSuccess ? <Notice tone="ok" text={t.accountEmailUpdated} /> : null}
         {change.isError ? (
-          <Notice tone="error" text={errorText(change.error, t.accountEmailUpdated)} />
+          <Notice tone="error" text={errorText(change.error, t.saveEmailFailed)} />
         ) : null}
       </form>
       <p className="sr-only">{lang}</p>
@@ -356,10 +356,10 @@ function PasswordCard({ hasPassword, lang }: { hasPassword: boolean; lang: Lang 
           disabled={change.isPending}
           className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60"
         >
-          {change.isPending ? t.working : t.save}
+          {change.isPending ? t.working : t.savePassword}
         </button>
         {change.isSuccess ? <Notice tone="ok" text={t.accountPasswordUpdated} /> : null}
-        {change.isError ? <Notice tone="error" text={errorText(change.error, t.accountPasswordUpdated)} /> : null}
+        {change.isError ? <Notice tone="error" text={errorText(change.error, t.savePasswordFailed)} /> : null}
       </form>
       <p className="sr-only">{lang}</p>
     </Card>
@@ -398,7 +398,7 @@ function SessionsCard() {
       {query.isPending ? (
         <div className="h-20 animate-pulse rounded-lg border border-fg/10 bg-bg/50" />
       ) : query.isError ? (
-        <Notice tone="error" text={errorText(query.error, t.authError)} />
+        <Notice tone="error" text={errorText(query.error, t.actionFailed)} />
       ) : (
         <div className="space-y-3">
           {sessions.length > 0 ? (
@@ -470,10 +470,10 @@ function SessionsCard() {
             </p>
           ) : null}
           {revoke.isError ? (
-            <Notice tone="error" text={errorText(revoke.error, t.authError)} />
+            <Notice tone="error" text={errorText(revoke.error, t.actionFailed)} />
           ) : null}
           {revokeOthers.isError ? (
-            <Notice tone="error" text={errorText(revokeOthers.error, t.authError)} />
+            <Notice tone="error" text={errorText(revokeOthers.error, t.actionFailed)} />
           ) : null}
         </div>
       )}
@@ -511,7 +511,7 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
 
   const saveWebhook = useMutation({
     mutationFn: () => {
-      if (!current) throw new Error(t.icsTokenError);
+      if (!current) throw new Error(t.actionFailed);
       return saveReminderPreferences({
         data: {
           ...current,
@@ -657,7 +657,7 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
             </div>
             {saveWebhook.isSuccess ? <Notice tone="ok" text={t.webhookSaved} /> : null}
             {saveWebhook.isError ? (
-              <Notice tone="error" text={errorText(saveWebhook.error, t.icsTokenError)} />
+              <Notice tone="error" text={errorText(saveWebhook.error, t.actionFailed)} />
             ) : null}
             {testResult ? (
               testResult.ok ? (
@@ -776,7 +776,7 @@ function PersonalIcsCard({ lang }: { lang: Lang }) {
         ) : null}
       </div>
       {info ? <p className="text-xs text-muted">{t.icsTokenRotateWarn}</p> : null}
-      {error ? <Notice tone="error" text={errorText(error, t.icsTokenError)} /> : null}
+      {error ? <Notice tone="error" text={errorText(error, t.actionFailed)} /> : null}
       <p className="sr-only">{lang}</p>
     </Card>
   );
@@ -832,7 +832,7 @@ function ExportCard({ lang }: { lang: Lang }) {
         {download.isPending ? t.working : t.accountExportData}
       </button>
       {done ? <Notice tone="ok" text={t.accountExported} /> : null}
-      {download.isError ? <Notice tone="error" text={t.feedbackSendFailed} /> : null}
+      {download.isError ? <Notice tone="error" text={t.accountExportFailed} /> : null}
       <p className="sr-only">{lang}</p>
     </Card>
   );
@@ -889,7 +889,7 @@ function DangerZoneCard({ onDeleted, lang, email }: { onDeleted: () => void; lan
         >
           {remove.isPending ? t.working : t.accountDelete}
         </button>
-        {remove.isError ? <Notice tone="error" text={errorText(remove.error, t.accountDelete)} /> : null}
+        {remove.isError ? <Notice tone="error" text={errorText(remove.error, t.accountDeleteFailed)} /> : null}
       </form>
       <p className="sr-only">{lang}</p>
     </section>

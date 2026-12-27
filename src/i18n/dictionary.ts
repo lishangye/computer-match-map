@@ -246,6 +246,19 @@ export type Dict = {
   authInvalidCredentials: string;
   authTooManyAttempts: string;
   authSignUpFailed: string;
+  actionFailed: string;
+  formSaveFailed: string;
+  saveEmail: string;
+  savePassword: string;
+  saveChanges: string;
+  cancelEdit: string;
+  edit: string;
+  saveEmailFailed: string;
+  savePasswordFailed: string;
+  accountExportFailed: string;
+  accountDeleteFailed: string;
+  viewAllWithCount: string;
+  saving: string;
   savedTitle: string;
   savedEmpty: string;
   savedEmptyBody: string;
@@ -453,6 +466,20 @@ export type Dict = {
   sourceNoSources: string;
   sourceFilterState: string;
   sourceFilterKind: string;
+  sourceFilterContest: string;
+  sourceAllWithCount: string;
+  sourceCoverageForContest: string;
+  sourceHealthEmpty: string;
+  sourceSelectContest: string;
+  sourceMarkCheckedAction: string;
+  sourceMarkBrokenAction: string;
+  sourceClearBrokenAction: string;
+  sourceRemoveConfirm: string;
+  sourceErrorForbidden: string;
+  sourceErrorHttpOnly: string;
+  sourceErrorBadUrl: string;
+  sourceErrorContestNotFound: string;
+  sourceErrorBadSlug: string;
   sourceSearchPlaceholder: string;
   sourceTotal: string;
   sourceEmpty: string;
@@ -911,6 +938,19 @@ export const dictionary: Record<Lang, Dict> = {
     authInvalidCredentials: "邮箱或密码不正确。",
     authTooManyAttempts: "尝试次数过多，请在 {n} 秒后重试。",
     authSignUpFailed: "注册没成功。如果这个邮箱已经注册过，请直接登录。",
+    actionFailed: "操作失败，请稍后重试。",
+    formSaveFailed: "保存失败，请稍后重试。",
+    saveEmail: "更新邮箱",
+    savePassword: "保存新密码",
+    saveChanges: "保存修改",
+    cancelEdit: "取消编辑",
+    edit: "编辑",
+    saveEmailFailed: "更新邮箱失败，请稍后重试。",
+    savePasswordFailed: "修改密码失败，请稍后重试。",
+    accountExportFailed: "导出失败，请稍后重试。",
+    accountDeleteFailed: "注销失败，请稍后重试。",
+    viewAllWithCount: "查看全部（{n}）",
+    saving: "保存中…",
     savedTitle: "我的收藏",
     savedEmpty: "还没有收藏",
     savedEmptyBody: "在比赛卡片上点收藏，之后从这里回来。",
@@ -1119,6 +1159,20 @@ export const dictionary: Record<Lang, Dict> = {
     sourceNoSources: "一条都没登记",
     sourceFilterState: "状态",
     sourceFilterKind: "类型",
+    sourceFilterContest: "赛事",
+    sourceAllWithCount: "全部（{n}）",
+    sourceCoverageForContest: "本场覆盖",
+    sourceHealthEmpty: "没有待处理的赛事。",
+    sourceSelectContest: "选择赛事…",
+    sourceMarkCheckedAction: "记为已核对",
+    sourceMarkBrokenAction: "标记失效",
+    sourceClearBrokenAction: "取消失效",
+    sourceRemoveConfirm: "确认从清单移除「{n}」？",
+    sourceErrorForbidden: "需要管理员权限",
+    sourceErrorHttpOnly: "只接受 http / https 链接",
+    sourceErrorBadUrl: "链接格式不正确",
+    sourceErrorContestNotFound: "赛事不存在",
+    sourceErrorBadSlug: "赛事标识无效",
     sourceSearchPlaceholder: "搜赛事名、链接或名称",
     sourceTotal: "共 {n} 条",
     sourceEmpty: "没有符合条件的源头。",
@@ -1655,6 +1709,19 @@ export const dictionary: Record<Lang, Dict> = {
     authInvalidCredentials: "Incorrect email or password.",
     authTooManyAttempts: "Too many attempts. Try again in {n}s.",
     authSignUpFailed: "Could not create the account. If you already registered, sign in instead.",
+    actionFailed: "That did not work. Please try again.",
+    formSaveFailed: "Could not save. Please try again.",
+    saveEmail: "Update email",
+    savePassword: "Update password",
+    saveChanges: "Save changes",
+    cancelEdit: "Cancel edit",
+    edit: "Edit",
+    saveEmailFailed: "Could not update email. Please try again.",
+    savePasswordFailed: "Could not update password. Please try again.",
+    accountExportFailed: "Could not export. Please try again.",
+    accountDeleteFailed: "Could not delete the account. Please try again.",
+    viewAllWithCount: "View all ({n})",
+    saving: "Saving…",
     savedTitle: "Saved contests",
     savedEmpty: "Nothing saved yet",
     savedEmptyBody: "Save a contest from its card, then come back here.",
@@ -1865,6 +1932,20 @@ export const dictionary: Record<Lang, Dict> = {
     sourceNoSources: "None registered",
     sourceFilterState: "State",
     sourceFilterKind: "Kind",
+    sourceFilterContest: "Contest",
+    sourceAllWithCount: "All ({n})",
+    sourceCoverageForContest: "Coverage for this contest",
+    sourceHealthEmpty: "No contests need attention.",
+    sourceSelectContest: "Select a contest…",
+    sourceMarkCheckedAction: "Mark as checked",
+    sourceMarkBrokenAction: "Mark as broken",
+    sourceClearBrokenAction: "Clear broken flag",
+    sourceRemoveConfirm: "Remove “{n}” from the source list?",
+    sourceErrorForbidden: "Admin permission required",
+    sourceErrorHttpOnly: "Only http / https links are allowed",
+    sourceErrorBadUrl: "Not a valid URL",
+    sourceErrorContestNotFound: "Contest not found",
+    sourceErrorBadSlug: "Invalid contest slug",
     sourceSearchPlaceholder: "Search contest, URL or label",
     sourceTotal: "{n} total",
     sourceEmpty: "No sources match these filters.",

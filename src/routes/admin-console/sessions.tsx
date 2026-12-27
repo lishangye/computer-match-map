@@ -18,7 +18,7 @@ export const Route = createFileRoute("/admin-console/sessions")({
 });
 
 function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : "Error";
+  return err instanceof Error ? err.message : "操作失败，请稍后重试";
 }
 
 function ConsoleSessions() {
@@ -91,7 +91,7 @@ function ConsoleSessions() {
                 <p className="mt-1 break-all text-xs text-slate-500">
                   IP {row.ipAddress ?? "—"} · {row.createdAt.slice(0, 19)} → {row.expiresAt.slice(0, 19)}
                 </p>
-                <p className="mt-1 break-all text-xs text-slate-600">{row.userAgent ?? "—"}</p>
+                <p className="mt-1 break-all text-xs text-slate-500">{row.userAgent ?? "—"}</p>
               </div>
               <button
                 type="button"

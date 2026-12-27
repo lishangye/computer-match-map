@@ -314,12 +314,6 @@ function LoginPage() {
             {busy ? t.working : mode === "up" ? t.signUp : t.signIn}
           </button>
         </form>
-
-        {mode === "in" ? (
-          <p className="mt-4 text-center text-xs text-muted">{t.loginFootnote}</p>
-        ) : (
-          <p className="mt-4 text-center text-xs text-muted">{t.loginFootnote}</p>
-        )}
       </section>
     </div>
   );

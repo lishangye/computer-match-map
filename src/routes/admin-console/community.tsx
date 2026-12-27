@@ -38,7 +38,7 @@ function AdminCommunityPage() {
         setData(result);
         setError("");
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"));
 
   useEffect(() => {
     void reload();
@@ -53,7 +53,7 @@ function AdminCommunityPage() {
         setNotice(message);
         return reload();
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"))
       .finally(() => setBusy(null));
   };
 

@@ -30,7 +30,7 @@ function ConsoleBackup() {
         downloadText(result.filename, result.contentType, result.body);
         setNote(`已导出 ${result.total} 条记录（赛事 + 公告）到 ${result.filename}`);
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"))
       .finally(() => setBusy(""));
   };
 
@@ -47,7 +47,7 @@ function ConsoleBackup() {
             : `已导出全部 ${result.written} 条审计日志。`,
         );
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"))
       .finally(() => setBusy(""));
   };
 

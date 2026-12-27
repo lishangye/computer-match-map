@@ -208,7 +208,7 @@ const areaClass =
 
 function errorText(err: unknown): string {
   if (err instanceof Error) return err.message;
-  return "Error";
+  return "操作失败，请稍后重试";
 }
 
 function ConsoleContests() {
@@ -238,7 +238,7 @@ function ConsoleContests() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const filteredHint = useMemo(() => `${rows.length} contests`, [rows.length]);
+  const filteredHint = useMemo(() => `共 ${rows.length} 场`, [rows.length]);
 
   const openCreate = () => {
     setForm(emptyForm());
@@ -575,7 +575,7 @@ function ConsoleContests() {
                 <span className="font-medium">{item.name}</span>
                 <span className="text-xs text-slate-500">{item.slug}</span>
                 <span className="text-xs text-cyan-300">hot {item.popularity}</span>
-                <span className="text-xs text-slate-600">收藏 {item.favoriteCount}</span>
+                <span className="text-xs text-slate-500">收藏 {item.favoriteCount}</span>
                 {item.tied ? <span className="text-[10px] text-amber-300/80">热度并列</span> : null}
               </li>
             ))}

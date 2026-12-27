@@ -137,6 +137,8 @@ test("authErrorMessageKey maps failures to safe, non-enumerating keys", () => {
   assert.equal(authErrorMessageKey(400, "PASSWORD_CONTAINS_EMAIL", "Email"), "passwordContainsEmail");
   assert.equal(authErrorMessageKey(400, "INVALID_EMAIL", "Invalid email"), "loginInvalidEmail");
   assert.equal(authErrorMessageKey(400, "USER_ALREADY_EXISTS", "User exists"), "authSignUpFailed");
+  assert.equal(authErrorMessageKey(400, "INVALID_TOKEN", "Invalid token"), "resetBadLink");
+  assert.equal(authErrorMessageKey(400, "TOKEN_EXPIRED", "Expired"), "resetBadLink");
   assert.equal(authErrorMessageKey(500, "INTERNAL_SERVER_ERROR", "boom"), "authError");
   assert.equal(passwordPolicyMessageKey("PASSWORD_TOO_COMMON"), "passwordTooCommon");
   assert.equal(passwordPolicyMessageKey(null), "authError");
