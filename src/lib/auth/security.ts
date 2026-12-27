@@ -133,18 +133,30 @@ function cleanIp(raw: string | null): string | null {
 /**
  * Resolve the client IP used for rate-limit buckets.
  *
- * When the deployment sits behind Cloudflare + nginx (`trustedProxy` true),
- * prefer Cloudflare's `CF-Connecting-IP`, then the first valid address in
- * `X-Forwarded-For`, then `X-Real-IP`. Without a trusted proxy those headers
- * are fully spoofable, so they are ignored and every local/dev request maps to
- * the single `unknown` bucket instead of letting an attacker pick a fresh key
- * per request.
+ * Trusted-proxy contract (see `deploy/nginx.conf`):
+ * 1. `CF-Connecting-IP` — set by Cloudflare to the real visitor IP; trusted
+ *    first because Cloudflare overwrites any client-supplied value and nginx
+ *    forwards it untouched.
+ * 2. `X-Real-IP` — nginx sets this to its own `$remote_addr` (the Cloudflare
+ *    edge when proxied, or the socket peer for direct connections). This is
+ *    the trustworthy address when `CF-Connecting-IP` is absent or malformed.
+ * 3. `X-Forwarded-For` — only a last-resort fallback for other reverse-proxy
+ *    setups. It is client-appendable/sock-puppetable, so it must never take
+ *    precedence over `X-Real-IP`: a spoofed first hop would otherwise mint a
+ *    fresh rate-limit bucket per request.
+ * 4. `unknown` — shared fallback bucket.
+ *
+ * Without a trusted proxy all headers are spoofable, so they are ignored and
+ * every local/dev request maps to the single `unknown` bucket instead of
+ * letting an attacker pick a fresh key per request.
  */
 export function resolveClientIp(request: Request, trustedProxy: boolean): string {
   if (!trustedProxy) return "unknown";
   const headers = request.headers;
   const cf = cleanIp(headers.get("cf-connecting-ip"));
   if (cf) return cf;
+  const real = cleanIp(headers.get("x-real-ip"));
+  if (real) return real;
   const forwarded = headers.get("x-forwarded-for");
   if (forwarded) {
     for (const piece of forwarded.split(",")) {
@@ -152,8 +164,6 @@ export function resolveClientIp(request: Request, trustedProxy: boolean): string
       if (ip) return ip;
     }
   }
-  const real = cleanIp(headers.get("x-real-ip"));
-  if (real) return real;
   return "unknown";
 }
 
