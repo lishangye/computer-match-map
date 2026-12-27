@@ -16,6 +16,8 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0008_contest_sources.sql` | `contest_sources` — the information-source registry |
 | `0009_personal_ics_and_reminders.sql` | personal ICS token hash on `reminder_preferences`, multi-channel webhook columns (`webhook_url`, `webhook_channel`, `telegram_chat_id`), `reminder_deliveries` dedupe ledger |
 | `0010_contest_submissions.sql` | `feedback.kind` accepts `submission`; optional `feedback.payload jsonb` for structured contest submissions; `feedback_kind_idx` |
+| `0011_community_teams_and_comments.sql` | `contest_comments`, `comment_helpful_votes`, `team_posts`, `team_applications`, `community_reports` — per-contest comments and the team-up board |
+| `0012_auth_security.sql` | `auth_login_guards` — persistent anti-brute-force buckets (login lockout, IP burst, sign-up/reset throttles) |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
@@ -181,6 +183,139 @@ feedback (
 `reminder_preferences` 用「没有行就是默认值」建模，所以读偏好不会在读路径上写库
 （`defaultReminderPrefFor` 是 insert-on-conflict-do-nothing 后再选一次）。写偏好才建行。
 
+### Community: comments and teams (`0011`)
+
+Post-moderation: comments and team posts publish immediately and admins review
+reports later, so writes are gated by a signed-in session in application code
+rather than a review queue. Reads project rows through the pure helpers in
+`src/lib/community.ts`, which strip user ids/emails from public shapes.
+
+```text
+contest_comments (
+  id bigserial PK,
+  contest_slug text NOT NULL,           -- no FK; comments follow contest visibility rules
+  user_id text NOT NULL FK -> user(id) ON DELETE CASCADE,
+  parent_id bigint NULL FK -> contest_comments(id) ON DELETE CASCADE,
+  tag text NULL CHECK (tag in ('question','rules','experience','resource')),
+  body text NOT NULL CHECK (char_length(body) between 1 and 1500),
+  helpful_count int NOT NULL DEFAULT 0 CHECK (helpful_count >= 0),
+  hidden boolean NOT NULL DEFAULT false,
+  pinned boolean NOT NULL DEFAULT false,
+  created_at, updated_at,
+  -- indexes: (contest_slug, created_at desc), (parent_id), (user_id)
+)
+
+comment_helpful_votes (
+  comment_id bigint FK -> contest_comments(id) ON DELETE CASCADE,
+  user_id text FK -> user(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (comment_id, user_id),
+  -- index: (user_id)
+)
+
+team_posts (
+  id bigserial PK,
+  contest_slug text NOT NULL,
+  owner_user_id text NOT NULL FK -> user(id) ON DELETE CASCADE,
+  mode text NOT NULL DEFAULT 'team' CHECK (mode in ('team','study_buddy')),
+  title text NOT NULL CHECK (char_length(title) between 3 and 120),
+  roles_needed jsonb NOT NULL DEFAULT '[]'::jsonb,
+  spots_total int NOT NULL DEFAULT 2,
+  spots_left int NOT NULL DEFAULT 2,
+  goal text NOT NULL CHECK (goal in ('learn','portfolio','award')),
+  timezone text NOT NULL DEFAULT '',
+  commitment text NOT NULL DEFAULT '',
+  intro text NOT NULL DEFAULT '' CHECK (char_length(intro) <= 800),
+  contact_channel text NOT NULL CHECK (contact_channel in
+    ('wechat','discord','telegram','email','github','other')),
+  contact_value text NOT NULL CHECK (char_length(contact_value) between 1 and 200),
+  status text NOT NULL DEFAULT 'open' CHECK (status in ('open','full','closed')),
+  hidden boolean NOT NULL DEFAULT false,
+  created_at, updated_at,
+  CHECK (spots_total >= 2 and spots_left >= 0 and spots_left <= spots_total),
+  -- indexes: (contest_slug, created_at desc), (owner_user_id, created_at desc),
+  --          (status, created_at desc)
+)
+
+team_applications (
+  id bigserial PK,
+  post_id bigint NOT NULL FK -> team_posts(id) ON DELETE CASCADE,
+  applicant_user_id text NOT NULL FK -> user(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role in
+    ('ai_ml','algorithm','backend','frontend','security','systems','design','hardware','other')),
+  intro text NOT NULL DEFAULT '' CHECK (char_length(intro) <= 500),
+  contact_channel text NOT NULL CHECK (contact_channel in
+    ('wechat','discord','telegram','email','github','other')),
+  contact_value text NOT NULL CHECK (char_length(contact_value) between 1 and 200),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status in ('pending','accepted','declined','withdrawn')),
+  created_at, updated_at,
+  UNIQUE (post_id, applicant_user_id),
+  -- indexes: (post_id, created_at desc), (applicant_user_id, created_at desc)
+)
+
+community_reports (
+  id bigserial PK,
+  target_type text NOT NULL CHECK (target_type in ('comment','team_post')),
+  target_id bigint NOT NULL,       -- polymorphic; no FK, resolved in app code
+  reporter_user_id text NOT NULL FK -> user(id) ON DELETE CASCADE,
+  reason text NOT NULL CHECK (reason in ('spam','harassment','scam','off_topic','other')),
+  detail text NOT NULL DEFAULT '' CHECK (char_length(detail) <= 500),
+  status text NOT NULL DEFAULT 'open' CHECK (status in ('open','resolved','dismissed')),
+  created_at, resolved_at, resolved_by text NULL FK -> user(id) ON DELETE SET NULL,
+  -- indexes: (status, created_at desc), (reporter_user_id, created_at desc),
+  --          (target_type, target_id)
+)
+```
+
+**One-level replies.** The self-FK allows arbitrary depth, but the write handler
+checks `canReplyToParent` (parent exists, same `contest_slug`, not hidden, and
+itself top-level). Replies to a reply are rejected with "Replies can only be
+one level deep / 仅支持一层回复". `helpful_count` is a denormalized counter kept
+in sync with `comment_helpful_votes` (composite PK prevents double-voting).
+
+**Contact privacy.** `team_posts.contact_channel`/`contact_value` and
+`team_applications.contact_channel`/`contact_value` live in the database but are
+projected out of every public read (`toPublicTeamPost`). The unlock matrix:
+
+- A post's contact is visible only to the post owner or a viewer with an
+  `accepted` application for that post.
+- The owner sees an applicant's contact while the application is `pending` or
+  `accepted` (to follow up), not after `declined`/`withdrawn`.
+- An applicant sees the owner's contact **only** after `accepted`.
+
+**Spots.** Accepting an application atomically decrements `spots_left` and flips
+the post to `full` when it reaches 0; declining or withdrawing a previously
+accepted application restores the spot. `(post_id, applicant_user_id)` is unique
+so a user can apply to a post once.
+
+### Auth security guards (`0012`)
+
+```text
+auth_login_guards (
+  bucket_key text PK,          -- hashed/normalized subject bucket, never raw secrets
+  scope text NOT NULL CHECK (scope in ('ip','email','reset','signup')),
+  subject_label text NOT NULL DEFAULT '',   -- sanitized label for audit/display
+  fail_count int NOT NULL DEFAULT 0,
+  attempt_count int NOT NULL DEFAULT 0,     -- separate per-IP sign-in burst window
+  window_started_at timestamptz NOT NULL DEFAULT now(),
+  attempt_window_started_at timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz NULL,
+  last_failed_at timestamptz NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  -- indexes: (scope, locked_until), (subject_label)
+)
+```
+
+Persistent anti-brute-force layer in front of Better Auth, since its built-in
+limiter is in-memory and per instance. It enforces progressive per-email lockout
+(5 fails = 15m, 10 = 1h, 15+ = 24h), a per-IP failure cap (15 / 5m), a separate
+per-IP sign-in burst cap counted in `attempt_count` (default 60 / 1m, override via
+`ATLAS_AUTH_SIGNIN_IP_BURST_LIMIT`), and per-IP sign-up / password-reset
+throttles. Successful sign-ins reset the email failure counter. Rows store only
+counters and sanitized subjects — never passwords or raw session/reset tokens;
+failures and lockouts are recorded in `audit_logs`.
+
 ### Agent tokens
 
 ```text
@@ -208,6 +343,7 @@ Minted values look like `atlas_<base64url>` (`mintApiTokenValue` in `src/lib/age
 - `system_meta` — e.g. `bootstrap_admin_user_id`
 - `audit_logs` — actor, action, target, detail jsonb, IP/UA, created_at
 - `signup_rate_limits` — bucketed registration throttling
+- `auth_login_guards` — persistent auth anti-brute-force state (`0012`): per-email/IP/reset/signup buckets with lockout windows (`fail_count`, `attempt_count`, `locked_until`)
 
 ## Derived (not stored)
 
