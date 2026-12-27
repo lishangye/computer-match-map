@@ -44,6 +44,12 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/lib/feedback.test.ts` | 未知 kind 降级而不是丢弃（反馈稀缺，丢一条比归错类更糟）、slug 走 `SLUG_RE`（它会进后台列表和链接）、联系方式不按邮箱校验、**终态不可回退**（`resolved` 不能改成 `rejected`，那是改写历史） |
 | `src/lib/notify.test.ts` | 没东西可说就**不发信**（空摘要会教会读者屏蔽发件人）、赛段日期移动报成「移动」而不是「新增+移除」、长文本截断（变更通知会被转发，整条记录不该进收件箱） |
 | `src/lib/account-input.test.ts` | 邮箱拒绝换行（**邮件头注入**）、改邮箱拒绝无变化、密码长度边界、**注销确认短语要一字不差**（`删除我的帐号` 这种形近词必须被拒） |
+| `src/lib/auth/security.test.ts` | 密码策略（长度、弱口令黑名单、邮箱回显）、受信反代下的客户端 IP 解析（未信任时忽略伪造头）、渐进锁定档位、认证错误码不泄露账号是否存在 |
+| `src/lib/auth/safe-redirect.test.ts` / `sign-in-gate.test.ts` / `reset-redirect.test.ts` | 仅允许同源相对跳转（拒绝开放重定向）、会话检查中的 pending 态、找回密码跳转保留 `lang=zh` |
+| `src/lib/community.test.ts` | 评论/组队输入校验、联系方式可见性矩阵（仅作者或已通过申请者可见）、回复最多一层、名额递减与满员转换、社区限流桶命名 |
+| `src/i18n/save-key-usage.test.ts` | 账号页与管理端表单不得复用赛事收藏文案键（`t.save` / `t.saved` / `t.saveLocked`） |
+| `src/lib/admin/notice-lifecycle.test.ts` | 公告过期日期按 Asia/Shanghai 当日结束解析、空值/坏值不生成非法时间 |
+| `src/lib/admin/source-store.test.ts` | PGLite 集成路径验证数据源按 id 更新（修改 URL 不重复插行） |
 | `scripts/sync-contests.test.mjs` | `data/contests/<slug>.json` 导出/导入往返、幂等、dry-run、保留 `hidden`/`verified_*`/收藏/笔记、拒绝非法 JSON/slug/schema |
 | `src/lib/submission.test.ts` | 站内投稿校验（分类含 `ai`、日期范围、URL、必填项）与一键转正（唯一 slug、来源链接、赛段生成） |
 | `src/lib/archive.test.ts` / `src/lib/sitemap.test.ts` | `/archive` 只收已结束非周期且未隐藏赛事、年份/分类筛选，以及 `sitemap.xml` 包含 `/archive` |
@@ -64,15 +70,19 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `ATLAS_E2E_BASE` | 默认 `http://127.0.0.1:8080` |
 | `ATLAS_E2E_EXECUTABLE_PATH` | 可选：指定 Playwright 使用的浏览器可执行文件（未设置时优先系统 Chrome，缺失则回退到 Playwright Chromium） |
 
-### 十六条套件
+### 二十三条套件
 
-`routes render`（9 路由 × 2 视口）、`seo head`（抓 SSR 原文）、`ics feed`、`mail status`、`agent api`、`rate limiting`、`signed in`、`search`、`password reset`、`admin console`、`ended contests hidden publicly`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`agent personal api`。
+按运行顺序共 23 个 `suite*`，`tests/e2e/run.mjs` 中 `ROUTES` 为 12 条路由：
+
+`routes render`（12 路由 × 2 视口）、`language default and toggle`、`seo head`（抓 SSR 原文）、`ics feed`、`ended contests hidden publicly`、`mail status`、`agent api`、`rate limiting`、`community comments & teams`、`signed in`（含 `search`）、`password reset`、`admin console`、`auth security`、`ui copy audit`、`contest submissions`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`package A`、`package B`、`package C`、`agent personal api`。
 
 管理后台套件覆盖：页面不出现明文引导密码、收藏卡片指向收藏页、公告**可编辑**（且英文正文可见可校对）、列表总数是真实值、审计日志按 `action` 前缀筛选并导出 CSV（带 BOM）、批量操作拒绝空改动、赛段编辑器拒绝假日期并**点名行号**、热度排序预览、备份 JSON 不含账号与会话数据。
 
-它会**改动数据**（建一条公告再删掉、隐藏两场赛事再取消隐藏）。撤销步骤在同一条用例里，下一次跑从种子状态开始。
+`auth security` 套件覆盖登录/注册页文案、弱密码与确认密码内联校验、失败登录锁定提示、账号页会话列表与逐设备撤销、管理端锁定账号徽标与一键解锁。`community comments & teams` 套件覆盖 `/teams` 与详情页评论区 SSR、评论与一级回复、组队发帖/申请/联系方式解锁、举报及管理端审核（处理举报、隐藏/置顶评论、隐藏组队帖）。
 
-最后五条是「读者自主权」套件，对应的都是**静默失效**型缺陷——功能看起来在、实际什么都不发生：
+它会**改动数据**（建一条公告再删掉、隐藏两场赛事再取消隐藏、创建并清理测试评论/组队帖等）。撤销步骤在同一条用例里，下一次跑从种子状态开始。
+
+以下套件对应的是「读者自主权」与**静默失效**型缺陷——功能看起来在、实际什么都不发生：
 
 - `announcement feeds`：`/feed.xml` 与 `/atom.xml` 结构闭合、RSS 用 RFC 822 而 Atom 用 ISO 8601、条目链接是绝对地址、首页有 `<link rel="alternate">` 指向它（**没有任何页面链接的 feed 等于不存在**）
 - `trust signals + corrections`：详情页必须给出四种判定之一；**`fresh` 必须同时显示「未人工核对」**（刚写入不等于核对过，这是整个功能的意义）；匿名可提交纠错

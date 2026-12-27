@@ -14,8 +14,9 @@
 - 年历视图与中英界面切换（默认英文；`localStorage` 键 `atlas-lang`，或 `?lang=zh` / `?lang=en`）
 - 收藏与备忘：游客可在 `localStorage` 收藏赛事（登录时自动合并到账号），`/saved` 支持本地 JSON 导入/导出与 `.ics` 导出；登录用户还可保存私人备忘
 - 一键订阅年历（Google、Apple、Outlook、`.ics`）与首页即将截止赛事条
-- 账号：基于 Better Auth 1.7 的邮箱/密码体系（注册、登录、找回密码、账号自助管理）
-- 独立 **管理控制台**（`/admin-console`）：用户、会话、公告、赛事 CRUD、API Token、审计日志
+- 账号：基于 Better Auth 1.7 的邮箱/密码体系（注册、登录、找回密码、密码策略、持久化渐进登录锁定、账号自助管理：修改邮箱/密码、活跃会话列表与逐设备撤销、数据导出、注销账号）
+- 社区：赛事评论（一级回复、有用投票、举报）与 `/teams` 组队/学习搭子大厅，支持申请、私密联系方式解锁与我的组队面板
+- 独立 **管理控制台**（`/admin-console`）：用户（含锁定一键解锁）、会话（含登录防护桶）、社区审核、公告、赛事 CRUD、API Token、审计日志
 - **Agent API**（`/api/agent/v1`）：Bearer Token 的赛事读写 HTTP 接口
 - SEO 集合落地页（`/closing-soon`、`/ai`、`/cash-prizes`、`/online`、`/open-to-all`）与公开 `/sources` 数据源状态页
 - **已结束赛事自动隐藏**：按 Asia/Shanghai 日历日，某赛事的全部赛段都已结束（`statusOf(contest, todayISO()) === "ended"`）后，会在请求时自动从公开页面、搜索/年历、sitemap、`.ics` 与详情路由（返回 404）中消失；仍保留在管理控制台和 Agent API 中供维护

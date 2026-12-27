@@ -14,8 +14,9 @@ Bilingual (zh-CN / en) computer-contest atlas covering algorithms, AI & data sci
 - Calendar view and bilingual UI (defaults to English; `localStorage` key `atlas-lang`, or `?lang=zh` / `?lang=en`)
 - Saves and notes: guests can save contests in `localStorage` (merged into the account on sign-in), with local JSON export/import and `.ics` export on `/saved`; signed-in users also get private notes
 - One-click calendar subscribe (Google, Apple, Outlook, raw `.ics`) and a home-page closing-soon strip
-- Accounts: email/password via Better Auth 1.7 (sign-up, sign-in, password reset, self-service account management)
-- Separate **Admin Console** (`/admin-console`) for users, sessions, notices, contests CRUD, API tokens, audit logs
+- Accounts: email/password via Better Auth 1.7 (sign-up, sign-in, password reset, password policy, persistent progressive login lockout, self-service account management with email/password change, active sessions and per-device revoke, data export, account deletion)
+- Community: per-contest comments (one-level replies, helpful votes, reporting) and a team-up / study-buddy board on `/teams` with applications, private contact unlock and a my-teams dashboard
+- Separate **Admin Console** (`/admin-console`) for users (incl. lockout unlock), sessions (incl. login-guard buckets), community moderation, notices, contests CRUD, API tokens, audit logs
 - **Agent API** (`/api/agent/v1`) — Bearer-token HTTP surface for contest read/write
 - SEO collection landing pages (`/closing-soon`, `/ai`, `/cash-prizes`, `/online`, `/open-to-all`) and a public `/sources` source-status page
 - **Ended contests auto-hide publicly** — once every phase is over on the Asia/Shanghai calendar day (`statusOf(contest, todayISO()) === "ended"`), a contest disappears from public pages, search/calendar, sitemap, `.ics` and detail routes (which return 404) at request time; it stays available in the Admin Console and Agent API for maintenance

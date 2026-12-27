@@ -41,10 +41,11 @@ Both fields are overridable by environment, and the console **names the variable
 | `/admin-console/sources` | Information-source registry: classify, date, and mark links broken; "needs attention" sweep |
 | `/admin-console/notices` | Create / **edit** / delete bilingual site notices, with lifecycle (severity / expiry / pinned / active) |
 | `/admin-console/favorites` | Who favorited what, grouped per user |
-| `/admin-console/users` | List users; edit name, email, and password; promote/demote role; revoke sessions |
-| `/admin-console/sessions` | Active Better Auth sessions (IP / UA); delete one |
+| `/admin-console/users` | List users; edit name, email, and password; promote/demote role; revoke sessions; locked-account badge and one-click unlock |
+| `/admin-console/sessions` | Active Better Auth sessions (IP / UA); delete one; login guards panel (locked / failed email & IP buckets, unlock, recent auth failures) |
 | `/admin-console/api-tokens` | Mint / revoke Agent API tokens; webhook delivery log |
 | `/admin-console/feedback` | Reader corrections queue: triage, resolve / reject with a note |
+| `/admin-console/community` | Community moderation: reports (resolve / dismiss), hide or pin comments, hide team posts; each list capped at 100 |
 | `/admin-console/logs` | `audit_logs` viewer, filters and CSV export |
 | `/admin-console/backup` | Whole-site export (contests + notices) and full audit CSV |
 
@@ -99,11 +100,13 @@ The coverage counts there answer a different question from `coverage.state`: a
 contest whose only sources are aggregators has no authoritative source whatever its
 `verified_at` says, which is what `lacksFirstParty` reports.
 
-## Every list is paged and says so
+## Lists are paged and say so
 
 Each list takes `{limit, offset}`, clamps both, and returns `{rows, total, limit, offset}`. The page renders “第 21–40 条 / 共 137 条” and, when rows remain, “（还有 N 条未显示，请翻页或导出）”.
 
 This is a rule, not a preference. The lists previously capped themselves at 100 or 200 rows with no offset and no total, so past that size the console showed a prefix and **looked complete**. For an audit log that is the worst possible failure: it cannot be detected from the UI, and it removes exactly the history you opened the page to find.
+
+Exception: the `/admin-console/community` moderation lists are not paged yet. `adminListCommunityModeration` caps each of its three lists at 100 rows (reports with open first, comments with pinned first, team posts newest first) and returns no total or offset.
 
 ## Contests CRUD
 
@@ -215,6 +218,12 @@ Each row shows kind, the contest it points at, the body, the contact the submitt
 
 This is the intake half of a capability the site lacked outright: a reader who saw a wrong date had no way to say so, and the operator had no way to know the date was wrong.
 
+## Community moderation
+
+`/admin-console/community` is the post-moderation surface for contest comments and the team-up board. Comments and team posts publish immediately; this screen handles the report queue (resolve / dismiss with audit), hides or pins comments, and hides or unhides team posts. It is linked from the console navigation as “社区 Community”.
+
+The users page shows a locked badge for accounts currently locked out by `auth_login_guards` and offers one-click unlock (`consoleUnlockAuthGuard`, recorded as `admin.auth_guard_unlock`). The sessions page lists the locked / failing guard buckets (email, IP, signup, reset) with an unlock button, plus recent auth failure/lockout audit events. Unlocking deletes the bucket, clearing its failure count and lockout.
+
 ## Mail is not configured, and the operator should be told
 
 A banner appears in the console when no mail provider is configured. `sendMail` never throws — with nothing configured it logs and returns `delivered: false` — so a reader asking for a password reset is told the same neutral “if the account exists, we sent a link” either way. That is correct for anti-enumeration and completely invisible to the person who could fix it.
@@ -244,7 +253,8 @@ does not compose a condition — it fails at the database. Dynamic filters are b
 
 | Table | Why |
 |-------|-----|
-| `signup_rate_limits`, `agent_rate_limits` | Self-managing window counters. A management surface would invite edits that break the limit's semantics. The cost is that a throttled IP can only be released by waiting out the window. |
+| `agent_rate_limits` | Self-managing Agent API / community quota window counters. A management surface would invite edits that break the limit's semantics; a throttled client waits out its window. |
+| `signup_rate_limits` | Legacy sign-up window table; live sign-up, sign-in and password-reset throttling moved to `auth_login_guards`, which is visible and unlockable on `/admin-console/sessions` (and per-user unlock on `/admin-console/users`). |
 | `system_meta` | One key, `bootstrap_admin_user_id`. No UI warranted. |
 | `contest_overrides` | **Dropped** in `migrations/0006_admin_completion.sql`. The admin write path moved `hidden` / `note_zh` / `note_en` onto `contests`; the only remaining read was the one-time legacy merge inside `ensureSeeded`. Keeping a table whose name implies an override mechanism that no longer exists is worse than removing it — the next reader assumes two sources of truth and looks for the one that is not wired up. `contests` is authoritative, so no data was copied forward. |
 
