@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import type { Contest } from "@/data/types";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/account-input";
+import { isValidEmail, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, normalizeEmail } from "@/lib/account-input";
 import {
   createApiToken,
   listApiTokens,
@@ -96,6 +96,7 @@ export type ConsoleUser = {
   createdAt: string;
   sessionCount: number;
   isBootstrap: boolean;
+  lockedUntil: string | null;
 };
 
 export type ConsoleSession = {
@@ -107,6 +108,30 @@ export type ConsoleSession = {
   userAgent: string | null;
   createdAt: string;
   expiresAt: string;
+};
+
+export type ConsoleAuthGuard = {
+  bucketKey: string;
+  scope: "ip" | "email" | "reset" | "signup";
+  subjectLabel: string;
+  failCount: number;
+  attemptCount: number;
+  windowStartedAt: string;
+  lockedUntil: string | null;
+  isLocked: boolean;
+  lastFailedAt: string | null;
+  updatedAt: string;
+};
+
+export type ConsoleAuthFailure = {
+  id: number;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  detail: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
 };
 
 export type ConsoleAudit = {
@@ -263,6 +288,7 @@ export const consoleListUsers = createServerFn({ method: "GET" })
         email_verified: boolean;
         created_at: string;
         session_count: number;
+        locked_until: string | null;
       }>(
         `select
            u.id,
@@ -271,7 +297,10 @@ export const consoleListUsers = createServerFn({ method: "GET" })
            p.role,
            u."emailVerified" as email_verified,
            u."createdAt"::text as created_at,
-           (select count(*)::int from "session" s where s."userId" = u.id and s."expiresAt" > now()) as session_count
+           (select count(*)::int from "session" s where s."userId" = u.id and s."expiresAt" > now()) as session_count,
+           (select max(g.locked_until)::text
+              from auth_login_guards g
+             where g.scope = 'email' and g.subject_label = lower(u.email) and g.locked_until > now()) as locked_until
          from "user" u
          left join profiles p on p.user_id = u.id${where.text}
          order by u."createdAt" asc
@@ -293,6 +322,7 @@ export const consoleListUsers = createServerFn({ method: "GET" })
         createdAt: String(row.created_at),
         sessionCount: Number(row.session_count),
         isBootstrap: row.id === BOOTSTRAP_ADMIN_USER_ID || row.email === "admin",
+        lockedUntil: row.locked_until ? String(row.locked_until) : null,
       })),
       total: Number(counted[0]?.n ?? 0),
       limit: data.page.limit,
@@ -493,6 +523,138 @@ export const consoleListSessions = createServerFn({ method: "GET" })
       limit: data.page.limit,
       offset: data.page.offset,
     };
+  });
+
+export const consoleListAuthGuards = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const raw = (input && typeof input === "object" ? input : {}) as { limit?: unknown };
+    const requested = Number(raw.limit);
+    const limit = Number.isFinite(requested) && requested > 0 ? Math.min(100, Math.floor(requested)) : 50;
+    return { limit };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<{ rows: ConsoleAuthGuard[]; lockedCount: number }> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const [rows, locked] = await Promise.all([
+      sql<{
+        bucket_key: string;
+        scope: string;
+        subject_label: string;
+        fail_count: number;
+        attempt_count: number;
+        window_started_at: string;
+        locked_until: string | null;
+        is_locked: boolean;
+        last_failed_at: string | null;
+        updated_at: string;
+      }>`
+        select bucket_key, scope, subject_label, fail_count, attempt_count,
+               window_started_at::text as window_started_at,
+               locked_until::text as locked_until,
+               coalesce(locked_until > now(), false) as is_locked,
+               last_failed_at::text as last_failed_at,
+               updated_at::text as updated_at
+        from auth_login_guards
+        where fail_count > 0 or coalesce(locked_until > now(), false)
+        order by coalesce(locked_until > now(), false) desc, updated_at desc
+        limit ${data.limit}
+      `,
+      sql<{ n: number }>`
+        select count(*)::int as n from auth_login_guards where locked_until > now()
+      `,
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        bucketKey: row.bucket_key,
+        scope: (["ip", "email", "reset", "signup"].includes(row.scope) ? row.scope : "ip") as ConsoleAuthGuard["scope"],
+        subjectLabel: row.subject_label,
+        failCount: Number(row.fail_count),
+        attemptCount: Number(row.attempt_count),
+        windowStartedAt: String(row.window_started_at),
+        lockedUntil: row.locked_until ? String(row.locked_until) : null,
+        isLocked: Boolean(row.is_locked),
+        lastFailedAt: row.last_failed_at ? String(row.last_failed_at) : null,
+        updatedAt: String(row.updated_at),
+      })),
+      lockedCount: Number(locked[0]?.n ?? 0),
+    };
+  });
+
+export const consoleUnlockAuthGuard = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const raw = input as { bucketKey?: unknown; email?: unknown };
+    const bucketKey = typeof raw.bucketKey === "string" ? raw.bucketKey.trim() : "";
+    const email = normalizeEmail(raw.email);
+    if (!bucketKey && !isValidEmail(email)) throw new Error("Bad input");
+    if (bucketKey && bucketKey.length > 255) throw new Error("Bad input");
+    return { bucketKey, email };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<{ ok: true; removed: number; bucketKeys: string[] }> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const keys = new Set<string>();
+    if (data.bucketKey) keys.add(data.bucketKey);
+    if (data.email) {
+      keys.add(`email:${data.email}`);
+      keys.add(`reset-email:${data.email}`);
+    }
+    const removed: string[] = [];
+    for (const key of keys) {
+      const rows = await sql<{ bucket_key: string }>`
+        delete from auth_login_guards where bucket_key = ${key} returning bucket_key
+      `;
+      for (const row of rows) removed.push(row.bucket_key);
+    }
+    await writeAudit({
+      actorId: context.userId,
+      action: "admin.auth_guard_unlock",
+      targetType: "auth_guard",
+      targetId: data.bucketKey || `email:${data.email}`,
+      detail: { bucketKeys: removed, email: data.email || null },
+    });
+    return { ok: true as const, removed: removed.length, bucketKeys: removed };
+  });
+
+export const consoleListRecentAuthFailures = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<ConsoleAuthFailure[]> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const rows = await sql<{
+      id: number;
+      action: string;
+      target_type: string | null;
+      target_id: string | null;
+      detail: unknown;
+      ip_address: string | null;
+      user_agent: string | null;
+      created_at: string;
+    }>`
+      select id, action, target_type, target_id, detail, ip_address, user_agent,
+             created_at::text as created_at
+      from audit_logs
+      where action in ('auth.sign_in_failed', 'auth.account_locked')
+      order by id desc
+      limit 30
+    `;
+    return rows.map((row) => ({
+      id: Number(row.id),
+      action: row.action,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      detail:
+        row.detail == null
+          ? null
+          : typeof row.detail === "string"
+            ? row.detail
+            : JSON.stringify(row.detail),
+      ipAddress: row.ip_address,
+      userAgent: row.user_agent,
+      createdAt: String(row.created_at),
+    }));
   });
 
 export const consoleDeleteSession = createServerFn({ method: "POST" })

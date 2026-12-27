@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { KeyRound } from "lucide-react";
 import type { Lang } from "@/data/types";
 import { authClient } from "@/lib/auth/client";
 import { buildResetPasswordRedirectUrl } from "@/lib/auth/reset-redirect";
+import { authErrorMessageKey } from "@/lib/auth/security";
 import { forgotPasswordMailView, parseMailStatus, type MailConfigured } from "@/lib/mail-status";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
@@ -13,7 +15,8 @@ export const Route = createFileRoute("/forgot-password")({
     lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
   }),
   loader: seoOriginLoader,
-  head: ({ match, loaderData }) => seoHead({ page: "forgotPassword", lang: langOf(match.search), path: "/forgot-password", origin: loaderData?.origin }),
+  head: ({ match, loaderData }) =>
+    seoHead({ page: "forgotPassword", lang: langOf(match.search), path: "/forgot-password", origin: loaderData?.origin }),
   component: ForgotPassword,
 });
 
@@ -65,8 +68,21 @@ function ForgotPassword() {
         email: email.trim(),
         redirectTo,
       });
-      if (err) setError(err.message ?? t.authError);
-      else setSent(true);
+      if (err) {
+        const errorLike = err as { status?: number; code?: string; message?: string; retryAfter?: number };
+        const key = authErrorMessageKey(errorLike.status, errorLike.code, errorLike.message);
+        if (key === "authTooManyAttempts") {
+          const retry =
+            typeof errorLike.retryAfter === "number" && errorLike.retryAfter > 0
+              ? Math.ceil(errorLike.retryAfter)
+              : 60;
+          setError(t.authTooManyAttempts.replace("{n}", String(retry)));
+        } else {
+          setError(t[key]);
+        }
+      } else {
+        setSent(true);
+      }
     } catch {
       setError(t.authError);
     } finally {
@@ -75,10 +91,15 @@ function ForgotPassword() {
   };
 
   return (
-    <div className="mx-auto max-w-md space-y-4">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{t.forgotTitle}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">{t.forgotLead}</p>
+    <div className="mx-auto max-w-lg space-y-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-accent/30 bg-accent/10 text-accent">
+          <KeyRound className="size-5" aria-hidden="true" />
+        </span>
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">{t.forgotTitle}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted">{t.forgotLead}</p>
+        </div>
       </div>
 
       {mailView.showPreSubmitNotice ? (
@@ -92,7 +113,7 @@ function ForgotPassword() {
       ) : null}
 
       {sent ? (
-        <div className="space-y-3 rounded-card border border-fg/10 bg-surface p-4">
+        <div className="space-y-3 rounded-card border border-fg/10 bg-surface p-5 sm:p-6">
           <p className="text-sm leading-relaxed">{t.forgotSent}</p>
           {/* Only claim "no mail service" when that was actually checked. On a
               deployment that has one, saying otherwise would be a lie. */}
@@ -107,27 +128,41 @@ function ForgotPassword() {
           </Link>
         </div>
       ) : (
-        <form onSubmit={onSubmit} className="space-y-3 rounded-card border border-fg/10 bg-surface p-4">
-          <label className="block text-xs text-muted">
+        <form onSubmit={onSubmit} className="space-y-4 rounded-card border border-fg/10 bg-surface p-5 sm:p-6">
+          <label className="block text-xs font-medium text-muted">
             {t.email}
             <input
               required
               type="email"
+              name="email"
               value={email}
+              placeholder="you@example.com"
               onChange={(event) => setEmail(event.target.value)}
               autoComplete="email"
-              className="mt-1 h-11 w-full rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg"
+              className="mt-1 h-11 w-full rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg placeholder:text-muted/70 focus:border-accent/60"
             />
           </label>
-          {error ? <p className="text-sm text-accent">{error}</p> : null}
+          {error ? (
+            <p
+              role="alert"
+              data-testid="auth-error"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+            >
+              {error}
+            </p>
+          ) : null}
           <button
             type="submit"
             disabled={busy}
-            className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60"
+            className="h-11 w-full rounded-lg bg-accent text-sm font-semibold text-bg disabled:opacity-60"
           >
             {busy ? t.working : t.forgotSubmit}
           </button>
-          <Link to="/login" search={{ lang }} className="inline-flex h-11 items-center text-sm text-muted">
+          <Link
+            to="/login"
+            search={{ lang }}
+            className="inline-flex min-h-11 items-center justify-center text-sm text-muted hover:text-fg"
+          >
             {t.backToLogin}
           </Link>
         </form>

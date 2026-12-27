@@ -5,6 +5,7 @@ import {
   consoleListUsers,
   consoleRevokeSessions,
   consoleSetRole,
+  consoleUnlockAuthGuard,
   consoleUpdateUser,
   type ConsoleUser,
 } from "@/lib/admin/console.functions";
@@ -99,6 +100,7 @@ function ConsoleUsers() {
         <h2 className="text-2xl font-semibold">用户与角色</h2>
         <p className="mt-1 text-sm text-slate-400">
           可修改姓名、邮箱和密码。改密码后该账号会被退出登录。仅邮箱密码账号可直接用新密码登录；只绑了第三方的账号也会补上邮箱密码。
+          被暴力尝试锁定的账号会显示「已锁定」，可一键解锁。
         </p>
       </div>
       {error ? <p className="text-sm text-rose-400">{error}</p> : null}
@@ -149,10 +151,20 @@ function ConsoleUsers() {
                       bootstrap
                     </span>
                   ) : null}
+                  {row.lockedUntil ? (
+                    <span
+                      data-testid="user-locked-badge"
+                      title={`锁定至 ${row.lockedUntil}`}
+                      className="ml-1 rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-200"
+                    >
+                      已锁定
+                    </span>
+                  ) : null}
                 </p>
                 <p className="truncate text-sm text-slate-400">{row.email}</p>
                 <p className="text-xs text-slate-500">
                   {row.role} · sessions {row.sessionCount} · {row.createdAt.slice(0, 19)}
+                  {row.lockedUntil ? ` · 锁定至 ${row.lockedUntil.slice(0, 19)}` : ""}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -164,6 +176,28 @@ function ConsoleUsers() {
                 >
                   {editing === row.id ? "收起" : "编辑资料"}
                 </button>
+                {row.lockedUntil ? (
+                  <button
+                    type="button"
+                    data-testid="user-unlock"
+                    disabled={busy === row.id}
+                    className="h-10 rounded-lg border border-amber-500/40 px-3 text-sm text-amber-200 disabled:opacity-40"
+                    onClick={() => {
+                      setBusy(row.id);
+                      setError("");
+                      setNotice("");
+                      void consoleUnlockAuthGuard({ data: { email: row.email } })
+                        .then(() => {
+                          setNotice("已解锁该账号");
+                          return reload();
+                        })
+                        .catch((err: unknown) => setError(errorText(err)))
+                        .finally(() => setBusy(null));
+                    }}
+                  >
+                    解锁
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={busy === row.id || row.isBootstrap}

@@ -125,6 +125,10 @@ export const auth = betterAuth({
         emailAndPassword: {
           enabled: true,
           minPasswordLength: 8,
+          // In Better Auth 1.7 the option is `revokeSessionsOnPasswordReset`
+          // (not `revokeOtherSessionsOnPasswordReset`): resetting a forgotten
+          // password evicts every existing session so a leaked one dies too.
+          revokeSessionsOnPasswordReset: true,
           sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
             const result = await sendMail({
               to: user.email,
@@ -151,14 +155,21 @@ export const auth = betterAuth({
       }
     : {}),
 
-  // Always-on rate limits (stricter on sign-up). Local + production.
+  // Always-on rate limits (stricter on credential endpoints). Local + production.
+  // This is the fast in-memory first layer; `guard.server.ts` adds the
+  // authoritative persistent DB-backed lockout/throttle in front of it.
   rateLimit: {
     enabled: true,
     window: 60,
-    max: 120,
+    // General reads (get-session on every page load, etc.) get a generous
+    // per-IP cap; credential endpoints below are much stricter and the DB
+    // guard in `guard.server.ts` is authoritative for lockout/throttle.
+    max: 600,
+    storage: "memory",
     customRules: {
-      "/sign-up/email": { window: 60 * 15, max: 5 },
-      "/sign-in/email": { window: 60, max: 30 },
+      "/sign-up/email": { window: 60 * 15, max: 10 },
+      "/sign-in/email": { window: 60, max: 20 },
+      "/request-password-reset": { window: 60 * 15, max: 5 },
     },
   },
 

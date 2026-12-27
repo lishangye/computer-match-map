@@ -52,7 +52,13 @@ export async function getSessionUser(): Promise<VerifiedUser | null> {
   if (!authConfigured) return null;
   const request = getRequest();
   if (!request) return null;
-  const session = await auth.api.getSession({ headers: request.headers });
+  // Authoritative read: bypass the short-lived signed session cookie cache so
+  // a session revoked on another device (or by an admin) cannot keep calling
+  // server functions for the cache's remaining TTL.
+  const session = await auth.api.getSession({
+    headers: request.headers,
+    query: { disableCookieCache: true },
+  });
   if (!session?.user) return null;
   return { id: session.user.id, email: session.user.email ?? null };
 }

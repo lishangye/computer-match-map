@@ -218,6 +218,34 @@ export type Dict = {
   newPassword: string;
   confirmPassword: string;
   passwordHint: string;
+  // ── Auth UX (polish, strength checklist, rewrite errors) ──
+  authBrandTitle: string;
+  authBrandLead: string;
+  loginValueSync: string;
+  loginValueTeams: string;
+  loginValuePrivacy: string;
+  loginFootnote: string;
+  showPassword: string;
+  hidePassword: string;
+  passwordStrengthLabel: string;
+  strengthTooWeak: string;
+  strengthWeak: string;
+  strengthFair: string;
+  strengthGood: string;
+  strengthStrong: string;
+  checkMinLength: string;
+  checkLetter: string;
+  checkNumber: string;
+  checkMixedOrSymbol: string;
+  checkNotCommon: string;
+  confirmMismatch: string;
+  passwordTooShort: string;
+  passwordTooLong: string;
+  passwordTooCommon: string;
+  passwordContainsEmail: string;
+  authInvalidCredentials: string;
+  authTooManyAttempts: string;
+  authSignUpFailed: string;
   savedTitle: string;
   savedEmpty: string;
   savedEmptyBody: string;
@@ -255,7 +283,6 @@ export type Dict = {
   noNotices: string;
   favoriteRank: string;
   noFavoritesYet: string;
-  firstAdmin: string;
   lastAdmin: string;
   missingFields: string;
   working: string;
@@ -342,6 +369,25 @@ export type Dict = {
   accountDelete: string;
   accountDeleted: string;
   accountNoMailNotice: string;
+  // ── Security overview + sessions ──
+  accountSecurityTitle: string;
+  accountEmailVerified: string;
+  accountEmailUnverified: string;
+  accountPasswordSet: string;
+  accountPasswordNotSet: string;
+  accountActiveSessions: string;
+  accountLastSignIn: string;
+  accountNeverSignedIn: string;
+  accountSessionsTitle: string;
+  accountSessionsBody: string;
+  accountThisDevice: string;
+  accountSessionSignedIn: string;
+  accountSessionExpires: string;
+  accountSessionUnknownDevice: string;
+  accountSessionRevoke: string;
+  accountSessionsRevokeOthers: string;
+  accountSessionRevoked: string;
+  accountSessionsRevoked: string;
 
   // ── Correction channel ────────────────────────────────────────────────────
   feedbackTitle: string;
@@ -838,6 +884,33 @@ export const dictionary: Record<Lang, Dict> = {
     // /forgot-password pages, so printing "admin@example.com / admin" there
     // handed the admin login to every anonymous visitor.
     passwordHint: "密码至少 8 位。",
+    authBrandTitle: "一个账号，跟着所有赛程走",
+    authBrandLead: "把收藏、私人备忘、组队和提醒都收在一个账号里。",
+    loginValueSync: "跨设备同步收藏，并生成专属的实时 ICS 日程订阅",
+    loginValueTeams: "在组队大厅找队友，或给单场比赛配一个学习搭子",
+    loginValuePrivacy: "联系方式默认隐藏，提醒只发到你指定的渠道",
+    loginFootnote: "密码会加密保存，任何人都看不到明文；登录后可在账号页修改密码或退出其他设备。",
+    showPassword: "显示密码",
+    hidePassword: "隐藏密码",
+    passwordStrengthLabel: "密码强度",
+    strengthTooWeak: "太弱",
+    strengthWeak: "弱",
+    strengthFair: "一般",
+    strengthGood: "良好",
+    strengthStrong: "强",
+    checkMinLength: "至少 8 个字符",
+    checkLetter: "包含字母",
+    checkNumber: "包含数字",
+    checkMixedOrSymbol: "大小写混合或包含符号",
+    checkNotCommon: "不是常见弱密码，也不与邮箱相同",
+    confirmMismatch: "两次输入的密码不一致。",
+    passwordTooShort: "密码至少 8 位。",
+    passwordTooLong: "密码太长了。",
+    passwordTooCommon: "这个密码太常见了，换一个更难猜的。",
+    passwordContainsEmail: "密码不能和邮箱地址或邮箱名相同。",
+    authInvalidCredentials: "邮箱或密码不正确。",
+    authTooManyAttempts: "尝试次数过多，请在 {n} 秒后重试。",
+    authSignUpFailed: "注册没成功。如果这个邮箱已经注册过，请直接登录。",
     savedTitle: "我的收藏",
     savedEmpty: "还没有收藏",
     savedEmptyBody: "在比赛卡片上点收藏，之后从这里回来。",
@@ -875,7 +948,6 @@ export const dictionary: Record<Lang, Dict> = {
     noNotices: "还没有公告。",
     favoriteRank: "收藏次数",
     noFavoritesYet: "还没有人收藏。",
-    firstAdmin: "管理员是系统内置的引导账号，不是普通注册升上来的；普通注册只会得到普通用户。",
     lastAdmin: "至少留一个管理员。",
     missingFields: "中英文标题和正文都要填。",
     working: "处理中",
@@ -965,6 +1037,24 @@ export const dictionary: Record<Lang, Dict> = {
     accountDelete: "永久注销我的账号",
     accountDeleted: "账号已注销",
     accountNoMailNotice: "本站没有配置发信服务，「忘记密码」的邮件发不出去。如果你已经登录，可以直接在上方设置或修改密码。",
+    accountSecurityTitle: "安全概览",
+    accountEmailVerified: "邮箱已验证",
+    accountEmailUnverified: "邮箱未验证",
+    accountPasswordSet: "已设置密码",
+    accountPasswordNotSet: "未设置密码",
+    accountActiveSessions: "活跃会话",
+    accountLastSignIn: "最近登录",
+    accountNeverSignedIn: "暂无",
+    accountSessionsTitle: "活跃设备与会话",
+    accountSessionsBody: "当前登录此账号的设备。吊销后该设备会立刻退出登录。",
+    accountThisDevice: "当前设备",
+    accountSessionSignedIn: "登录时间",
+    accountSessionExpires: "过期时间",
+    accountSessionUnknownDevice: "未知设备",
+    accountSessionRevoke: "吊销",
+    accountSessionsRevokeOthers: "退出其他所有设备",
+    accountSessionRevoked: "会话已吊销。",
+    accountSessionsRevoked: "其他设备已退出。",
 
     feedbackTitle: "纠错与反馈",
     feedbackBody: "发现日期或介绍写错了？写在这里，运营者会看到。",
@@ -1538,6 +1628,33 @@ export const dictionary: Record<Lang, Dict> = {
     newPassword: "New password",
     confirmPassword: "Confirm password",
     passwordHint: "Password must be at least 8 characters.",
+    authBrandTitle: "One account, every contest",
+    authBrandLead: "Keep saved contests, private notes, teammates and reminders in one place.",
+    loginValueSync: "Sync saved contests across devices with a live personal ICS feed",
+    loginValueTeams: "Find teammates or a study buddy for a single contest",
+    loginValuePrivacy: "Contacts stay private and reminders go only where you choose",
+    loginFootnote: "Passwords are hashed and never shown to anyone. After signing in you can change it or sign out other devices from Account.",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+    passwordStrengthLabel: "Password strength",
+    strengthTooWeak: "Too weak",
+    strengthWeak: "Weak",
+    strengthFair: "Fair",
+    strengthGood: "Good",
+    strengthStrong: "Strong",
+    checkMinLength: "At least 8 characters",
+    checkLetter: "Contains a letter",
+    checkNumber: "Contains a number",
+    checkMixedOrSymbol: "Mixed case or a symbol",
+    checkNotCommon: "Not a common password, and not your email",
+    confirmMismatch: "The two passwords do not match.",
+    passwordTooShort: "Password must be at least 8 characters.",
+    passwordTooLong: "Password is too long.",
+    passwordTooCommon: "That password is too common. Choose something harder to guess.",
+    passwordContainsEmail: "Password must not match your email address or its local part.",
+    authInvalidCredentials: "Incorrect email or password.",
+    authTooManyAttempts: "Too many attempts. Try again in {n}s.",
+    authSignUpFailed: "Could not create the account. If you already registered, sign in instead.",
     savedTitle: "Saved contests",
     savedEmpty: "Nothing saved yet",
     savedEmptyBody: "Save a contest from its card, then come back here.",
@@ -1576,7 +1693,6 @@ export const dictionary: Record<Lang, Dict> = {
     noNotices: "No notices yet.",
     favoriteRank: "Times saved",
     noFavoritesYet: "Nobody has saved a contest yet.",
-    firstAdmin: "The admin account is seeded by the system, not created by ordinary sign-up.",
     lastAdmin: "Keep at least one admin.",
     missingFields: "Titles and bodies in both languages are required.",
     working: "Working",
@@ -1666,6 +1782,24 @@ export const dictionary: Record<Lang, Dict> = {
     accountDelete: "Permanently delete my account",
     accountDeleted: "Account deleted",
     accountNoMailNotice: "This deployment has no mail provider, so “forgot password” emails cannot be delivered. If you are signed in, set or change your password above instead.",
+    accountSecurityTitle: "Security overview",
+    accountEmailVerified: "Email verified",
+    accountEmailUnverified: "Email not verified",
+    accountPasswordSet: "Password set",
+    accountPasswordNotSet: "No password set",
+    accountActiveSessions: "Active sessions",
+    accountLastSignIn: "Last sign-in",
+    accountNeverSignedIn: "Never",
+    accountSessionsTitle: "Active devices & sessions",
+    accountSessionsBody: "Devices currently signed in to this account. Revoking a session signs that device out immediately.",
+    accountThisDevice: "This device",
+    accountSessionSignedIn: "Signed in",
+    accountSessionExpires: "Expires",
+    accountSessionUnknownDevice: "Unknown device",
+    accountSessionRevoke: "Revoke",
+    accountSessionsRevokeOthers: "Sign out all other devices",
+    accountSessionRevoked: "Session revoked.",
+    accountSessionsRevoked: "Other devices signed out.",
 
     feedbackTitle: "Corrections and feedback",
     feedbackBody: "Found a wrong date or description? Write it here and the operator will see it.",
