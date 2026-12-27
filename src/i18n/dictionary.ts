@@ -181,6 +181,7 @@ export type Dict = {
   signIn: string;
   signUp: string;
   signOut: string;
+  signingOut: string;
   navSaved: string;
   navAccount: string;
   navAdmin: string;
@@ -869,6 +870,7 @@ export const dictionary: Record<Lang, Dict> = {
     signIn: "登录",
     signUp: "注册",
     signOut: "退出",
+    signingOut: "正在退出…",
     navSaved: "收藏",
     navAccount: "账号",
     navAdmin: "后台",
@@ -1642,6 +1644,7 @@ export const dictionary: Record<Lang, Dict> = {
     signIn: "Sign in",
     signUp: "Create account",
     signOut: "Sign out",
+    signingOut: "Signing out…",
     navSaved: "Saved",
     navAccount: "Account",
     navAdmin: "Admin",
