@@ -40,12 +40,12 @@ function errorText(err: unknown): string {
   if (message === "Unknown report") return "这条反馈不存在";
   if (message === "Not a submission") return "这条反馈不是新比赛投稿";
   if (message === "Already resolved") return "这条投稿已经处理过，不能重复转正";
-  return message || "Error";
+  return message || "操作失败，请稍后重试";
 }
 
 const PAYLOAD_LABELS: Record<string, string> = {
   name_zh: "中文名",
-  name_en: "English name",
+  name_en: "英文名",
   official_url: "官网",
   category: "分类",
   audience: "受众",
@@ -54,7 +54,7 @@ const PAYLOAD_LABELS: Record<string, string> = {
   contest_start: "比赛开始",
   contest_end: "比赛结束",
   summary_zh: "简介（中）",
-  summary_en: "Summary (EN)",
+  summary_en: "简介（英）",
   source_url: "来源链接",
 };
 

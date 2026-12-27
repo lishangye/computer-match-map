@@ -118,7 +118,7 @@ export function ContestTeamSection({
         setContactValue("");
         invalidate();
       },
-      onError: (err: unknown) => setFormError(err instanceof Error ? err.message : "Error"),
+      onError: (err: unknown) => setFormError(err instanceof Error ? err.message : t.actionFailed),
     });
   };
 

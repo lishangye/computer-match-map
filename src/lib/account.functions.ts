@@ -10,6 +10,7 @@ import {
   normalizeEmail,
 } from "@/lib/account-input";
 import type { ReminderPref } from "@/lib/reminders";
+import { evaluatePasswordPolicy, type PasswordPolicyCode } from "@/lib/auth/security";
 
 /**
  * Account self-service.
@@ -87,6 +88,10 @@ export type AccountState = {
   createdAt: string;
   /** False for an account that has never set a password credential. */
   hasPassword: boolean;
+  emailVerified: boolean;
+  activeSessionCount: number;
+  /** Latest session creation time (ISO-ish text) or null when never signed in. */
+  lastSignInAt: string | null;
   favoriteCount: number;
   noteCount: number;
   feedbackCount: number;
@@ -99,8 +104,15 @@ async function loadState(userId: string): Promise<AccountState> {
   const { hasPasswordCredential } = await import("@/lib/auth/self-service.server");
   const { mailConfigured } = await import("@/lib/auth/mailer");
   const sql = await getSql();
-  const rows = await sql<{ email: string; name: string; created_at: string; role: string | null }>`
-    select u.email, u.name, u."createdAt"::text as created_at, p.role
+  const rows = await sql<{
+    email: string;
+    name: string;
+    created_at: string;
+    role: string | null;
+    email_verified: boolean;
+  }>`
+    select u.email, u.name, u."createdAt"::text as created_at, p.role,
+           u."emailVerified" as email_verified
     from "user" u
     left join profiles p on p.user_id = u.id
     where u.id = ${userId}
@@ -108,10 +120,14 @@ async function loadState(userId: string): Promise<AccountState> {
   const row = rows[0];
   if (!row) throw new Error("Account not found");
 
-  const [favorites, notes, feedback] = await Promise.all([
+  const [favorites, notes, feedback, sessions, lastSignIn] = await Promise.all([
     sql<{ n: number }>`select count(*)::int as n from favorites where user_id = ${userId}`,
     sql<{ n: number }>`select count(*)::int as n from contest_notes where user_id = ${userId}`,
     sql<{ n: number }>`select count(*)::int as n from feedback where user_id = ${userId}`,
+    sql<{ n: number }>`select count(*)::int as n from "session" where "userId" = ${userId} and "expiresAt" > now()`,
+    sql<{ last_sign_in: string | null }>`
+      select max("createdAt")::text as last_sign_in from "session" where "userId" = ${userId}
+    `,
   ]);
 
   return {
@@ -119,12 +135,54 @@ async function loadState(userId: string): Promise<AccountState> {
     name: row.name,
     createdAt: String(row.created_at),
     hasPassword: await hasPasswordCredential(),
+    emailVerified: Boolean(row.email_verified),
+    activeSessionCount: Number(sessions[0]?.n ?? 0),
+    lastSignInAt: lastSignIn[0]?.last_sign_in ? String(lastSignIn[0].last_sign_in) : null,
     favoriteCount: Number(favorites[0]?.n ?? 0),
     noteCount: Number(notes[0]?.n ?? 0),
     feedbackCount: Number(feedback[0]?.n ?? 0),
     role: row.role === "admin" ? "admin" : "user",
     mailConfigured: mailConfigured(),
   };
+}
+
+function passwordPolicyError(code: PasswordPolicyCode | null): string {
+  switch (code) {
+    case "PASSWORD_TOO_SHORT":
+      return "密码至少 8 位 / Password must be at least 8 characters";
+    case "PASSWORD_TOO_LONG":
+      return "密码太长 / Password is too long";
+    case "PASSWORD_TOO_COMMON":
+      return "这个密码太常见了 / That password is too common";
+    case "PASSWORD_CONTAINS_EMAIL":
+      return "密码不能和邮箱相同 / Password must not match your email";
+    default:
+      return "密码不符合安全要求 / Password does not meet the security policy";
+  }
+}
+
+async function currentSessionId(headers: Headers): Promise<string | null> {
+  const { auth } = await import("@/lib/auth/server");
+  const session = await auth.api
+    .getSession({ headers, query: { disableCookieCache: true } })
+    .catch(() => null);
+  return session?.session?.id ?? null;
+}
+
+async function revokeOtherSessionRows(userId: string, keepSessionId: string | null): Promise<number> {
+  const sql = await getSql();
+  if (!keepSessionId) {
+    const removed = await sql<{ id: string }>`
+      delete from "session" where "userId" = ${userId} returning id
+    `;
+    return removed.length;
+  }
+  const removed = await sql<{ id: string }>`
+    delete from "session"
+    where "userId" = ${userId} and id <> ${keepSessionId}
+    returning id
+  `;
+  return removed.length;
 }
 
 export const getAccountState = createServerFn({ method: "GET" })
@@ -176,24 +234,35 @@ export const changeMyPassword = createServerFn({ method: "POST" })
     const { auth } = await import("@/lib/auth/server");
     const { selfAuthHeaders, describeSelfServiceError } = await import("@/lib/auth/self-service.server");
     const { writeAudit } = await import("@/lib/audit.server");
+    const state = await loadState(context.userId);
+    const policy = evaluatePasswordPolicy(data.newPassword, state.email);
+    if (!policy.ok) throw new Error(passwordPolicyError(policy.code));
     const headers = await selfAuthHeaders();
+    const keepSessionId = await currentSessionId(headers);
     try {
       await auth.api.changePassword({
-        // revoking the other sessions is the point: a reader changing a
-        // password because they think it leaked expects the thief to be evicted.
-        body: { currentPassword: data.currentPassword, newPassword: data.newPassword, revokeOtherSessions: true },
+        body: {
+          currentPassword: data.currentPassword,
+          newPassword: data.newPassword,
+          // Keep the current session cookie valid (the API call happens inside
+          // a server function, so its Set-Cookie never reaches the browser);
+          // revoke every OTHER session row ourselves below.
+          revokeOtherSessions: false,
+        },
         headers,
       });
     } catch (err) {
       throw new Error(describeSelfServiceError(err));
     }
+    const revokedOtherSessions = await revokeOtherSessionRows(context.userId, keepSessionId);
     await writeAudit({
       actorId: context.userId,
       action: "account.password_change",
       targetType: "user",
       targetId: context.userId,
+      detail: { revokedOtherSessions },
     });
-    return { ok: true as const };
+    return { ok: true as const, revokedOtherSessions };
   });
 
 /**
@@ -209,19 +278,138 @@ export const setMyPassword = createServerFn({ method: "POST" })
     const { auth } = await import("@/lib/auth/server");
     const { selfAuthHeaders, describeSelfServiceError } = await import("@/lib/auth/self-service.server");
     const { writeAudit } = await import("@/lib/audit.server");
+    const state = await loadState(context.userId);
+    const policy = evaluatePasswordPolicy(data.newPassword, state.email);
+    if (!policy.ok) throw new Error(passwordPolicyError(policy.code));
     const headers = await selfAuthHeaders();
+    const keepSessionId = await currentSessionId(headers);
     try {
       await auth.api.setPassword({ body: { newPassword: data.newPassword }, headers });
     } catch (err) {
       throw new Error(describeSelfServiceError(err));
     }
+    const revokedOtherSessions = await revokeOtherSessionRows(context.userId, keepSessionId);
     await writeAudit({
       actorId: context.userId,
       action: "account.password_set",
       targetType: "user",
       targetId: context.userId,
+      detail: { revokedOtherSessions },
     });
-    return { ok: true as const };
+    return { ok: true as const, revokedOtherSessions };
+  });
+
+export type AccountSession = {
+  id: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+};
+
+export type AccountSessions = {
+  sessions: AccountSession[];
+  total: number;
+  currentSessionId: string | null;
+};
+
+/**
+ * List the signed-in user's own non-expired sessions. Session tokens are never
+ * selected or returned — only the metadata a device card needs.
+ */
+export const listMySessions = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<AccountSessions> => {
+    const { auth } = await import("@/lib/auth/server");
+    const { selfAuthHeaders } = await import("@/lib/auth/self-service.server");
+    const headers = await selfAuthHeaders();
+    const current = await auth.api
+      .getSession({ headers, query: { disableCookieCache: true } })
+      .catch(() => null);
+    const currentSessionId = current?.session?.id ?? null;
+    const sql = await getSql();
+    const rows = await sql<{
+      id: string;
+      ip_address: string | null;
+      user_agent: string | null;
+      created_at: string;
+      expires_at: string;
+    }>`
+      select id, "ipAddress" as ip_address, "userAgent" as user_agent,
+             "createdAt"::text as created_at, "expiresAt"::text as expires_at
+      from "session"
+      where "userId" = ${context.userId} and "expiresAt" > now()
+      order by "createdAt" desc
+    `;
+    const sessions = rows
+      .map((row) => ({
+        id: row.id,
+        ipAddress: row.ip_address,
+        userAgent: row.user_agent,
+        createdAt: String(row.created_at),
+        expiresAt: String(row.expires_at),
+        isCurrent: currentSessionId !== null && row.id === currentSessionId,
+      }))
+      .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+    return { sessions, total: sessions.length, currentSessionId };
+  });
+
+export const revokeMySession = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Bad input");
+    const id = (input as { sessionId?: unknown }).sessionId;
+    if (typeof id !== "string" || id.length < 1 || id.length > 128) throw new Error("Bad input");
+    return { sessionId: id };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<{ ok: true; revoked: number }> => {
+    const { selfAuthHeaders } = await import("@/lib/auth/self-service.server");
+    const { writeAudit } = await import("@/lib/audit.server");
+    const headers = await selfAuthHeaders();
+    const keepSessionId = await currentSessionId(headers);
+    if (keepSessionId && data.sessionId === keepSessionId) {
+      throw new Error("不能在这里吊销当前设备 / The current device cannot be revoked here");
+    }
+    const sql = await getSql();
+    const removed = await sql<{ id: string }>`
+      delete from "session"
+      where id = ${data.sessionId} and "userId" = ${context.userId}
+      returning id
+    `;
+    if (removed.length > 0) {
+      await writeAudit({
+        actorId: context.userId,
+        action: "account.session_revoke",
+        targetType: "session",
+        targetId: data.sessionId,
+      });
+    }
+    return { ok: true as const, revoked: removed.length };
+  });
+
+export const revokeOtherMySessions = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ ok: true; revoked: number }> => {
+    const { selfAuthHeaders } = await import("@/lib/auth/self-service.server");
+    const { writeAudit } = await import("@/lib/audit.server");
+    const headers = await selfAuthHeaders();
+    const keepSessionId = await currentSessionId(headers);
+    if (!keepSessionId) throw new Error("账号会话不存在 / Session not found");
+    const sql = await getSql();
+    const removed = await sql<{ id: string }>`
+      delete from "session"
+      where "userId" = ${context.userId} and id <> ${keepSessionId}
+      returning id
+    `;
+    await writeAudit({
+      actorId: context.userId,
+      action: "account.sessions_revoke_others",
+      targetType: "user",
+      targetId: context.userId,
+      detail: { revoked: removed.length },
+    });
+    return { ok: true as const, revoked: removed.length };
   });
 
 export const deleteMyAccount = createServerFn({ method: "POST" })

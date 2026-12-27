@@ -13,7 +13,11 @@ import {
   deleteMyAccount,
   exportMyData,
   getAccountState,
+  listMySessions,
+  revokeMySession,
+  revokeOtherMySessions,
   setMyPassword,
+  type AccountState,
 } from "@/lib/account.functions";
 import {
   getPersonalIcsInfo,
@@ -31,6 +35,8 @@ import {
 } from "@/lib/reminders";
 import { downloadText } from "@/lib/export";
 import { signOut } from "@/lib/auth/client";
+import { describeUserAgent } from "@/lib/auth/session-device";
+import { PasswordChecklist, PasswordInput } from "@/components/password-field";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/account")({
@@ -84,7 +90,7 @@ function AccountPage() {
 
       <section className="rounded-card border border-fg/10 bg-surface p-4">
         <p className="text-lg font-semibold">{user.displayName ?? t.displayName}</p>
-        <p className="mt-1 text-sm text-muted">{data?.email ?? user.primaryEmail}</p>
+        <p className="mt-1 break-all text-sm text-muted">{data?.email ?? user.primaryEmail}</p>
         <p className="mt-3 text-sm">
           {!ready || !role ? t.working : role === "admin" ? t.roleAdmin : t.roleUser}
           <span className="text-muted"> · {slugs.length} {t.navSaved}</span>
@@ -110,6 +116,8 @@ function AccountPage() {
         </div>
       </section>
 
+      <SecurityOverview data={data} />
+
       {/*
         The operator-side half of the forgotten-password problem. Telling the
         READER that no mail provider is configured would leak whether an account
@@ -124,6 +132,7 @@ function AccountPage() {
 
       <EmailCard current={data?.email ?? user.primaryEmail ?? ""} lang={lang} />
       <PasswordCard hasPassword={data?.hasPassword ?? true} lang={lang} />
+      <SessionsCard />
       <ReminderSettingsCard lang={lang} />
       <PersonalIcsCard lang={lang} />
       <ExportCard lang={lang} />
@@ -133,6 +142,64 @@ function AccountPage() {
         <UserButton />
       </div>
     </div>
+  );
+}
+
+function SecurityOverview({ data }: { data: AccountState | undefined }) {
+  const { t } = useI18n();
+  const tiles = [
+    {
+      key: "email",
+      label: t.email,
+      value: data ? (data.emailVerified ? t.accountEmailVerified : t.accountEmailUnverified) : t.working,
+      tone: data?.emailVerified ? "ok" : "warn",
+    },
+    {
+      key: "password",
+      label: t.accountPassword,
+      value: data ? (data.hasPassword ? t.accountPasswordSet : t.accountPasswordNotSet) : t.working,
+      tone: data?.hasPassword ? "ok" : "warn",
+    },
+    {
+      key: "sessions",
+      label: t.accountActiveSessions,
+      value: data ? String(data.activeSessionCount) : t.working,
+      tone: "neutral",
+    },
+    {
+      key: "last-sign-in",
+      label: t.accountLastSignIn,
+      value: data
+        ? data.lastSignInAt
+          ? data.lastSignInAt.slice(0, 16)
+          : t.accountNeverSignedIn
+        : t.working,
+      tone: "neutral",
+    },
+  ] as const;
+  return (
+    <section data-testid="security-overview" className="space-y-3 rounded-card border border-fg/10 bg-surface p-4">
+      <h2 className="text-lg font-semibold">{t.accountSecurityTitle}</h2>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {tiles.map((tile) => (
+          <div key={tile.key} className="min-w-0 rounded-lg border border-fg/10 bg-bg/60 p-3">
+            <dt className="text-[11px] uppercase tracking-wide text-muted">{tile.label}</dt>
+            <dd
+              className={cn(
+                "mt-1 break-words text-sm font-medium",
+                tile.tone === "ok"
+                  ? "text-emerald-300"
+                  : tile.tone === "warn"
+                    ? "text-amber-300"
+                    : "text-fg",
+              )}
+            >
+              {tile.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -220,11 +287,11 @@ function EmailCard({ current, lang }: { current: string; lang: Lang }) {
           disabled={change.isPending}
           className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60"
         >
-          {change.isPending ? t.working : t.save}
+          {change.isPending ? t.working : t.saveEmail}
         </button>
         {change.isSuccess ? <Notice tone="ok" text={t.accountEmailUpdated} /> : null}
         {change.isError ? (
-          <Notice tone="error" text={errorText(change.error, t.accountEmailUpdated)} />
+          <Notice tone="error" text={errorText(change.error, t.saveEmailFailed)} />
         ) : null}
       </form>
       <p className="sr-only">{lang}</p>
@@ -245,7 +312,10 @@ function PasswordCard({ hasPassword, lang }: { hasPassword: boolean; lang: Lang 
     onSuccess: async () => {
       setCurrent("");
       setNext("");
-      await client.invalidateQueries({ queryKey: ["account-state"] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["account-state"] }),
+        client.invalidateQueries({ queryKey: ["account-sessions"] }),
+      ]);
     },
   });
   return (
@@ -262,37 +332,151 @@ function PasswordCard({ hasPassword, lang }: { hasPassword: boolean; lang: Lang 
         }}
       >
         {hasPassword ? (
-          <Field
+          <PasswordInput
             label={t.accountCurrentPassword}
             name="currentPassword"
-            type="password"
-            autoComplete="current-password"
-            required
             value={current}
-            onChange={(event) => setCurrent(event.target.value)}
+            onChange={setCurrent}
+            autoComplete="current-password"
+            inputTestId="account-current-password"
           />
         ) : null}
-        <Field
+        <PasswordInput
           label={t.accountNewPassword}
           name="newPassword"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
           value={next}
-          onChange={(event) => setNext(event.target.value)}
+          onChange={setNext}
+          autoComplete="new-password"
+          minLength={8}
+          inputTestId="account-new-password"
         />
+        {next ? <PasswordChecklist password={next} /> : null}
         <button
           type="submit"
           disabled={change.isPending}
           className="h-11 w-full rounded-lg bg-accent text-sm font-medium text-bg disabled:opacity-60"
         >
-          {change.isPending ? t.working : t.save}
+          {change.isPending ? t.working : t.savePassword}
         </button>
         {change.isSuccess ? <Notice tone="ok" text={t.accountPasswordUpdated} /> : null}
-        {change.isError ? <Notice tone="error" text={errorText(change.error, t.accountPasswordUpdated)} /> : null}
+        {change.isError ? <Notice tone="error" text={errorText(change.error, t.savePasswordFailed)} /> : null}
       </form>
       <p className="sr-only">{lang}</p>
+    </Card>
+  );
+}
+
+function SessionsCard() {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: ["account-sessions"], queryFn: () => listMySessions() });
+  const [notice, setNotice] = useState("");
+  const refresh = async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ["account-sessions"] }),
+      client.invalidateQueries({ queryKey: ["account-state"] }),
+    ]);
+  };
+  const revoke = useMutation({
+    mutationFn: (sessionId: string) => revokeMySession({ data: { sessionId } }),
+    onSuccess: async () => {
+      setNotice(t.accountSessionRevoked);
+      await refresh();
+    },
+  });
+  const revokeOthers = useMutation({
+    mutationFn: () => revokeOtherMySessions(),
+    onSuccess: async () => {
+      setNotice(t.accountSessionsRevoked);
+      await refresh();
+    },
+  });
+  const sessions = query.data?.sessions ?? [];
+  const otherCount = sessions.filter((session) => !session.isCurrent).length;
+  return (
+    <Card title={t.accountSessionsTitle} body={t.accountSessionsBody} testId="card-sessions">
+      {query.isPending ? (
+        <div className="h-20 animate-pulse rounded-lg border border-fg/10 bg-bg/50" />
+      ) : query.isError ? (
+        <Notice tone="error" text={errorText(query.error, t.actionFailed)} />
+      ) : (
+        <div className="space-y-3">
+          {sessions.length > 0 ? (
+            <ul className="space-y-2">
+              {sessions.map((session) => (
+                <li
+                  key={session.id}
+                  data-testid="account-session-row"
+                  data-current={session.isCurrent ? "true" : "false"}
+                  className="rounded-lg border border-fg/10 bg-bg/50 p-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        <span className="break-words">
+                          {describeUserAgent(session.userAgent) ?? t.accountSessionUnknownDevice}
+                        </span>
+                        {session.isCurrent ? (
+                          <span
+                            data-testid="account-session-current"
+                            className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+                          >
+                            {t.accountThisDevice}
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="break-all text-xs text-muted">IP {session.ipAddress ?? "—"}</p>
+                      <p className="text-xs text-muted">
+                        {t.accountSessionSignedIn} {session.createdAt.slice(0, 19)} · {t.accountSessionExpires}{" "}
+                        {session.expiresAt.slice(0, 19)}
+                      </p>
+                    </div>
+                    {!session.isCurrent ? (
+                      <button
+                        type="button"
+                        data-testid="account-session-revoke"
+                        disabled={revoke.isPending}
+                        className="h-11 shrink-0 rounded-lg border border-rose-500/40 px-3 text-sm text-rose-200 disabled:opacity-40"
+                        onClick={() => {
+                          setNotice("");
+                          revoke.mutate(session.id);
+                        }}
+                      >
+                        {t.accountSessionRevoke}
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {otherCount > 0 ? (
+            <button
+              type="button"
+              data-testid="account-sessions-revoke-others"
+              disabled={revokeOthers.isPending}
+              className="h-11 w-full rounded-lg border border-rose-500/40 px-3 text-sm font-medium text-rose-200 disabled:opacity-40"
+              onClick={() => {
+                setNotice("");
+                revokeOthers.mutate();
+              }}
+            >
+              {revokeOthers.isPending ? t.working : t.accountSessionsRevokeOthers}
+            </button>
+          ) : null}
+          {notice ? (
+            <p role="status" data-testid="session-notice" className="text-sm text-muted">
+              {notice}
+            </p>
+          ) : null}
+          {revoke.isError ? (
+            <Notice tone="error" text={errorText(revoke.error, t.actionFailed)} />
+          ) : null}
+          {revokeOthers.isError ? (
+            <Notice tone="error" text={errorText(revokeOthers.error, t.actionFailed)} />
+          ) : null}
+        </div>
+      )}
     </Card>
   );
 }
@@ -327,7 +511,7 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
 
   const saveWebhook = useMutation({
     mutationFn: () => {
-      if (!current) throw new Error(t.icsTokenError);
+      if (!current) throw new Error(t.actionFailed);
       return saveReminderPreferences({
         data: {
           ...current,
@@ -473,7 +657,7 @@ function ReminderSettingsCard({ lang }: { lang: Lang }) {
             </div>
             {saveWebhook.isSuccess ? <Notice tone="ok" text={t.webhookSaved} /> : null}
             {saveWebhook.isError ? (
-              <Notice tone="error" text={errorText(saveWebhook.error, t.icsTokenError)} />
+              <Notice tone="error" text={errorText(saveWebhook.error, t.actionFailed)} />
             ) : null}
             {testResult ? (
               testResult.ok ? (
@@ -592,7 +776,7 @@ function PersonalIcsCard({ lang }: { lang: Lang }) {
         ) : null}
       </div>
       {info ? <p className="text-xs text-muted">{t.icsTokenRotateWarn}</p> : null}
-      {error ? <Notice tone="error" text={errorText(error, t.icsTokenError)} /> : null}
+      {error ? <Notice tone="error" text={errorText(error, t.actionFailed)} /> : null}
       <p className="sr-only">{lang}</p>
     </Card>
   );
@@ -648,7 +832,7 @@ function ExportCard({ lang }: { lang: Lang }) {
         {download.isPending ? t.working : t.accountExportData}
       </button>
       {done ? <Notice tone="ok" text={t.accountExported} /> : null}
-      {download.isError ? <Notice tone="error" text={t.feedbackSendFailed} /> : null}
+      {download.isError ? <Notice tone="error" text={t.accountExportFailed} /> : null}
       <p className="sr-only">{lang}</p>
     </Card>
   );
@@ -705,7 +889,7 @@ function DangerZoneCard({ onDeleted, lang, email }: { onDeleted: () => void; lan
         >
           {remove.isPending ? t.working : t.accountDelete}
         </button>
-        {remove.isError ? <Notice tone="error" text={errorText(remove.error, t.accountDelete)} /> : null}
+        {remove.isError ? <Notice tone="error" text={errorText(remove.error, t.accountDeleteFailed)} /> : null}
       </form>
       <p className="sr-only">{lang}</p>
     </section>

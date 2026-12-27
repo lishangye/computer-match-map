@@ -55,7 +55,7 @@ export function MyTeamsDashboardPanel() {
     setError("");
     void fn()
       .then(() => invalidate())
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : t.actionFailed))
       .finally(() => setBusy(null));
   };
 
@@ -65,7 +65,7 @@ export function MyTeamsDashboardPanel() {
   if (dashboard.isError) {
     return (
       <p role="alert" className="rounded-card border border-fg/10 bg-surface p-4 text-sm text-accent">
-        {dashboard.error instanceof Error ? dashboard.error.message : "Error"}
+        {dashboard.error instanceof Error ? dashboard.error.message : t.actionFailed}
       </p>
     );
   }

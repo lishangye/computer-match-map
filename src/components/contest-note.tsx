@@ -57,7 +57,7 @@ export function ContestNote({ slug }: { slug: string }) {
             setBody(saved.body);
             setHint(t.noteSaved);
           })
-          .catch(() => setHint(t.authError))
+          .catch(() => setHint(t.actionFailed))
           .finally(() => setSaving(false));
       }}
     >

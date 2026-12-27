@@ -89,7 +89,7 @@ export function TeamPostCard({
         setContactValue("");
         onChanged();
       },
-      onError: (err: unknown) => setApplyError(err instanceof Error ? err.message : "Error"),
+      onError: (err: unknown) => setApplyError(err instanceof Error ? err.message : t.actionFailed),
     });
   };
 
@@ -101,7 +101,7 @@ export function TeamPostCard({
         setShowReport(false);
         setReportDetail("");
       },
-      onError: (err: unknown) => setReportError(err instanceof Error ? err.message : "Error"),
+      onError: (err: unknown) => setReportError(err instanceof Error ? err.message : t.actionFailed),
     });
   };
 

@@ -77,14 +77,14 @@ const emptyForm = (contestSlug: string): FormState => ({
   checked: false,
 });
 
-function errorText(err: unknown): string {
+function errorText(err: unknown, t: ReturnType<typeof useI18n>["t"]): string {
   const message = err instanceof Error ? err.message : "";
-  if (message === "Forbidden") return "需要管理员权限";
-  if (message.includes("只支持 http")) return "只接受 http / https 链接";
-  if (message.includes("链接格式")) return "链接格式不正确";
-  if (message.includes("赛事不存在")) return "赛事不存在";
-  if (message.includes("赛事标识")) return "赛事标识无效";
-  return message || "Error";
+  if (message === "Forbidden") return t.sourceErrorForbidden;
+  if (message.includes("只支持 http")) return t.sourceErrorHttpOnly;
+  if (message.includes("链接格式")) return t.sourceErrorBadUrl;
+  if (message.includes("赛事不存在")) return t.sourceErrorContestNotFound;
+  if (message.includes("赛事标识")) return t.sourceErrorBadSlug;
+  return message || t.actionFailed;
 }
 
 function ConsoleSources() {
@@ -107,7 +107,7 @@ function ConsoleSources() {
   const reload = () =>
     Promise.all([
       consoleListSources({ data: filter }).catch((err: unknown) => {
-        setError(errorText(err));
+        setError(errorText(err, t));
         return [] as ConsoleSource[];
       }),
       consoleSourceHealth().catch(() => [] as ContestSourceHealth[]),
@@ -161,7 +161,7 @@ function ConsoleSources() {
         setForm(emptyForm(form.contestSlug));
         return reload();
       })
-      .catch((err: unknown) => setError(errorText(err)))
+      .catch((err: unknown) => setError(errorText(err, t)))
       .finally(() => setBusy(false));
   };
 
@@ -183,7 +183,7 @@ function ConsoleSources() {
       },
     })
       .then(() => reload())
-      .catch((err: unknown) => setError(errorText(err)));
+      .catch((err: unknown) => setError(errorText(err, t)));
   };
 
   const needsAttention = health.filter(
@@ -206,15 +206,15 @@ function ConsoleSources() {
       {error ? <p className="text-sm text-rose-400">{error}</p> : null}
       {syncNote ? <p className="text-sm text-emerald-300">{syncNote}</p> : null}
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-        <label className="block text-xs text-slate-400">
-          赛事
+      <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+        <label className="block min-w-0 max-w-full text-xs text-slate-400">
+          {t.sourceFilterContest}
           <select
             value={search.slug ?? ""}
             onChange={(e) => setFilter({ slug: e.target.value || undefined })}
-            className="mt-1 h-11 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
+            className="mt-1 h-11 w-full min-w-0 max-w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
           >
-            <option value="">全部（{health.length}）</option>
+            <option value="">{t.sourceAllWithCount.replace("{n}", String(health.length))}</option>
             {health.map((entry) => (
               <option key={entry.slug} value={entry.slug}>
                 {lang === "en" ? entry.nameEn : entry.nameZh}
@@ -222,12 +222,12 @@ function ConsoleSources() {
             ))}
           </select>
         </label>
-        <label className="block text-xs text-slate-400">
+        <label className="block min-w-0 max-w-full text-xs text-slate-400">
           {t.sourceFilterState}
           <select
             value={search.state ?? ""}
             onChange={(e) => setFilter({ state: e.target.value || undefined })}
-            className="mt-1 h-11 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
+            className="mt-1 h-11 w-full min-w-0 max-w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
           >
             {STATES.map((state) => (
               <option key={state} value={state}>
@@ -236,12 +236,12 @@ function ConsoleSources() {
             ))}
           </select>
         </label>
-        <label className="block text-xs text-slate-400">
+        <label className="block min-w-0 max-w-full text-xs text-slate-400">
           {t.sourceFilterKind}
           <select
             value={search.kind ?? ""}
             onChange={(e) => setFilter({ kind: e.target.value || undefined })}
-            className="mt-1 h-11 rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
+            className="mt-1 h-11 w-full min-w-0 max-w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
           >
             <option value="">{t.all}</option>
             {SOURCE_KINDS.map((kind) => (
@@ -251,13 +251,13 @@ function ConsoleSources() {
             ))}
           </select>
         </label>
-        <label className="block min-w-48 flex-1 text-xs text-slate-400">
+        <label className="block min-w-0 max-w-full flex-1 basis-48 text-xs text-slate-400">
           {t.search}
           <input
             value={search.q ?? ""}
             onChange={(e) => setFilter({ q: e.target.value || undefined })}
             placeholder={t.sourceSearchPlaceholder}
-            className="mt-1 h-11 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
+            className="mt-1 h-11 w-full min-w-0 max-w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
           />
         </label>
         <button
@@ -270,7 +270,7 @@ function ConsoleSources() {
                 setSyncNote(t.sourceSyncResult.replace("{n}", String(result.contests)));
                 return reload();
               })
-              .catch((err: unknown) => setError(errorText(err)));
+              .catch((err: unknown) => setError(errorText(err, t)));
           }}
         >
           {t.sourceSync}
@@ -279,10 +279,10 @@ function ConsoleSources() {
 
       <section aria-label={t.sourceHealthTitle}>
         <h3 className="text-lg font-semibold">
-          {search.slug ? "本场覆盖" : t.sourceHealthTitle}
+          {search.slug ? t.sourceCoverageForContest : t.sourceHealthTitle}
         </h3>
         <p className="mt-1 text-sm text-slate-500">
-          {search.slug ? t.sourceHealthBody : `${t.sourceHealthBody}（${visible.length}）`}
+          {search.slug ? t.sourceHealthBody : `${t.sourceHealthBody} (${visible.length})`}
         </p>
         <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((entry) => (
@@ -335,7 +335,7 @@ function ConsoleSources() {
             </li>
           ))}
           {visible.length === 0 ? (
-            <li className="text-sm text-slate-500">{search.slug ? t.sourceNoSources : "没有待处理的赛事。"}</li>
+            <li className="text-sm text-slate-500">{search.slug ? t.sourceNoSources : t.sourceHealthEmpty}</li>
           ) : null}
         </ul>
       </section>
@@ -346,13 +346,13 @@ function ConsoleSources() {
         className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 sm:grid-cols-2"
       >
         <label className="block text-xs text-slate-400">
-          赛事
+          {t.sourceFilterContest}
           <select
             value={form.contestSlug}
             onChange={(e) => setForm({ ...form, contestSlug: e.target.value })}
             className="mt-1 h-11 w-full rounded-lg border border-white/15 bg-[#0a0e14] px-3 text-base text-slate-100"
           >
-            <option value="">选择赛事…</option>
+            <option value="">{t.sourceSelectContest}</option>
             {slugs.map((slug) => (
               <option key={slug} value={slug}>
                 {health.find((entry) => entry.slug === slug)?.[lang === "en" ? "nameEn" : "nameZh"] ?? slug}
@@ -451,7 +451,7 @@ function ConsoleSources() {
             disabled={busy}
             className="h-11 rounded-lg bg-cyan-500 px-4 text-sm font-medium text-[#0a0e14] disabled:opacity-60"
           >
-            {busy ? "保存中…" : form.id ? "保存修改" : t.sourceAdd}
+            {busy ? t.saving : form.id ? t.saveChanges : t.sourceAdd}
           </button>
           {form.id ? (
             <button
@@ -459,7 +459,7 @@ function ConsoleSources() {
               className="h-11 rounded-lg border border-white/15 px-4 text-sm"
               onClick={() => setForm(emptyForm(search.slug ?? form.contestSlug))}
             >
-              取消编辑
+              {t.cancelEdit}
             </button>
           ) : null}
         </div>
@@ -477,7 +477,7 @@ function ConsoleSources() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium">
-                  {source.labelZh || source.labelEn || source.href}
+                  {(lang === "en" ? source.labelEn || source.labelZh : source.labelZh || source.labelEn) || source.href}
                 </p>
                 <a
                   href={source.href}
@@ -518,7 +518,7 @@ function ConsoleSources() {
                   </p>
                 ) : null}
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
+              <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto sm:shrink-0">
                 <button
                   type="button"
                   className="h-10 rounded-lg border border-white/15 px-3 text-sm"
@@ -538,7 +538,7 @@ function ConsoleSources() {
                     })
                   }
                 >
-                  编辑
+                  {t.edit}
                 </button>
                 <button
                   type="button"
@@ -546,7 +546,7 @@ function ConsoleSources() {
                   className="h-10 rounded-lg border border-white/15 px-3 text-sm"
                   onClick={() => quick(source, { checked: true })}
                 >
-                  记为已核对
+                  {t.sourceMarkCheckedAction}
                 </button>
                 <button
                   type="button"
@@ -554,16 +554,16 @@ function ConsoleSources() {
                   className="h-10 rounded-lg border border-white/15 px-3 text-sm"
                   onClick={() => quick(source, { broken: !source.broken })}
                 >
-                  {source.broken ? "取消失效" : "标记失效"}
+                  {source.broken ? t.sourceClearBrokenAction : t.sourceMarkBrokenAction}
                 </button>
                 <button
                   type="button"
                   className="h-10 rounded-lg border border-rose-500/40 px-3 text-sm text-rose-200"
                   onClick={() => {
-                    if (!window.confirm(`确认从清单移除「${source.href}」？\n\n${t.sourceRemoveHint}`)) return;
+                    if (!window.confirm(`${t.sourceRemoveConfirm.replace("{n}", source.href)}\n\n${t.sourceRemoveHint}`)) return;
                     void consoleDeleteSource({ data: { id: source.id } })
                       .then(() => reload())
-                      .catch((err: unknown) => setError(errorText(err)));
+                      .catch((err: unknown) => setError(errorText(err, t)));
                   }}
                 >
                   {t.sourceRemove}

@@ -13,7 +13,7 @@ function ConsoleOverview() {
   useEffect(() => {
     void consoleStats()
       .then(setStats)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Error"));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "操作失败，请稍后重试"));
   }, []);
 
   const cards = [
@@ -57,15 +57,16 @@ function ConsoleOverview() {
         No credential is printed here. This box used to render the bootstrap
         account's username and password in plain text, on every page load, in
         the most screenshot-able part of the console — a screen share or a bug
-        report leaked the admin login. The account is named; the password is
-        only ever known to whoever set it.
+        report leaked the admin login. The account is configured by environment
+        variables; neither the default email guess nor any password is shown.
       */}
       <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-100/90">
         <p className="font-medium">引导管理员账号</p>
         <p className="mt-1 text-amber-100/70">
-          系统会内置一个引导管理员账号（<code className="rounded bg-black/30 px-1">admin@example.com</code>
-          ），用于首次登录，不是「第一个注册的人」。它与管理员密码在用户页修改，密码不会显示在任何界面里。
-          部署到公网前请确认已改密。
+          系统会根据环境变量 <code className="rounded bg-black/30 px-1">BOOTSTRAP_ADMIN_EMAIL</code> 与{" "}
+          <code className="rounded bg-black/30 px-1">BOOTSTRAP_ADMIN_PASSWORD</code>{" "}
+          内置一个引导管理员账号，用于首次部署，不是「第一个注册的人」。它会在用户页显示为 bootstrap 账号，可在那里修改资料和密码；密码不会显示在任何界面里。
+          部署到公网前请确认已设置强密码。
         </p>
       </section>
     </div>
