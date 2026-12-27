@@ -28,13 +28,43 @@ test("resolveClientIp prefers CF-Connecting-IP when the proxy is trusted", () =>
   assert.equal(resolveClientIp(req, true), "203.0.113.7");
 });
 
-test("resolveClientIp ignores an invalid CF header and falls through to the first valid XFF hop", () => {
+test("resolveClientIp ignores an invalid CF header and prefers X-Real-IP over spoofable XFF", () => {
   const req = requestWith({
     "cf-connecting-ip": "not-an-ip",
     "x-forwarded-for": "garbage, 198.51.100.4, 10.0.0.1",
     "x-real-ip": "192.0.2.9",
   });
+  assert.equal(resolveClientIp(req, true), "192.0.2.9");
+});
+
+test("resolveClientIp uses X-Real-IP over a spoofed first X-Forwarded-For hop (direct nginx path)", () => {
+  const req = requestWith({
+    "cf-connecting-ip": "not-an-ip",
+    "x-forwarded-for": "203.0.113.200, 198.51.100.4",
+    "x-real-ip": "198.51.100.4",
+  });
   assert.equal(resolveClientIp(req, true), "198.51.100.4");
+
+  // Rotating the spoofed first hop must not change the resolved bucket.
+  const rotated = requestWith({
+    "x-forwarded-for": "203.0.113.201, 198.51.100.4",
+    "x-real-ip": "198.51.100.4",
+  });
+  assert.equal(resolveClientIp(rotated, true), "198.51.100.4");
+});
+
+test("resolveClientIp falls back to X-Forwarded-For only when CF and X-Real-IP are absent", () => {
+  assert.equal(
+    resolveClientIp(requestWith({ "x-forwarded-for": "garbage, 198.51.100.4, 10.0.0.1" }), true),
+    "198.51.100.4",
+  );
+  assert.equal(
+    resolveClientIp(
+      requestWith({ "x-forwarded-for": "198.51.100.4", "x-real-ip": "not-an-ip" }),
+      true,
+    ),
+    "198.51.100.4",
+  );
 });
 
 test("resolveClientIp falls back to X-Real-IP then unknown", () => {
