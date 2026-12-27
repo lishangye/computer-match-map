@@ -72,8 +72,9 @@ where those defects show up; unit tests cannot see them.
 |------|------|
 | `/` | Home |
 | `/contest` | List + filters |
-| `/contest/:slug` | Detail + ICS |
+| `/contest/:slug` | Detail + ICS + community comments / team-up section |
 | `/calendar` | Calendar |
+| `/teams` | Team-up / study-buddy board and my teams dashboard |
 | `/closing-soon` | Closing-soon collection |
 | `/ai` | AI & data-science collection |
 | `/cash-prizes` | Cash-prize collection |
