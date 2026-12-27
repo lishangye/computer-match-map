@@ -778,7 +778,7 @@ async function suiteSignedIn(browser) {
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 
   await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(1800);
+  await settle(page);
   await page.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
   await page.locator('input[type="password"]').first().fill(ADMIN_PASSWORD);
   await page.locator('button[type="submit"]').first().click();
@@ -979,7 +979,7 @@ async function suitePasswordReset(browser) {
         () => {
           const form = document.querySelector('form button[type="submit"]');
           const text = document.body.innerText || "";
-          const errored = /too many requests|请求过于频繁|error|错误|失败/i.test(text);
+          const errored = /too many requests|too many attempts|请求过于频繁/i.test(text);
           return (!form && text.length > 0) || errored;
         },
         undefined,
@@ -1011,7 +1011,7 @@ async function suitePasswordReset(browser) {
   // defect: a rate limit, a page that never reached a terminal state, or no
   // known address to compare against. Reporting these as failures trains
   // people to ignore the check, which is how a real leak would get through.
-  if (/too many requests|请求过于频繁/i.test(known + unknown)) {
+  if (/too many requests|too many attempts|请求过于频繁/i.test(known + unknown)) {
     skip("reset", "enumeration and copy checks", "rate limited by Better Auth; re-run after the window resets");
   } else if (!knownResult.settled || !unknownResult.settled) {
     skip("reset", "enumeration and copy checks", "the form never reached a terminal state; re-run in a clean window");
@@ -1126,7 +1126,7 @@ async function suiteAdmin(browser) {
   const text = async () => (await page.locator("body").innerText()).replace(/\s+/g, " ");
 
   await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(1500);
+  await settle(page);
   await page.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
   await page.locator('input[type="password"]').first().fill(activeAdminPassword ?? ADMIN_PASSWORD);
   await page.locator('button[type="submit"]').first().click();
@@ -1460,6 +1460,467 @@ async function suiteAdmin(browser) {
   await anon.close();
 }
 
+// ============================================= 9b. auth UX & security hardening
+
+async function suiteAuthSecurity(browser) {
+  group("auth security");
+  const adminPassword = activeAdminPassword ?? ADMIN_PASSWORD;
+  const stamp = Date.now().toString().slice(-7);
+  const syntheticEmail = `e2e-lockout-${stamp}@example.invalid`;
+  const anonErrors = [];
+
+  // ---- 1. login / sign-up page polish -------------------------------------
+  const anonContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const anonPage = await anonContext.newPage();
+  anonPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && anonErrors.push(m.text()));
+  anonPage.on("pageerror", (e) => anonErrors.push(`pageerror: ${e.message}`));
+  try {
+    await anonPage.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+    await settle(anonPage);
+    const emailInput = anonPage.locator('form input[type="email"]').first();
+    const placeholder = await emailInput.getAttribute("placeholder");
+    record("auth security", "login email placeholder is neutral (you@example.com)", placeholder === "you@example.com", String(placeholder));
+    const loginBody = await anonPage.locator("main").innerText();
+    record(
+      "auth security",
+      "login page drops the stale first-admin note",
+      !/seeded by the system|引导账号|admin account is seeded/i.test(loginBody),
+      loginBody.match(/seeded[^\n]*/i)?.[0] ?? "absent",
+    );
+    record(
+      "auth security",
+      "sign-in form has no password-rules hint",
+      !/at least 8|至少 8/i.test(loginBody),
+      loginBody.match(/.{0,20}8.{0,20}/)?.[0] ?? "absent",
+    );
+
+    const pwdInput = anonPage.locator('form input[data-testid="login-password"]').first();
+    const initialType = await pwdInput.getAttribute("type");
+    await anonPage.locator('button[aria-label="Show password"]').first().click();
+    const shownType = await pwdInput.getAttribute("type");
+    const pressed = await anonPage.locator('button[aria-label="Hide password"][aria-pressed="true"]').count();
+    await anonPage.locator('button[aria-label="Hide password"]').first().click();
+    const hiddenType = await pwdInput.getAttribute("type");
+    record(
+      "auth security",
+      "password show/hide toggles password <-> text",
+      initialType === "password" && shownType === "text" && pressed > 0 && hiddenType === "password",
+      `${initialType}/${shownType}/${hiddenType}`,
+    );
+
+    await anonPage.goto(`${BASE}/login?lang=en&mode=signup`, { waitUntil: "domcontentloaded" });
+    await settle(anonPage);
+    const signupName = anonPage.locator('form input[autocomplete="name"]').first();
+    record("auth security", "?mode=signup opens the create-account form", (await signupName.count()) === 1);
+    if ((await signupName.count()) === 1) {
+      await signupName.fill("E2E Weak");
+      await anonPage.locator('form input[type="email"]').first().fill(`e2e-weak-${stamp}@example.invalid`);
+      await anonPage.locator('form input[data-testid="signup-password"]').first().fill("12345678");
+      await anonPage.locator('form input[data-testid="signup-confirm"]').first().fill("12345678");
+      await anonPage.waitForTimeout(150);
+      const strength = anonPage.locator('[data-testid="password-strength"]');
+      const strengthScore = await strength.getAttribute("data-score");
+      const strengthLabel = (await anonPage.locator('[data-testid="password-strength-label"]').innerText()).trim();
+      record(
+        "auth security",
+        "sign-up shows a live strength meter that flags weak passwords",
+        strengthScore === "0" && /Too weak/i.test(strengthLabel),
+        `score=${strengthScore} label=${strengthLabel}`,
+      );
+      await anonPage.locator('form input[data-testid="signup-confirm"]').first().fill("12345679");
+      const mismatchVisible = await anonPage.locator('[data-testid="confirm-mismatch"]').count();
+      await anonPage.locator('form input[data-testid="signup-confirm"]').first().fill("12345678");
+      record("auth security", "confirm-password mismatch is reported inline", mismatchVisible === 1);
+
+      await anonPage.locator('form button[type="submit"]').first().click();
+      await anonPage.waitForTimeout(400);
+      const weakError = (await anonPage.locator('[data-testid="auth-error"]').innerText().catch(() => "")).trim();
+      record(
+        "auth security",
+        "weak password 12345678 is rejected cleanly",
+        anonPage.url().includes("/login") && /too common/i.test(weakError),
+        weakError.slice(0, 120),
+      );
+    }
+
+    const weakRes = await fetch(`${BASE}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE },
+      body: JSON.stringify({
+        email: `e2e-weak-server-${stamp}@example.invalid`,
+        password: "12345678",
+        name: "E2E Weak",
+      }),
+    });
+    const weakBody = await weakRes.json().catch(() => null);
+    record(
+      "auth security",
+      "server rejects a weak sign-up password with 400 + code",
+      weakRes.status === 400 && weakBody?.code === "PASSWORD_TOO_COMMON",
+      `status=${weakRes.status} code=${weakBody?.code}`,
+    );
+  } catch (err) {
+    record("auth security", "login polish checks", false, err.message.slice(0, 160));
+  } finally {
+    await anonContext.close();
+  }
+
+  // ---- 2. safe ?next redirects --------------------------------------------
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    skip("auth security", "signed-in auth security checks", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
+  } else {
+    for (const [nextVal, expectedPath, label] of [
+      ["/teams", "/teams", "safe same-origin ?next=/teams redirects to /teams"],
+      ["https://evil.example", "/account", "unsafe ?next falls back to /account"],
+    ]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(`${BASE}/login?lang=en&next=${encodeURIComponent(nextVal)}`, { waitUntil: "domcontentloaded" });
+        await settle(page);
+        await page.locator('form input[type="email"]').first().fill(ADMIN_EMAIL);
+        await page.locator('form input[data-testid="login-password"]').first().fill(adminPassword);
+        await page.locator('form button[type="submit"]').first().click();
+        await page
+          .waitForFunction((expected) => location.pathname === expected, expectedPath, { timeout: 12000 })
+          .catch(() => {});
+        record("auth security", label, new URL(page.url()).pathname === expectedPath, page.url());
+      } catch (err) {
+        record("auth security", label, false, err.message.slice(0, 140));
+      } finally {
+        await ctx.close();
+      }
+    }
+  }
+
+  // ---- 3. brute-force lockout ---------------------------------------------
+  const badStatuses = [];
+  for (let i = 0; i < 5; i += 1) {
+    const res = await fetch(`${BASE}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE },
+      body: JSON.stringify({ email: syntheticEmail, password: "definitely-wrong-password" }),
+    });
+    badStatuses.push(res.status);
+    await res.text();
+  }
+  const lockedRes = await fetch(`${BASE}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: BASE },
+    body: JSON.stringify({ email: syntheticEmail, password: "definitely-wrong-password" }),
+  });
+  const lockedRaw = await lockedRes.text();
+  let lockedBody = null;
+  try {
+    lockedBody = JSON.parse(lockedRaw);
+  } catch {
+    lockedBody = null;
+  }
+  const retryHeader = lockedRes.headers.get("retry-after");
+  record(
+    "auth security",
+    "5 failed sign-ins arm a lockout; the next returns 429 + Retry-After",
+    badStatuses.every((s) => s === 401) &&
+      lockedRes.status === 429 &&
+      Number(retryHeader) > 0 &&
+      lockedBody?.code === "TOO_MANY_ATTEMPTS" &&
+      Number(lockedBody?.retryAfter) > 0,
+    `failures=${badStatuses.join(",")} status=${lockedRes.status} retry-after=${retryHeader} code=${lockedBody?.code}`,
+  );
+
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+      await settle(page);
+      await page.locator('form input[type="email"]').first().fill(syntheticEmail);
+      await page.locator('form input[data-testid="login-password"]').first().fill("definitely-wrong-password");
+      await page.locator('form button[type="submit"]').first().click();
+      await page.locator('[data-testid="auth-error"]').waitFor({ timeout: 8000 }).catch(() => {});
+      const lockError = (await page.locator('[data-testid="auth-error"]').innerText().catch(() => "")).trim();
+      record(
+        "auth security",
+        "locked sign-in shows a localized wait message",
+        /Too many attempts\. Try again in \d+s/i.test(lockError),
+        lockError.slice(0, 120),
+      );
+    } catch (err) {
+      record("auth security", "locked sign-in message", false, err.message.slice(0, 140));
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // ---- 4. admin locked list + recent failures + cleanup --------------------
+  let adminContext = null;
+  let adminPage = null;
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    skip("auth security", "admin lockout + account + mobile checks", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
+  } else {
+    adminContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    adminPage = await adminContext.newPage();
+    const adminErrors = [];
+    adminPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && adminErrors.push(m.text()));
+    adminPage.on("pageerror", (e) => adminErrors.push(`pageerror: ${e.message}`));
+    try {
+      await adminPage.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+      await settle(adminPage);
+      await adminPage.locator('form input[type="email"]').first().fill(ADMIN_EMAIL);
+      await adminPage.locator('form input[data-testid="login-password"]').first().fill(adminPassword);
+      await adminPage.locator('form button[type="submit"]').first().click();
+      await adminPage.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 }).catch(() => {});
+
+      await adminPage.goto(`${BASE}/admin-console/users`, { waitUntil: "domcontentloaded" });
+      await settle(adminPage);
+      await adminPage.waitForFunction(() => /用户 第 \d+–\d+ 条 \/ 共 \d+ 条/.test(document.body.innerText), null, { timeout: 12000 }).catch(() => {});
+      const usersText = (await adminPage.locator("body").innerText()).replace(/\s+/g, " ");
+      record(
+        "auth security",
+        "admin users page renders lock-state guidance",
+        /用户与角色/.test(usersText) && /已锁定/.test(usersText),
+        usersText.slice(0, 140),
+      );
+
+      await adminPage.goto(`${BASE}/admin-console/sessions`, { waitUntil: "domcontentloaded" });
+      await settle(adminPage);
+      await adminPage.waitForSelector('[data-testid="auth-guards-section"]', { timeout: 12000 }).catch(() => {});
+      await adminPage
+        .waitForFunction((email) => document.body.innerText.includes(email), syntheticEmail, { timeout: 12000 })
+        .catch(() => {});
+      const sessionsText = (await adminPage.locator("body").innerText()).replace(/\s+/g, " ");
+      const failureRows = await adminPage.locator('[data-testid="auth-failure-row"]').count();
+      record(
+        "auth security",
+        "admin sessions page lists locked accounts/IPs and recent failures",
+        sessionsText.includes("登录防护") &&
+          sessionsText.includes(syntheticEmail) &&
+          failureRows > 0 &&
+          sessionsText.includes("auth.sign_in_failed"),
+        `failureRows=${failureRows} lockedEmail=${sessionsText.includes(syntheticEmail)}`,
+      );
+
+      // Clean up the synthetic email lock and the per-IP failure count this
+      // suite created, so repeated runs against one server stay clean.
+      for (const bucketKey of [`email:${syntheticEmail}`, "ip:unknown"]) {
+        const row = adminPage.locator(`[data-testid="auth-guard-row"][data-bucket-key="${bucketKey}"]`).first();
+        if ((await row.count()) > 0) {
+          await row.locator('[data-testid="auth-guard-unlock"]').click();
+          await row.waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+        }
+      }
+      const emailGuardLeft = await adminPage
+        .locator(`[data-testid="auth-guard-row"][data-bucket-key="email:${syntheticEmail}"]`)
+        .count();
+      const ipGuardLeft = await adminPage
+        .locator('[data-testid="auth-guard-row"][data-bucket-key="ip:unknown"]')
+        .count();
+      record(
+        "auth security",
+        "synthetic lockout guard rows are cleaned up through the admin UI",
+        emailGuardLeft === 0 && ipGuardLeft === 0,
+        `emailLeft=${emailGuardLeft} ipLeft=${ipGuardLeft}`,
+      );
+
+      // ---- 5. active sessions management on /account ----------------------
+      const otherContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const otherPage = await otherContext.newPage();
+      try {
+        await otherPage.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+        await settle(otherPage);
+        await otherPage.locator('form input[type="email"]').first().fill(ADMIN_EMAIL);
+        await otherPage.locator('form input[data-testid="login-password"]').first().fill(adminPassword);
+        await otherPage.locator('form button[type="submit"]').first().click();
+        await otherPage.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 }).catch(() => {});
+
+        await adminPage.goto(`${BASE}/account`, { waitUntil: "domcontentloaded" });
+        await settle(adminPage);
+        await adminPage.waitForSelector('[data-testid="security-overview"]', { timeout: 12000 }).catch(() => {});
+        await adminPage
+          .waitForFunction(() => document.querySelectorAll('[data-testid="account-session-row"]').length >= 2, null, {
+            timeout: 12000,
+          })
+          .catch(() => {});
+        const overviewText = (await adminPage.locator('[data-testid="security-overview"]').innerText().catch(() => "")).replace(/\s+/g, " ");
+        record(
+          "auth security",
+          "account security overview shows verification, password, sessions and last sign-in",
+          /Security overview/i.test(overviewText) &&
+            /Email verified/i.test(overviewText) &&
+            /Password set/i.test(overviewText) &&
+            /Active sessions/i.test(overviewText) &&
+            /Last sign-in/i.test(overviewText),
+          overviewText.slice(0, 160),
+        );
+        const sessionRows = () => adminPage.locator('[data-testid="account-session-row"]').count();
+        const currentRows = await adminPage.locator('[data-testid="account-session-row"][data-current="true"]').count();
+        const currentBadge = await adminPage.locator('[data-testid="account-session-current"]').count();
+        record(
+          "auth security",
+          "current device session is highlighted as This device",
+          currentRows === 1 && currentBadge >= 1,
+          `currentRows=${currentRows} badge=${currentBadge}`,
+        );
+
+        const beforeCount = await sessionRows();
+        const otherRow = adminPage.locator('[data-testid="account-session-row"][data-current="false"]').first();
+        await otherRow.locator('[data-testid="account-session-revoke"]').click();
+        await adminPage
+          .waitForFunction(
+            (n) => document.querySelectorAll('[data-testid="account-session-row"]').length === n - 1,
+            beforeCount,
+            { timeout: 10000 },
+          )
+          .catch(() => {});
+        const afterCount = await sessionRows();
+        record(
+          "auth security",
+          "revoking one other session removes it from the list",
+          beforeCount >= 2 && afterCount === beforeCount - 1,
+          `${beforeCount} -> ${afterCount}`,
+        );
+
+        const revokeAll = adminPage.locator('[data-testid="account-sessions-revoke-others"]');
+        if ((await revokeAll.count()) > 0) {
+          await revokeAll.click();
+          await adminPage
+            .waitForFunction(() => document.querySelectorAll('[data-testid="account-session-row"]').length === 1, null, {
+              timeout: 10000,
+            })
+            .catch(() => {});
+        }
+        const remaining = await sessionRows();
+        const currentStill = await adminPage.locator('[data-testid="account-session-row"][data-current="true"]').count();
+        record(
+          "auth security",
+          "sign out all other devices leaves only the current session",
+          remaining === 1 && currentStill === 1,
+          `remaining=${remaining} current=${currentStill}`,
+        );
+
+        const otherSession = await otherPage.evaluate(async () => {
+          const res = await fetch("/api/auth/get-session", { credentials: "include" });
+          const body = await res.json().catch(() => null);
+          return body?.user?.email ?? null;
+        });
+        record(
+          "auth security",
+          "revoked other device session is actually invalid",
+          otherSession === null,
+          `otherSession=${String(otherSession)}`,
+        );
+
+        // Changing password with a weak password is rejected server-side.
+        const passwordCard = adminPage.locator('[data-testid="card-password"]');
+        await passwordCard.locator('[data-testid="account-current-password"]').fill(adminPassword);
+        await passwordCard.locator('[data-testid="account-new-password"]').fill("password123");
+        await passwordCard.locator('button[type="submit"]').click();
+        await passwordCard.locator('[data-testid="form-error"]').waitFor({ timeout: 10000 }).catch(() => {});
+        const passwordError = (await passwordCard.locator('[data-testid="form-error"]').innerText().catch(() => "")).trim();
+        record(
+          "auth security",
+          "changing password rejects a weak/common password",
+          /too common|太常见/i.test(passwordError),
+          passwordError.slice(0, 140),
+        );
+      } catch (err) {
+        record("auth security", "account session management", false, err.message.slice(0, 160));
+      } finally {
+        await otherContext.close();
+      }
+
+      record(
+        "auth security",
+        "admin auth pages stay console clean",
+        adminErrors.length === 0,
+        [...new Set(adminErrors)].slice(0, 2).join(" | ").slice(0, 160),
+      );
+    } catch (err) {
+      record("auth security", "admin lockout + account checks", false, err.message.slice(0, 160));
+    }
+  }
+
+  // ---- 6. mobile 390x844 overflow + console clean --------------------------
+  {
+    const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobilePage = await mobileContext.newPage();
+    const mobileErrors = [];
+    mobilePage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && mobileErrors.push(m.text()));
+    mobilePage.on("pageerror", (e) => mobileErrors.push(`pageerror: ${e.message}`));
+    try {
+      for (const path of ["/login", "/forgot-password"]) {
+        await mobilePage.goto(`${BASE}${path}?lang=en`, { waitUntil: "domcontentloaded" });
+        await settle(mobilePage);
+        await mobilePage.waitForTimeout(300);
+        const metrics = await mobilePage.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          bodyScrollWidth: document.body.scrollWidth,
+        }));
+        record(
+          "auth security",
+          `mobile 390x844 ${path} has no horizontal overflow`,
+          metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth,
+          `scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} bodyScrollWidth=${metrics.bodyScrollWidth}`,
+        );
+      }
+      record(
+        "auth security",
+        "mobile login/forgot pages have 0 console errors",
+        mobileErrors.length === 0,
+        [...new Set(mobileErrors)].slice(0, 2).join(" | ").slice(0, 160),
+      );
+    } catch (err) {
+      record("auth security", "mobile anonymous auth layout", false, err.message.slice(0, 160));
+    } finally {
+      await mobileContext.close();
+    }
+  }
+
+  if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+    const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobilePage = await mobileContext.newPage();
+    const mobileErrors = [];
+    mobilePage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && mobileErrors.push(m.text()));
+    mobilePage.on("pageerror", (e) => mobileErrors.push(`pageerror: ${e.message}`));
+    try {
+      await mobilePage.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+      await settle(mobilePage);
+      await mobilePage.locator('form input[type="email"]').first().fill(ADMIN_EMAIL);
+      await mobilePage.locator('form input[data-testid="login-password"]').first().fill(adminPassword);
+      await mobilePage.locator('form button[type="submit"]').first().click();
+      await mobilePage.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 }).catch(() => {});
+      await mobilePage.goto(`${BASE}/account?lang=en`, { waitUntil: "domcontentloaded" });
+      await settle(mobilePage);
+      await mobilePage.waitForSelector('[data-testid="security-overview"]', { timeout: 12000 }).catch(() => {});
+      await mobilePage.waitForTimeout(500);
+      const metrics = await mobilePage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+      }));
+      record(
+        "auth security",
+        "mobile 390x844 /account has no horizontal overflow",
+        metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth,
+        `scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} bodyScrollWidth=${metrics.bodyScrollWidth}`,
+      );
+      record(
+        "auth security",
+        "mobile /account has 0 console errors",
+        mobileErrors.length === 0,
+        [...new Set(mobileErrors)].slice(0, 2).join(" | ").slice(0, 160),
+      );
+    } catch (err) {
+      record("auth security", "mobile account layout", false, err.message.slice(0, 160));
+    } finally {
+      await mobileContext.close();
+    }
+  }
+
+  if (adminContext) await adminContext.close();
+}
+
 // ================================================ 10b. ended contests hidden
 
 async function suitePublicVisibility() {
@@ -1557,11 +2018,13 @@ async function suiteSubmission(browser) {
   adminPage.on("pageerror", (e) => adminErrors.push(`pageerror: ${e.message}`));
   try {
     await adminPage.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-    await adminPage.waitForTimeout(1500);
+    await settle(adminPage);
     await adminPage.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
     await adminPage.locator('input[type="password"]').first().fill(activeAdminPassword ?? ADMIN_PASSWORD);
     await adminPage.locator('button[type="submit"]').first().click();
-    await adminPage.waitForTimeout(3000);
+    await adminPage
+      .waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 })
+      .catch(() => {});
 
     await adminPage.goto(`${BASE}/admin-console/feedback?status=new`, { waitUntil: "domcontentloaded" });
     await settle(adminPage);
@@ -1860,11 +2323,13 @@ async function suiteSources(browser) {
       skip("sources", "console", "ATLAS_E2E_ADMIN_EMAIL / ATLAS_E2E_ADMIN_PASSWORD not set");
     } else {
       await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(1500);
+      await settle(page);
       await page.locator('input[type="email"], input[name="email"]').first().fill(ADMIN_EMAIL);
       await page.locator('input[type="password"]').first().fill(activeAdminPassword ?? ADMIN_PASSWORD);
       await page.locator('button[type="submit"]').first().click();
-      await page.waitForTimeout(3000);
+      await page
+        .waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 })
+        .catch(() => {});
 
       await page.goto(`${BASE}/admin-console/sources`, { waitUntil: "domcontentloaded", timeout: 30000 });
       await settle(page);
@@ -3003,6 +3468,7 @@ async function communitySessionReady(page, timeout = 10000) {
 
 async function communitySignIn(page, email, password) {
   await page.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+  await settle(page);
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(800);
   await page.locator('form input[type="email"]').first().fill(email);
@@ -3018,6 +3484,7 @@ async function communitySignIn(page, email, password) {
 
 async function communitySignUpOrIn(page, name, email, password) {
   await page.goto(`${BASE}/login?lang=en`, { waitUntil: "domcontentloaded" });
+  await settle(page);
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(800);
   const toggle = page.getByRole("button", { name: "Create account" }).first();
@@ -3028,6 +3495,8 @@ async function communitySignUpOrIn(page, name, email, password) {
     if ((await nameInput.count()) > 0) await nameInput.fill(name);
     await page.locator('form input[type="email"]').first().fill(email);
     await page.locator('form input[type="password"]').first().fill(password);
+    const confirmInput = page.locator('form input[data-testid="signup-confirm"]').first();
+    if ((await confirmInput.count()) > 0) await confirmInput.fill(password);
     await page.locator('form button[type="submit"]').first().click();
     try {
       await page.waitForFunction(() => !location.pathname.startsWith("/login"), null, { timeout: 12000 });
@@ -3700,6 +4169,7 @@ try {
   await suiteSignedIn(browser);
   await suitePasswordReset(browser);
   await suiteAdmin(browser);
+  await suiteAuthSecurity(browser);
   await suiteSubmission(browser);
   await suiteFeeds();
   await suiteTrust();
