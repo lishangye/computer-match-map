@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { authEnabled, signOut } from "./client";
+import { useI18n } from "@/lib/i18n";
 import { resolveSignInGateState } from "./sign-in-gate";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
 
@@ -64,11 +65,12 @@ export function SignInGate({
  */
 export function UserButton() {
   const user = useCurrentUser();
+  const { t } = useI18n();
   // Sign-out can take a moment (and can fail if the network drops), so the
   // control shows it is working and cannot be fired twice.
   const [signingOut, setSigningOut] = useState(false);
   if (!user) return null;
-  const label = user.displayName ?? user.primaryEmail ?? "Account";
+  const label = user.displayName ?? user.primaryEmail ?? t.navAccount;
   return (
     <div className="flex items-center gap-2">
       {user.profileImageUrl ? (
@@ -94,7 +96,7 @@ export function UserButton() {
           }}
           className="cursor-pointer text-sm underline-offset-4 opacity-70 hover:underline disabled:cursor-wait disabled:no-underline"
         >
-          {signingOut ? "Signing out…" : "Sign out"}
+          {signingOut ? t.signingOut : t.signOut}
         </button>
       )}
     </div>
