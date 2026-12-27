@@ -105,7 +105,7 @@ src/
   lib/              # auth, contests store, agent auth, admin functions, db
   components/       # UI pieces
   i18n/             # bilingual UI dictionary
-migrations/         # 0001_auth … 0010_contest_submissions
+migrations/         # 0001_auth … 0012_auth_security
 docs/               # project documentation
 scripts/            # migrate, migration-plan, sign-out-plan, auth-config tests
 ```
