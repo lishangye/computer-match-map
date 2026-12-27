@@ -11,6 +11,7 @@ const links = [
   { to: "/", key: "navHome" },
   { to: "/contest", key: "navContests" },
   { to: "/calendar", key: "navCalendar" },
+  { to: "/teams", key: "navTeams" },
   { to: "/archive", key: "navArchive" },
   { to: "/submit", key: "navSubmit" },
   { to: "/about", key: "navAbout" },
@@ -204,6 +205,9 @@ export function Shell({ children }: { children: ReactNode }) {
           <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
             <Link to="/archive" search={{ lang }} className="hover:text-fg">
               {t.navArchive}
+            </Link>
+            <Link to="/teams" search={{ lang }} className="hover:text-fg" data-testid="footer-teams">
+              {t.navTeams}
             </Link>
             <Link to="/submit" search={{ lang }} className="hover:text-fg">
               {t.navSubmit}

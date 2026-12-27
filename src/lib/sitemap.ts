@@ -14,6 +14,7 @@ export function sitemapPaths(contests: readonly Pick<Contest, "slug">[]): string
     "/archive",
     "/about",
     "/closing-soon",
+    "/teams",
     "/ai",
     "/cash-prizes",
     "/online",

@@ -51,6 +51,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           "/online",
           "/open-to-all",
           "/sources",
+          "/teams",
         ]);
         if (catalogLastmod) {
           for (const entry of entries) {

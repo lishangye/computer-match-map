@@ -15,6 +15,7 @@ const nav = [
   { to: "/admin-console/sources", label: "源头 Sources" },
   { to: "/admin-console/notices", label: "公告 Notices" },
   { to: "/admin-console/feedback", label: "纠错 Feedback" },
+  { to: "/admin-console/community", label: "社区 Community" },
   { to: "/admin-console/favorites", label: "收藏 Favorites" },
   { to: "/admin-console/users", label: "用户 Users" },
   { to: "/admin-console/sessions", label: "会话 Sessions" },
