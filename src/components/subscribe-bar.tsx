@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, Copy } from "lucide-react";
 import { buildFeedLinks } from "@/lib/calendar-links";
+import { downloadIcsLink, isSameOriginUrl } from "@/lib/calendar-download";
+import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
@@ -48,6 +50,7 @@ export function SubscribeBar({ origin = "", className }: Props) {
   const { lang, t } = useI18n();
   const [clientOrigin, setClientOrigin] = useState("");
   const [copied, setCopied] = useState(false);
+  const star = useStarInvite();
 
   useEffect(() => {
     if (!origin) setClientOrigin(window.location.origin);
@@ -64,7 +67,26 @@ export function SubscribeBar({ origin = "", className }: Props) {
     void copyText(links.ics).then((ok) => {
       if (!ok) return;
       setCopied(true);
+      star.notify();
       window.setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  const onDownloadIcs = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !isSameOriginUrl(links.ics)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    void downloadIcsLink(links.ics, `atlas-${lang}.ics`).then((ok) => {
+      if (ok) star.notify();
     });
   };
 
@@ -114,7 +136,13 @@ export function SubscribeBar({ origin = "", className }: Props) {
         >
           {t.calendarOutlook}
         </a>
-        <a href={links.ics} download data-testid="subscribe-ics" className={action}>
+        <a
+          href={links.ics}
+          download
+          onClick={onDownloadIcs}
+          data-testid="subscribe-ics"
+          className={action}
+        >
           {t.downloadIcs}
         </a>
         <button
@@ -127,6 +155,7 @@ export function SubscribeBar({ origin = "", className }: Props) {
           {copied ? t.calendarCopied : t.calendarCopyLink}
         </button>
       </div>
+      <StarInvite invite={star} className="mt-3" />
     </section>
   );
 }

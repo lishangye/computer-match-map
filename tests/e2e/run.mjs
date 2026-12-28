@@ -4284,6 +4284,370 @@ async function suiteAgentPersonal() {
   record("agent", "health indexes the new resources", ["/api/agent/v1/favorites", "/api/agent/v1/notes", "/api/agent/v1/reminders", "/api/agent/v1/notices", "/api/agent/v1/feedback"].every((p) => paths.includes(p)), JSON.stringify(paths).slice(0, 200));
 }
 
+// ============================================ star invite after calendar success
+
+async function suiteStarInvite(browser) {
+  group("star invite");
+  const REPO = "https://github.com/lishangye/computer-match-map";
+
+  const makeContext = async ({ viewport = { width: 1440, height: 900 }, clipboard = "ok" } = {}) => {
+    const context = await browser.newContext({ viewport, acceptDownloads: true });
+    await context.route(/https:\/\/(calendar\.google\.com|outlook\.live\.com)\//, (route) => route.abort());
+    await context.addInitScript((mode) => {
+      const writeText = async (text) => {
+        if (mode === "ok") {
+          window.__atlasCopiedText = text;
+          return;
+        }
+        throw new Error("clipboard denied");
+      };
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+      });
+      Object.defineProperty(Document.prototype, "execCommand", {
+        value: () => false,
+        configurable: true,
+      });
+    }, clipboard);
+    return context;
+  };
+
+  for (const lang of ["en", "zh"]) {
+    const copiedLabel = lang === "en" ? "Copied" : "已复制";
+    const copyLabel = lang === "en" ? "Copy link" : "复制链接";
+
+    // ---- success + repeated clicks + dismiss persists ---------------------
+    const context = await makeContext({ clipboard: "ok" });
+    const page = await context.newPage();
+    try {
+      await page.goto(`${BASE}/?lang=${lang}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const copy = page.locator('[data-testid="subscribe-copy"]');
+      const invite = page.locator('[data-testid="star-invite"]');
+      await copy.waitFor({ timeout: 15000 });
+      await copy.click();
+      await invite.waitFor({ state: "visible", timeout: 8000 });
+      const link = invite.locator('[data-testid="star-invite-link"]');
+      const href = await link.getAttribute("href");
+      const rel = await link.getAttribute("rel");
+      const target = await link.getAttribute("target");
+      const inviteText = (await invite.innerText()).replace(/\s+/g, " ");
+      const copied = await page.evaluate(() => window.__atlasCopiedText);
+      record(
+        "star invite",
+        `copy success (${lang}) shows one safe Star invite`,
+        (await invite.count()) === 1 &&
+          (await copy.innerText()).trim() === copiedLabel &&
+          (await link.innerText()).trim().length > 0 &&
+          href === REPO &&
+          target === "_blank" &&
+          (rel ?? "").includes("noreferrer") &&
+          (rel ?? "").includes("noopener") &&
+          !(href ?? "").includes("?") &&
+          /Star/i.test(inviteText) &&
+          typeof copied === "string" &&
+          copied.includes("/api/ics"),
+        `text=${inviteText.slice(0, 90)} href=${href}`,
+      );
+
+      await copy.click();
+      await page.waitForTimeout(300);
+      record(
+        "star invite",
+        `repeated copy success (${lang}) keeps a single invite row`,
+        (await invite.count()) === 1,
+        `count=${await invite.count()}`,
+      );
+
+      await page.locator('[data-testid="star-invite-dismiss"]').click();
+      await page.waitForTimeout(150);
+      record("star invite", `dismiss hides the invite (${lang})`, (await invite.count()) === 0);
+      await copy.click();
+      await page.waitForTimeout(500);
+      record(
+        "star invite",
+        `dismissed invite does not reappear (${lang})`,
+        (await invite.count()) === 0,
+      );
+
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      await page.locator('[data-testid="subscribe-copy"]').click();
+      await page.waitForTimeout(500);
+      record(
+        "star invite",
+        `dismissal persists after reload (${lang})`,
+        (await page.locator('[data-testid="star-invite"]').count()) === 0,
+      );
+    } catch (err) {
+      record("star invite", `success copy flow (${lang})`, false, err.message.slice(0, 160));
+    } finally {
+      await context.close();
+    }
+
+    // ---- clipboard failure must not show success --------------------------
+    const failContext = await makeContext({ clipboard: "fail" });
+    const failPage = await failContext.newPage();
+    try {
+      await failPage.goto(`${BASE}/?lang=${lang}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(failPage);
+      const copy = failPage.locator('[data-testid="subscribe-copy"]');
+      await copy.waitFor({ timeout: 15000 });
+      await copy.click();
+      await failPage.waitForTimeout(700);
+      record(
+        "star invite",
+        `clipboard failure shows no invite or copied state (${lang})`,
+        (await failPage.locator('[data-testid="star-invite"]').count()) === 0 &&
+          (await copy.innerText()).trim() === copyLabel &&
+          (await failPage.evaluate(() => window.localStorage.getItem("atlas-star-invite-dismissed"))) === null,
+        `copy=${(await copy.innerText()).trim()}`,
+      );
+    } catch (err) {
+      record("star invite", `failure copy flow (${lang})`, false, err.message.slice(0, 160));
+    } finally {
+      await failContext.close();
+    }
+  }
+
+  // ---- verified .ics download, failed download, third-party links ----------
+  const icsContext = await makeContext();
+  const icsPage = await icsContext.newPage();
+  try {
+    await icsPage.goto(`${BASE}/?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(icsPage);
+    const [download] = await Promise.all([
+      icsPage.waitForEvent("download", { timeout: 15000 }),
+      icsPage.locator('[data-testid="subscribe-ics"]').click(),
+    ]);
+    const file = join(DOWNLOADS, `star-${download.suggestedFilename()}`);
+    await download.saveAs(file);
+    const body = await readFile(file, "utf8");
+    const invite = icsPage.locator('[data-testid="star-invite"]');
+    await invite.waitFor({ state: "visible", timeout: 8000 });
+    record(
+      "star invite",
+      "verified .ics download shows the invite once",
+      body.startsWith("BEGIN:VCALENDAR") &&
+        body.includes("BEGIN:VEVENT") &&
+        (await invite.count()) === 1,
+      `file=${download.suggestedFilename()}`,
+    );
+
+    const popupPromise = icsContext.waitForEvent("page", { timeout: 1200 }).catch(() => null);
+    await icsPage.locator('[data-testid="subscribe-google"]').click();
+    const popup = await popupPromise;
+    await popup?.close();
+    await icsPage.waitForTimeout(250);
+    record(
+      "star invite",
+      "opening a third-party calendar keeps the invite count at one",
+      (await invite.count()) === 1,
+      `count=${await invite.count()}`,
+    );
+  } catch (err) {
+    record("star invite", ".ics download flow", false, err.message.slice(0, 160));
+  } finally {
+    await icsContext.close();
+  }
+
+  const icsFailContext = await makeContext();
+  const icsFailPage = await icsFailContext.newPage();
+  try {
+    await icsFailContext.route("**/api/ics**", (route) =>
+      route.fulfill({ status: 500, contentType: "text/plain", body: "calendar unavailable" }),
+    );
+    await icsFailPage.goto(`${BASE}/?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(icsFailPage);
+    let downloaded = false;
+    icsFailPage.on("download", () => {
+      downloaded = true;
+    });
+    await icsFailPage.locator('[data-testid="subscribe-ics"]').click();
+    await icsFailPage.waitForTimeout(700);
+    record(
+      "star invite",
+      "failed .ics response shows no invite and triggers no download",
+      !downloaded && (await icsFailPage.locator('[data-testid="star-invite"]').count()) === 0,
+      `downloaded=${downloaded}`,
+    );
+  } catch (err) {
+    record("star invite", ".ics failure flow", false, err.message.slice(0, 160));
+  } finally {
+    await icsFailContext.close();
+  }
+
+  const externalContext = await makeContext();
+  const externalPage = await externalContext.newPage();
+  try {
+    await externalPage.goto(`${BASE}/?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(externalPage);
+    const popupPromise = externalContext.waitForEvent("page", { timeout: 1200 }).catch(() => null);
+    await externalPage.locator('[data-testid="subscribe-outlook"]').click();
+    const popup = await popupPromise;
+    await popup?.close();
+    await externalPage.waitForTimeout(250);
+    record(
+      "star invite",
+      "opening Outlook does not show the invite",
+      (await externalPage.locator('[data-testid="star-invite"]').count()) === 0,
+    );
+  } catch (err) {
+    record("star invite", "third-party calendar flow", false, err.message.slice(0, 160));
+  } finally {
+    await externalContext.close();
+  }
+
+  // ---- saved-list exports and failure --------------------------------------
+  const exportContext = await makeContext();
+  const exportPage = await exportContext.newPage();
+  try {
+    await exportPage.goto(`${BASE}/contest?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(exportPage);
+    const firstSave = exportPage.locator("main button[aria-pressed][data-slug]").first();
+    await firstSave.waitFor({ timeout: 15000 });
+    await firstSave.click();
+    await exportPage.waitForTimeout(400);
+    await exportPage.goto(`${BASE}/saved?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(exportPage);
+    const [dl] = await Promise.all([
+      exportPage.waitForEvent("download", { timeout: 15000 }),
+      exportPage.locator('[data-testid="saved-download-ics"]').click(),
+    ]);
+    record(
+      "star invite",
+      "saved-list .ics export shows the invite",
+      dl.suggestedFilename().endsWith(".ics") &&
+        (await exportPage.locator('[data-testid="star-invite"]').count()) === 1,
+      dl.suggestedFilename(),
+    );
+    await exportPage.locator('[data-testid="star-invite-dismiss"]').click();
+    await exportPage.locator('[data-testid="saved-export-json"]').click();
+    await exportPage.waitForTimeout(300);
+    record(
+      "star invite",
+      "saved-list JSON export also respects a dismissed invite",
+      (await exportPage.locator('[data-testid="star-invite"]').count()) === 0,
+    );
+  } catch (err) {
+    record("star invite", "saved export success flow", false, err.message.slice(0, 160));
+  } finally {
+    await exportContext.close();
+  }
+
+  const exportFailContext = await makeContext();
+  const exportFailPage = await exportFailContext.newPage();
+  try {
+    await exportFailPage.goto(`${BASE}/contest?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(exportFailPage);
+    const firstSave = exportFailPage.locator("main button[aria-pressed][data-slug]").first();
+    await firstSave.waitFor({ timeout: 15000 });
+    await firstSave.click();
+    await exportFailPage.waitForTimeout(400);
+    await exportFailPage.goto(`${BASE}/saved?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(exportFailPage);
+    await exportFailPage.evaluate(() => {
+      URL.createObjectURL = () => {
+        throw new Error("blob unavailable");
+      };
+    });
+    await exportFailPage.locator('[data-testid="saved-download-ics"]').click();
+    await exportFailPage.waitForTimeout(500);
+    record(
+      "star invite",
+      "failed export generation shows no invite",
+      (await exportFailPage.locator('[data-testid="star-invite"]').count()) === 0,
+    );
+  } catch (err) {
+    record("star invite", "saved export failure flow", false, err.message.slice(0, 160));
+  } finally {
+    await exportFailContext.close();
+  }
+
+  // ---- contest timeline export --------------------------------------------
+  const contestContext = await makeContext();
+  const contestPage = await contestContext.newPage();
+  try {
+    await contestPage.goto(`${BASE}/contest/lanqiao?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(contestPage);
+    const [dl] = await Promise.all([
+      contestPage.waitForEvent("download", { timeout: 15000 }),
+      contestPage.getByRole("button", { name: "导出全部节点" }).click(),
+    ]);
+    const file = join(DOWNLOADS, `star-contest-${dl.suggestedFilename()}`);
+    await dl.saveAs(file);
+    const body = await readFile(file, "utf8");
+    record(
+      "star invite",
+      "contest timeline export shows the invite after a real .ics is produced",
+      body.startsWith("BEGIN:VCALENDAR") &&
+        (await contestPage.locator('[data-testid="star-invite"]').count()) === 1,
+      dl.suggestedFilename(),
+    );
+  } catch (err) {
+    record("star invite", "contest export flow", false, err.message.slice(0, 160));
+  } finally {
+    await contestContext.close();
+  }
+
+  // ---- 390px mobile + keyboard --------------------------------------------
+  const mobileContext = await makeContext({ viewport: { width: 390, height: 844 }, clipboard: "ok" });
+  const mobilePage = await mobileContext.newPage();
+  try {
+    await mobilePage.goto(`${BASE}/?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(mobilePage);
+    const copy = mobilePage.locator('[data-testid="subscribe-copy"]');
+    await copy.waitFor({ timeout: 15000 });
+    await copy.focus();
+    await mobilePage.keyboard.press("Enter");
+    const invite = mobilePage.locator('[data-testid="star-invite"]');
+    await invite.waitFor({ state: "visible", timeout: 8000 });
+    const layout = await mobilePage.evaluate(() => {
+      const node = document.querySelector('[data-testid="star-invite"]');
+      const rect = node?.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+        innerWidth: window.innerWidth,
+        left: rect?.left ?? -1,
+        right: rect?.right ?? -1,
+      };
+    });
+    record(
+      "star invite",
+      "390px mobile invite fits without horizontal overflow or clipping",
+      layout.scrollWidth <= layout.innerWidth &&
+        layout.bodyScrollWidth <= layout.innerWidth &&
+        layout.left >= 0 &&
+        layout.right <= layout.innerWidth + 1,
+      JSON.stringify(layout),
+    );
+    await mobilePage.keyboard.press("Tab");
+    const focusedLink = await mobilePage.evaluate(
+      () => document.activeElement?.getAttribute("data-testid") ?? "",
+    );
+    await mobilePage.keyboard.press("Tab");
+    const focusedDismiss = await mobilePage.evaluate(
+      () => document.activeElement?.getAttribute("data-testid") ?? "",
+    );
+    await mobilePage.keyboard.press("Enter");
+    await mobilePage.waitForTimeout(200);
+    record(
+      "star invite",
+      "keyboard can reach the GitHub link and dismiss the invite",
+      focusedLink === "star-invite-link" &&
+        focusedDismiss === "star-invite-dismiss" &&
+        (await mobilePage.locator('[data-testid="star-invite"]').count()) === 0,
+      `link=${focusedLink} dismiss=${focusedDismiss}`,
+    );
+  } catch (err) {
+    record("star invite", "mobile keyboard flow", false, err.message.slice(0, 160));
+  } finally {
+    await mobileContext.close();
+  }
+}
+
 const started = Date.now();
 await mkdir(SHOTS, { recursive: true });
 // Clear prior exports so a round-trip cannot pass on a stale file.
@@ -4329,6 +4693,7 @@ try {
   await suiteSources(browser);
   await suiteReminders();
   await suitePackageA(browser);
+  await suiteStarInvite(browser);
   await suitePackageB(browser);
   await suitePackageC(browser);
   await suiteAgentPersonal();
