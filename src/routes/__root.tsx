@@ -2,7 +2,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Contest, Lang } from "@/data/types";
 import { AuthProvider } from "@/lib/auth/provider";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider, langFromSearchStr } from "@/lib/i18n";
 import { dictionary } from "@/i18n/dictionary";
 import { AtlasProvider } from "@/lib/atlas-state";
 import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
@@ -39,8 +39,7 @@ export const Route = createRootRoute({
   }): Promise<{ catalog: Contest[] | null; hiddenSlugs: string[]; origin: string; initialLang: Lang }> => {
     // Read `?lang` on the server too, so the SSR body and <html lang> match the
     // URL before hydration instead of flashing the default language first.
-    const queryLang = new URLSearchParams(location.searchStr).get("lang");
-    const initialLang: Lang = queryLang === "zh" ? "zh" : "en";
+    const initialLang: Lang = langFromSearchStr(location.searchStr);
     if (location.pathname.startsWith("/api/")) {
       return { catalog: null, hiddenSlugs: [], origin: "", initialLang };
     }

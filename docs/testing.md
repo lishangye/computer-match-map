@@ -23,7 +23,8 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/data/contests.test.ts` | 种子赛事库完整性：slug 唯一且可路由、枚举合法、双语字段非空、日期真实且有序、重叠窗口必须有备注解释、`periodic` 与 `season` 互斥、官网 URL 形态 |
 | `src/i18n/dictionary.test.ts` | 中英叶子路径全等、嵌套 `seo`/`phase` 覆盖、无空串、插值 token 白名单、SEO 标题都带站名 |
 | `src/lib/site.test.ts` | canonical/hreflang 构造、剥 query、**无法被构造路径带离本站**、`SLUG_RE` 拒绝可逃逸路由的输入 |
-| `src/lib/seo.ts` → `seo.test.ts` | 每页唯一 title/description、无 `og:*`、三个 hreflang 齐备、JSON-LD 可解析且 `</` 已转义、`@id` 唯一且挂在页面节点下 |
+| `src/lib/seo.ts` → `seo.test.ts` | 每页唯一 title/description/robots、OG/Twitter 与有效预览图、按语言自指 canonical + zh-CN/en/x-default、查询参数规范化、JSON-LD 安全转义、Event 只收真实有日期比赛阶段（排除报名/工作坊/周期/非法日期）、WebSite/CollectionPage/ItemList/BreadcrumbList |
+| `src/lib/topics.ts` → `topics.test.ts` | 分类/年度专题只由公开未结束数据生成、排除隐藏/结束/周期/无日期赛事、不生成重复 AI 分类、年份只来自真实数据、空专题返回 null |
 | `src/lib/auth/mailer.test.ts` | token 默认脱敏（仅显式 opt-in 才落日志）、未配置/失败/成功三种投递语义、**永不抛异常** |
 | `scripts/auth-config.test.mjs` | 生产 fail-closed 鉴权配置、`BETTER_AUTH_URL` / `trustedOrigins` 规范化，以及 Better Auth 1.7 `trustedProxyHeaders` 反代头解析 |
 | `src/lib/agent/webhook-url.test.ts` | SSRF 防护：云元数据地址、私有段、非 https、URL 内嵌凭证、RFC1918 边界（172.15/172.32 不误伤） |
@@ -52,7 +53,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/lib/admin/source-store.test.ts` | PGLite 集成路径验证数据源按 id 更新（修改 URL 不重复插行） |
 | `scripts/sync-contests.test.mjs` | `data/contests/<slug>.json` 导出/导入往返、幂等、dry-run、保留 `hidden`/`verified_*`/收藏/笔记、拒绝非法 JSON/slug/schema |
 | `src/lib/submission.test.ts` | 站内投稿校验（分类含 `ai`、日期范围、URL、必填项）与一键转正（唯一 slug、来源链接、赛段生成） |
-| `src/lib/archive.test.ts` / `src/lib/sitemap.test.ts` | `/archive` 只收已结束非周期且未隐藏赛事、年份/分类筛选，以及 `sitemap.xml` 包含 `/archive` |
+| `src/lib/archive.test.ts` / `src/lib/sitemap.test.ts` | `/archive` 只收已结束非周期且未隐藏赛事、年份/分类筛选；`sitemap.xml` 双语言逐条自引/互指/x-default、XML 可解析与转义、排除私有/空专题/结束赛事、可靠 lastmod |
 | `scripts/backup-postgres.test.mjs` | `deploy/backup-postgres.sh` 的 `bash -n` 语法检查、`--dry-run` 不落盘、无硬编码密码 |
 
 ## E2E
@@ -74,7 +75,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 
 按运行顺序共 23 个 `suite*`，`tests/e2e/run.mjs` 中 `ROUTES` 为 12 条路由：
 
-`routes render`（12 路由 × 2 视口）、`language default and toggle`、`seo head`（抓 SSR 原文）、`ics feed`、`ended contests hidden publicly`、`mail status`、`agent api`、`rate limiting`、`community comments & teams`、`signed in`（含 `search`）、`password reset`、`admin console`、`auth security`、`ui copy audit`、`contest submissions`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`package A`、`package B`、`package C`、`agent personal api`。
+`routes render`（12 路由 × 2 视口）、`language default and toggle`、`seo head and Chinese/English SSR`（抓 SSR 原文，覆盖全部 sitemap loc 的 200/canonical/hreflang/JSON-LD/内链、专题可发现性、空专题与隐藏/过期详情、真实浏览器语言切换/客户端导航 head 去重/桌面与 390px 移动端）、`ics feed`、`ended contests hidden publicly`、`mail status`、`agent api`、`rate limiting`、`community comments & teams`、`signed in`（含 `search`）、`password reset`、`admin console`、`auth security`、`ui copy audit`、`contest submissions`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`package A`、`package B`、`package C`、`agent personal api`。
 
 管理后台套件覆盖：页面不出现明文引导密码、收藏卡片指向收藏页、公告**可编辑**（且英文正文可见可校对）、列表总数是真实值、审计日志按 `action` 前缀筛选并导出 CSV（带 BOM）、批量操作拒绝空改动、赛段编辑器拒绝假日期并**点名行号**、热度排序预览、备份 JSON 不含账号与会话数据。
 

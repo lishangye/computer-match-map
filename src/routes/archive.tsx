@@ -5,9 +5,12 @@ import { listArchiveContests } from "@/lib/admin/console.functions";
 import { archiveLabel, archiveYears, filterArchive } from "@/lib/archive";
 import { formatRange, timelinePhases } from "@/lib/contest";
 import { resultsCount } from "@/lib/plural";
-import { langOf, seoHead } from "@/lib/seo";
+import { langOf, seoHead, webPageJsonLd } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
 import { useI18n } from "@/lib/i18n";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { dictionary } from "@/i18n/dictionary";
 
 function readSearch(search: Record<string, unknown>): {
   lang?: Lang;
@@ -16,7 +19,7 @@ function readSearch(search: Record<string, unknown>): {
 } {
   const year = Number(search.year);
   return {
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
     year: Number.isInteger(year) && year > 0 ? year : undefined,
     category: typeof search.category === "string" && search.category !== "all" ? search.category : undefined,
   };
@@ -31,13 +34,28 @@ export const Route = createFileRoute("/archive")({
       return { contests: [], ...(await seoOriginLoader()) };
     }
   },
-  head: ({ match, loaderData }) =>
-    seoHead({
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    const dict = dictionary[lang];
+    return seoHead({
       page: "archive",
-      lang: langOf(match.search),
+      lang,
       path: "/archive",
-      origin: loaderData?.origin,
-    }),
+      origin,
+      jsonLd: webPageJsonLd({
+        lang,
+        path: "/archive",
+        name: dict.seo.archive.title,
+        description: dict.seo.archive.desc,
+        origin,
+        breadcrumbs: [
+          { name: dict.navHome, path: "/" },
+          { name: dict.navArchive, path: "/archive" },
+        ],
+      }),
+    });
+  },
   component: ArchivePage,
 });
 
@@ -67,6 +85,12 @@ function ArchivePage() {
 
   return (
     <div className="space-y-6">
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t.navArchive },
+        ]}
+      />
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{t.archiveTitle}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{t.archiveLead}</p>
@@ -108,7 +132,7 @@ function ArchivePage() {
         </label>
         <Link
           to="/archive"
-          search={{ lang }}
+          search={langSearch(lang)}
           className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3 text-sm"
         >
           {t.reset}

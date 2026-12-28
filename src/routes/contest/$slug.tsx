@@ -19,6 +19,8 @@ import { formatPrizeUsd } from "@/lib/prize";
 import { contestForDetail } from "@/lib/catalog-source";
 import { contestJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
+import { Breadcrumbs } from "@/components/breadcrumb";
 import { publicContestBySlug } from "@/lib/admin/console.functions";
 import { getContestSources } from "@/lib/admin/sources.functions";
 import { listContestComments, listTeamPosts } from "@/lib/community.functions";
@@ -30,7 +32,7 @@ import { dictionary } from "@/i18n/dictionary";
 
 export const Route = createFileRoute("/contest/$slug")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
   // `head()` has no React context, so this loader is what makes a per-contest
   // title and JSON-LD possible. The body reads the same row, so the visible
@@ -70,18 +72,35 @@ export const Route = createFileRoute("/contest/$slug")({
     const contest = loaderData?.contest ?? null;
     const brand = dictionary[lang].siteName;
     // `loaderData` is absent when the loader throws `notFound()` (missing,
-    // hidden, or ended contest), but the route still renders a canonical head.
-    // Fall back to the root loader's origin so 404 responses never advertise
-    // the invalid fallback host.
+    // hidden, or ended contest). Render a noindex 404 head without JSON-LD so
+    // hidden/ended records cannot leak into search results, while still using
+    // the root loader's origin for safe absolute links.
     const rootOrigin = (matches[0]?.loaderData as { origin?: string } | undefined)?.origin;
     const origin = loaderData?.origin ?? rootOrigin;
+    const path = `/contest/${params.slug}`;
+    if (!contest) {
+      return seoHead({ page: "notFound", lang, path, origin, noindex: true });
+    }
+    const years = contest.season
+      .map((phase) => phase.start.slice(0, 4))
+      .filter((year) => /^\d{4}$/.test(year))
+      .sort();
+    const yearHint = years.length
+      ? years[0] === years[years.length - 1]
+        ? years[0]!
+        : `${years[0]}–${years[years.length - 1]}`
+      : "";
+    const name = lang === "zh" ? contest.name_zh : contest.name_en;
+    const description =
+      (lang === "zh" ? contest.summary_zh : contest.summary_en).trim() ||
+      dictionary[lang].seo.contest.desc;
     return seoHead({
       page: "contest",
       lang,
-      path: `/contest/${params.slug}`,
-      title: contest ? `${lang === "zh" ? contest.name_zh : contest.name_en} - ${brand}` : brand,
-      description: contest ? (lang === "zh" ? contest.summary_zh : contest.summary_en) : undefined,
-      jsonLd: contest ? contestJsonLd(contest, lang, todayISO(), origin) : undefined,
+      path,
+      title: `${name}${yearHint ? ` ${yearHint}` : ""} · ${brand}`,
+      description,
+      jsonLd: contestJsonLd(contest, lang, todayISO(), origin),
       origin,
     });
   },
@@ -95,7 +114,7 @@ function ContestNotFound() {
     <div className="rounded-card border border-fg/10 bg-surface px-6 py-12">
       <h1 className="text-2xl font-semibold">{t.notFound}</h1>
       <p className="mt-2 text-sm text-muted">{t.notFoundBody}</p>
-      <Link to="/contest" search={{ lang }} className="mt-6 inline-flex h-11 items-center text-sm font-medium text-accent">
+      <Link to="/contest" search={langSearch(lang)} className="mt-6 inline-flex h-11 items-center text-sm font-medium text-accent">
         {t.back}
       </Link>
     </div>
@@ -163,7 +182,14 @@ function ContestDetail() {
   return (
     <article className="space-y-8">
       <div>
-        <Link to="/contest" search={{ lang }} className="text-sm text-accent">
+        <Breadcrumbs
+          items={[
+            { name: t.navHome, path: "/" },
+            { name: t.navContests, path: "/contest" },
+            { name },
+          ]}
+        />
+        <Link to="/contest" search={langSearch(lang)} className="mt-3 inline-flex text-sm text-accent">
           {t.back}
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
@@ -295,6 +321,7 @@ function ContestDetail() {
           ))}
         </ol>
         <p className="mt-3 text-xs text-muted">{t.confirm}</p>
+        <p className="mt-1 text-xs text-muted">{t.timezoneNote}</p>
       </section>
 
       <section>

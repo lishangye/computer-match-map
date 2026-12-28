@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
 import { dictionary, type Dict } from "@/i18n/dictionary";
 
@@ -12,32 +13,53 @@ type I18nValue = {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
-function readInitial(): Lang {
-  if (typeof window === "undefined") return "en";
-  const query = new URLSearchParams(window.location.search).get("lang");
-  if (query === "en" || query === "zh") return query;
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved === "en" || saved === "zh") return saved;
-  return "en";
+// eslint-disable-next-line react-refresh/only-export-components
+export function langFromSearchStr(searchStr: string | undefined): Lang {
+  const query = new URLSearchParams(searchStr ?? "").get("lang");
+  return query === "zh" ? "zh" : "en";
 }
 
+/**
+ * Language is derived from the URL, not from localStorage.
+ *
+ * `?lang=zh` is the Chinese canonical URL and English is the bare path. Reading
+ * a saved preference during mount made the server HTML (English) and the first
+ * client paint (saved Chinese) disagree — and made the same URL render two
+ * different languages to a crawler and a returning reader. The URL wins; the
+ * saved key is kept only as a compatibility write for existing readers.
+ */
 export function I18nProvider({ children, initialLang = "en" }: { children: ReactNode; initialLang?: Lang }) {
-  const [lang, setLangState] = useState<Lang>(initialLang);
+  const location = useRouterState({ select: (state) => state.location });
+  const navigate = useNavigate();
+  const searchStr = location.searchStr;
+  const lang: Lang = searchStr === undefined ? initialLang : langFromSearchStr(searchStr);
 
   useEffect(() => {
-    const next = readInitial();
-    setLangState(next);
-    document.documentElement.lang = next === "zh" ? "zh-CN" : "en";
-  }, []);
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  }, [lang]);
 
-  const setLang = useCallback((next: Lang) => {
-    setLangState(next);
-    localStorage.setItem(STORAGE_KEY, next);
-    document.documentElement.lang = next === "zh" ? "zh-CN" : "en";
-    const url = new URL(window.location.href);
-    url.searchParams.set("lang", next);
-    window.history.replaceState(window.history.state, "", url);
-  }, []);
+  const setLang = useCallback(
+    (next: Lang) => {
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEY, next);
+        } catch {
+          /* private mode / storage disabled: language still follows the URL */
+        }
+      }
+      const params = new URLSearchParams(location.searchStr ?? "");
+      if (next === "zh") params.set("lang", "zh");
+      else params.delete("lang");
+      const search: Record<string, string> = {};
+      for (const [key, value] of params.entries()) search[key] = value;
+      void navigate({
+        to: location.pathname,
+        search: search as never,
+        replace: true,
+      });
+    },
+    [location.pathname, location.searchStr, navigate],
+  );
 
   const value = useMemo<I18nValue>(() => ({ lang, t: dictionary[lang], setLang }), [lang, setLang]);
 

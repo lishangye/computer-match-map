@@ -93,6 +93,32 @@ export function freshnessOf(contest: Pick<Contest, "updatedAt">, today = todayIS
   };
 }
 
+function shanghaiCalendarDay(value: string | undefined): string | null {
+  if (!value) return null;
+  const when = parseUpdatedAt(value);
+  if (!when) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: DEFAULT_CONTEST_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(when);
+}
+
+/**
+ * Reliable calendar-day lastmod for sitemap entries: the latest real write or
+ * human verification stamp on the record, in Asia/Shanghai. Returns null when
+ * neither exists so callers omit `<lastmod>` rather than inventing today.
+ */
+export function lastModifiedOf(
+  contest: Pick<Contest, "updatedAt" | "verifiedAt">,
+): string | null {
+  const days = [shanghaiCalendarDay(contest.updatedAt), shanghaiCalendarDay(contest.verifiedAt)]
+    .filter((day): day is string => Boolean(day))
+    .sort();
+  return days.at(-1) ?? null;
+}
+
 export function formatDay(day: string, lang: Lang): string {
   const [y, m, d] = day.split("-").map(Number);
   if (lang === "zh") return `${y}年${m}月${d}日`;

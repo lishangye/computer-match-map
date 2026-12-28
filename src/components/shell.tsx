@@ -6,6 +6,7 @@ import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { langSearch } from "@/lib/site";
 
 const links = [
   { to: "/", key: "navHome" },
@@ -62,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
     setOpen(false);
     void navigate({
       to: "/contest",
-      search: { q: q.trim() || undefined, lang },
+      search: { q: q.trim() || undefined, ...langSearch(lang) },
     });
   };
 
@@ -70,7 +71,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-bg text-fg">
       <header className="sticky top-0 z-20 border-b border-fg/10 bg-bg/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <Link to="/" search={{ lang }} className="flex items-center gap-2">
+          <Link to="/" search={langSearch(lang)} className="flex items-center gap-2">
             <span className="grid size-9 place-items-center rounded-lg border border-accent/60 text-accent" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6">
                 <rect x="3" y="3" width="18" height="18" rx="3" />
@@ -86,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link
                 key={link.to}
                 to={link.to}
-                search={{ lang }}
+                search={langSearch(lang)}
                 className={cn(
                   "inline-flex h-11 items-center rounded-lg px-3 text-sm",
                   pathname === link.to ? "bg-surface text-fg" : "text-muted hover:text-fg",
@@ -158,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Link
                   key={link.to}
                   to={link.to}
-                  search={{ lang }}
+                  search={langSearch(lang)}
                   onClick={() => setOpen(false)}
                   className="inline-flex h-11 items-center justify-center rounded-lg bg-surface text-sm"
                 >
@@ -184,7 +185,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.id}
                   to="/contest"
-                  search={{ category: item.id, lang }}
+                  search={{ category: item.id, ...langSearch(lang) }}
                   className={cn(
                     "inline-flex h-11 shrink-0 items-center rounded-lg border px-3 text-sm",
                     active ? "border-accent bg-accent text-bg" : "border-fg/15 text-muted hover:text-fg",
@@ -203,16 +204,16 @@ export function Shell({ children }: { children: ReactNode }) {
       <footer className="border-t border-fg/10">
         <div className="mx-auto max-w-6xl space-y-3 px-4 py-6">
           <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
-            <Link to="/archive" search={{ lang }} className="hover:text-fg">
+            <Link to="/archive" search={langSearch(lang)} className="hover:text-fg">
               {t.navArchive}
             </Link>
-            <Link to="/teams" search={{ lang }} className="hover:text-fg" data-testid="footer-teams">
+            <Link to="/teams" search={langSearch(lang)} className="hover:text-fg" data-testid="footer-teams">
               {t.navTeams}
             </Link>
-            <Link to="/submit" search={{ lang }} className="hover:text-fg">
+            <Link to="/submit" search={langSearch(lang)} className="hover:text-fg">
               {t.navSubmit}
             </Link>
-            <Link to="/about" search={{ lang }} className="hover:text-fg">
+            <Link to="/about" search={langSearch(lang)} className="hover:text-fg">
               {t.navAbout}
             </Link>
             <a
@@ -232,11 +233,11 @@ export function Shell({ children }: { children: ReactNode }) {
           >
             <span className="text-xs uppercase tracking-wide text-muted">{t.collectionsFooter}</span>
             {collectionLinks.map((item) => (
-              <Link key={item.to} to={item.to} search={{ lang }} className="hover:text-fg">
+              <Link key={item.to} to={item.to} search={langSearch(lang)} className="hover:text-fg">
                 {t[item.key]}
               </Link>
             ))}
-            <Link to="/sources" search={{ lang }} className="hover:text-fg" data-testid="footer-sources">
+            <Link to="/sources" search={langSearch(lang)} className="hover:text-fg" data-testid="footer-sources">
               {t.navSources}
             </Link>
           </nav>
@@ -286,7 +287,7 @@ function AuthLinks({
       <>
         <Link
           to="/saved"
-          search={{ lang }}
+          search={langSearch(lang)}
           onClick={onNavigate}
           className={cn(item, stacked && "col-span-2", pathname === "/saved" && !stacked && "bg-surface text-fg")}
         >
@@ -295,7 +296,7 @@ function AuthLinks({
         </Link>
         <Link
           to="/login"
-          search={{ lang }}
+          search={langSearch(lang)}
           onClick={onNavigate}
           className={cn(item, stacked && "col-span-2", pathname === "/login" && !stacked && "bg-surface text-fg")}
         >
@@ -317,7 +318,7 @@ function AuthLinks({
         <Link
           key={itemLink.to}
           to={itemLink.to}
-          search={{ lang }}
+          search={langSearch(lang)}
           onClick={onNavigate}
           className={cn(item, pathname === itemLink.to && !stacked && "bg-surface text-fg")}
         >
@@ -350,7 +351,7 @@ function AuthMark({
     return (
       <Link
         to="/login"
-        search={{ lang }}
+        search={langSearch(lang)}
         className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3 text-sm font-medium md:hidden"
       >
         {t.signIn}
@@ -361,7 +362,7 @@ function AuthMark({
   return (
     <Link
       to="/account"
-      search={{ lang }}
+      search={langSearch(lang)}
       aria-label={t.navAccount}
       className="grid size-11 place-items-center overflow-hidden rounded-full bg-accent text-sm font-semibold text-bg"
     >

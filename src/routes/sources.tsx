@@ -10,16 +10,19 @@ import {
 import { getPublicSourcesDashboard } from "@/lib/public-sources.functions";
 import { SOURCE_KINDS, sourceDisplayLabel, sourceHost, sourceKindLabel, type SourceKind, type SourceState } from "@/lib/sources";
 import { formatDay } from "@/lib/contest";
-import { langOf, seoHead } from "@/lib/seo";
+import { langOf, seoHead, webPageJsonLd } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { dictionary } from "@/i18n/dictionary";
 
 const SOURCE_STATES: readonly SourceState[] = ["fresh", "stale", "unchecked", "broken"];
 
 export const Route = createFileRoute("/sources")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
   loader: async (): Promise<{ dashboard: PublicSourcesDashboard; origin: string }> => {
     const originData = await seoOriginLoader();
@@ -29,13 +32,28 @@ export const Route = createFileRoute("/sources")({
       return { dashboard: emptyPublicSourcesDashboard(), ...originData };
     }
   },
-  head: ({ match, loaderData }) =>
-    seoHead({
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    const dict = dictionary[lang];
+    return seoHead({
       page: "sources",
-      lang: langOf(match.search),
+      lang,
       path: "/sources",
-      origin: loaderData?.origin,
-    }),
+      origin,
+      jsonLd: webPageJsonLd({
+        lang,
+        path: "/sources",
+        name: dict.seo.sources.title,
+        description: dict.seo.sources.desc,
+        origin,
+        breadcrumbs: [
+          { name: dict.navHome, path: "/" },
+          { name: dict.navSources, path: "/sources" },
+        ],
+      }),
+    });
+  },
   component: PublicSourcesPage,
 });
 
@@ -72,6 +90,12 @@ function PublicSourcesPage() {
 
   return (
     <div className="min-w-0 space-y-6" data-testid="public-sources-page">
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t.navSources },
+        ]}
+      />
       <header className="min-w-0">
         <h1 className="text-3xl font-semibold tracking-tight">{t.publicSourcesTitle}</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">{t.publicSourcesIntro}</p>
@@ -241,14 +265,14 @@ function PublicSourcesPage() {
         <div className="flex flex-wrap gap-2 text-sm">
           <Link
             to="/submit"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3 text-fg hover:border-accent/50 hover:text-accent"
           >
             {t.publicSourcesSubmitLink}
           </Link>
           <Link
             to="/about"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3 text-fg hover:border-accent/50 hover:text-accent"
           >
             {t.publicSourcesAboutLink}
@@ -336,7 +360,7 @@ function PublicSourceCard({
           <Link
             to="/contest/$slug"
             params={{ slug: source.contestSlug }}
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-block max-w-full break-words text-sm font-semibold text-fg hover:text-accent"
           >
             {contestName}

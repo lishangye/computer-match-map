@@ -37,7 +37,7 @@ npm test
 
 - Contest catalog with filters (category, audience, team/venue format, status, month, search), structured USD prize data (`prize_usd`) with prize filter/sort, and quick filter pills
 - Contest detail pages (rules, focus, awards, season timeline, sites, related contests, `.ics` export)
-- Calendar view and bilingual UI (defaults to English; `localStorage` key `atlas-lang`, or `?lang=zh` / `?lang=en`)
+- Calendar view and bilingual UI (English is the bare canonical URL, Chinese is `?lang=zh`; the URL controls SSR/first paint — see [docs/seo.md](./docs/seo.md))
 - Saves and notes: guests can save contests in `localStorage` (merged into the account on sign-in), with local JSON export/import and `.ics` export on `/saved`; signed-in users also get private notes
 - One-click calendar subscribe (Google, Apple, Outlook, raw `.ics`) and a home-page closing-soon strip
 - Accounts: email/password via Better Auth 1.7 (sign-up, sign-in, password reset, password policy, persistent progressive login lockout, self-service account management with email/password change, active sessions and per-device revoke, data export, account deletion)

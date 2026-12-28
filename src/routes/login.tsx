@@ -15,6 +15,7 @@ import { PasswordChecklist, PasswordInput } from "@/components/password-field";
 import { useI18n } from "@/lib/i18n";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
 
 type LoginSearch = {
   lang?: Lang;
@@ -25,14 +26,20 @@ type LoginSearch = {
 
 export const Route = createFileRoute("/login")({
   validateSearch: (search: Record<string, unknown>): LoginSearch => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
     next: typeof search.next === "string" ? search.next : undefined,
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
     mode: search.mode === "up" || search.mode === "signup" ? "up" : undefined,
   }),
   loader: seoOriginLoader,
   head: ({ match, loaderData }) =>
-    seoHead({ page: "login", lang: langOf(match.search), path: "/login", origin: loaderData?.origin }),
+    seoHead({
+      page: "login",
+      lang: langOf(match.search),
+      path: "/login",
+      origin: loaderData?.origin,
+      robots: "noindex, nofollow",
+    }),
   component: LoginPage,
 });
 
@@ -149,7 +156,7 @@ function LoginPage() {
       <div className="mx-auto max-w-md rounded-card border border-fg/10 bg-surface p-6">
         <h1 className="text-2xl font-semibold">{t.alreadyIn}</h1>
         <p className="mt-2 text-sm text-muted">{user.displayName ?? user.primaryEmail}</p>
-        <Link to="/account" search={{ lang }} className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent">
+        <Link to="/account" search={langSearch(lang)} className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent">
           {t.goAccount}
         </Link>
       </div>
@@ -260,7 +267,7 @@ function LoginPage() {
               <div className="flex justify-end">
                 <Link
                   to="/forgot-password"
-                  search={{ lang }}
+                  search={langSearch(lang)}
                   className="inline-flex min-h-11 items-center text-sm text-muted hover:text-fg"
                 >
                   {t.forgotTitle}

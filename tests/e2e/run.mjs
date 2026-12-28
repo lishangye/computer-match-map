@@ -38,6 +38,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { create as createXml } from "xmlbuilder2";
 
 const BASE = process.env.ATLAS_E2E_BASE ?? "http://127.0.0.1:8080";
 // Relative to this file, not an absolute path: a hardcoded `D:/...` makes the
@@ -256,16 +257,30 @@ async function suiteLanguage(browser) {
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 
   const read = () =>
-    page.evaluate(() => ({
-      htmlLang: document.documentElement.lang,
-      urlLang: new URL(location.href).searchParams.get("lang"),
-      stored: localStorage.getItem("atlas-lang"),
-      heading: document.querySelector("h1")?.innerText?.trim() ?? "",
-      toggle:
-        [...document.querySelectorAll("header button")]
-          .map((button) => (button.textContent ?? "").trim())
-          .find((label) => label === "中文" || label === "English") ?? "",
-    }));
+    page.evaluate(() => {
+      const linkTags = [...document.querySelectorAll("link")];
+      const hrefFor = (rel, hreflang) =>
+        linkTags.find((el) => el.getAttribute("rel") === rel && (!hreflang || el.getAttribute("hreflang") === hreflang))?.getAttribute("href") ?? "";
+      return {
+        htmlLang: document.documentElement.lang,
+        urlLang: new URL(location.href).searchParams.get("lang"),
+        stored: localStorage.getItem("atlas-lang"),
+        heading: document.querySelector("h1")?.innerText?.trim() ?? "",
+        toggle:
+          [...document.querySelectorAll("header button")]
+            .map((button) => (button.textContent ?? "").trim())
+            .find((label) => label === "中文" || label === "English") ?? "",
+        title: document.title,
+        canonical: hrefFor("canonical"),
+        en: hrefFor("alternate", "en"),
+        zh: hrefFor("alternate", "zh-CN"),
+        xDefault: hrefFor("alternate", "x-default"),
+        ogUrl: document.querySelector('meta[property="og:url"]')?.getAttribute("content") ?? "",
+        descriptionCount: document.querySelectorAll('meta[name="description"]').length,
+        canonicalCount: document.querySelectorAll('link[rel="canonical"]').length,
+        verificationCount: document.querySelectorAll('meta[name="google-site-verification"]').length,
+      };
+    });
 
   const waitFor = (lang, headingPart) =>
     page
@@ -288,6 +303,12 @@ async function suiteLanguage(browser) {
       defaultHtml.match(/<html[^>]*>/i)?.[0] ?? "none",
     );
     record("language", "default SSR body renders English", /<h1[^>]*>Contest Atlas<\/h1>/.test(defaultHtml));
+    record(
+      "language",
+      "default SSR canonical is the bare English URL",
+      /<link[^>]*rel="canonical"[^>]*href="[^"]*\/"/i.test(defaultHtml) &&
+        !/rel="canonical"[^>]*\?lang=/i.test(defaultHtml),
+    );
 
     const zhHtml = await fetchText("/?lang=zh");
     record(
@@ -297,6 +318,12 @@ async function suiteLanguage(browser) {
       zhHtml.match(/<html[^>]*>/i)?.[0] ?? "none",
     );
     record("language", "?lang=zh SSR body renders Chinese", /<h1[^>]*>赛图<\/h1>/.test(zhHtml));
+    record(
+      "language",
+      "?lang=zh SSR canonical is the self-referencing Chinese URL",
+      /<link[^>]*rel="canonical"[^>]*href="[^"]*\/\?lang=zh"/i.test(zhHtml),
+      zhHtml.match(/<link[^>]*rel="canonical"[^>]*>/i)?.[0] ?? "none",
+    );
 
     await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
@@ -307,7 +334,8 @@ async function suiteLanguage(browser) {
       state.htmlLang === "en" &&
         state.heading === "Contest Atlas" &&
         state.stored === null &&
-        state.urlLang === null,
+        state.urlLang === null &&
+        state.canonical === `${BASE}/`,
       JSON.stringify(state),
     );
     record("language", "default header toggle offers 中文", state.toggle === "中文", state.toggle);
@@ -317,12 +345,18 @@ async function suiteLanguage(browser) {
     state = await read();
     record(
       "language",
-      "header toggle switches English to Chinese",
+      "header toggle switches English to Chinese and updates the canonical URL",
       toZh &&
         state.htmlLang === "zh-CN" &&
         state.heading.includes("赛图") &&
         state.stored === "zh" &&
-        state.urlLang === "zh",
+        state.urlLang === "zh" &&
+        state.canonical === `${BASE}/?lang=zh` &&
+        state.zh === `${BASE}/?lang=zh` &&
+        state.en === `${BASE}/` &&
+        state.xDefault === `${BASE}/` &&
+        state.ogUrl === `${BASE}/?lang=zh` &&
+        state.title.includes("赛图"),
       JSON.stringify(state),
     );
     record("language", "Chinese header toggle offers English", state.toggle === "English", state.toggle);
@@ -333,52 +367,56 @@ async function suiteLanguage(browser) {
     state = await read();
     record(
       "language",
-      "Chinese survives a reload",
-      reloadZh && state.htmlLang === "zh-CN" && state.heading.includes("赛图") && state.stored === "zh",
+      "Chinese survives a reload through the URL",
+      reloadZh &&
+        state.htmlLang === "zh-CN" &&
+        state.heading.includes("赛图") &&
+        state.urlLang === "zh" &&
+        state.stored === "zh" &&
+        state.canonical === `${BASE}/?lang=zh`,
       JSON.stringify(state),
     );
 
     await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
-    const storedZh = await waitFor("zh-CN", "赛图");
     state = await read();
     record(
       "language",
-      "localStorage Chinese persists without a query",
-      storedZh &&
-        state.htmlLang === "zh-CN" &&
+      "bare URL stays English even when localStorage has Chinese (URL controls first paint)",
+      state.htmlLang === "en" &&
+        state.heading === "Contest Atlas" &&
         state.urlLang === null &&
-        state.heading.includes("赛图") &&
-        state.stored === "zh",
+        state.canonical === `${BASE}/` &&
+        state.title.startsWith("Contest Atlas"),
       JSON.stringify(state),
     );
-
-    await page.getByRole("button", { name: "English", exact: true }).click();
-    const toEn = await waitFor("en", "Contest Atlas");
-    state = await read();
     record(
       "language",
-      "header toggle switches Chinese to English",
-      toEn &&
-        state.htmlLang === "en" &&
-        state.heading === "Contest Atlas" &&
-        state.stored === "en" &&
-        state.urlLang === "en",
+      "localStorage preference does not override the server-rendered language",
+      state.stored === "zh" && state.htmlLang === "en",
       JSON.stringify(state),
     );
 
     await page.evaluate(() => localStorage.setItem("atlas-lang", "zh"));
+    const enRedirect = await fetch(`${BASE}/?lang=en`, { redirect: "manual" });
+    record(
+      "language",
+      "?lang=en canonicalizes/redirects to the bare English URL",
+      enRedirect.status === 301 || enRedirect.status === 302 || enRedirect.status === 307 || enRedirect.status === 308,
+      `status=${enRedirect.status} location=${enRedirect.headers.get("location") ?? "none"}`,
+    );
     await page.goto(`${BASE}/?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
     const queryEn = await waitFor("en", "Contest Atlas");
     state = await read();
     record(
       "language",
-      "?lang=en overrides stored Chinese",
+      "?lang=en renders English with no lang parameter left in the canonical URL",
       queryEn &&
         state.htmlLang === "en" &&
-        state.urlLang === "en" &&
+        state.urlLang === null &&
         state.heading === "Contest Atlas" &&
+        state.canonical === `${BASE}/` &&
         state.stored === "zh",
       JSON.stringify(state),
     );
@@ -395,10 +433,33 @@ async function suiteLanguage(browser) {
         state.htmlLang === "zh-CN" &&
         state.urlLang === "zh" &&
         state.heading.includes("赛图") &&
-        state.stored === "en",
+        state.stored === "en" &&
+        state.canonical === `${BASE}/?lang=zh`,
       JSON.stringify(state),
     );
 
+    await page.getByRole("button", { name: "English", exact: true }).click();
+    const toEn = await waitFor("en", "Contest Atlas");
+    state = await read();
+    record(
+      "language",
+      "header toggle switches Chinese to English and removes ?lang",
+      toEn &&
+        state.htmlLang === "en" &&
+        state.heading === "Contest Atlas" &&
+        state.urlLang === null &&
+        state.stored === "en" &&
+        state.canonical === `${BASE}/` &&
+        state.ogUrl === `${BASE}/`,
+      JSON.stringify(state),
+    );
+
+    record(
+      "language",
+      "language checks keep exactly one description, canonical and verification tag",
+      state.descriptionCount === 1 && state.canonicalCount === 1 && state.verificationCount === 1,
+      `desc=${state.descriptionCount} canonical=${state.canonicalCount} verify=${state.verificationCount}`,
+    );
     record(
       "language",
       "console clean across language checks",
@@ -414,61 +475,265 @@ async function suiteLanguage(browser) {
 
 // ================================================================= 2. SEO head
 
-async function suiteSeo() {
-  group("seo head (raw SSR HTML, as a crawler sees it)");
+function tagAttr(tag, name) {
+  return tag.match(new RegExp(`${name}="([^"]*)"`, "i"))?.[1] ?? "";
+}
+function decodeXml(value) {
+  return value
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+}
+function parseJsonLdBlocks(html) {
+  return [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)].map((match) => {
+    const raw = match[1] ?? "";
+    try {
+      return { raw, parsed: JSON.parse(raw) };
+    } catch {
+      return { raw, parsed: null };
+    }
+  });
+}
+function collectUrlValues(value, out = []) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectUrlValues(item, out);
+  } else if (value && typeof value === "object") {
+    for (const [key, child] of Object.entries(value)) {
+      if (["url", "@id", "item", "urlTemplate"].includes(key) && typeof child === "string") out.push(child);
+      collectUrlValues(child, out);
+    }
+  }
+  return out;
+}
 
-  // Default SSR/head is English; Chinese is opt-in through ?lang=zh.
+const GOOGLE_VERIFICATION = "485HL1yNWUFaMB10KULZ2o8w4y8jVtviQRqeGZ4LeiY";
+
+async function suiteSeo(browser) {
+  group("seo head and Chinese/English SSR (as a crawler sees it)");
+
   const PAGES = [
-    ["/", /^Contest Atlas/],
-    ["/contest", /Contest list/],
-    ["/calendar", /Schedule year/],
-    ["/archive", /Archive/],
-    ["/submit", /Submit a contest/],
-    ["/about", /About/],
-    ["/login", /Sign in/],
-    ["/forgot-password", /Forgot password/],
-    ["/reset-password", /Set a new password/],
-    ["/contest/lanqiao", /Lanqiao Cup/],
+    ["/", /^Contest Atlas/, /^赛图/],
+    ["/contest", /Contest list/, /赛事列表/],
+    ["/calendar", /Schedule year/, /赛程年历/],
+    ["/archive", /Archive/, /历史归档/],
+    ["/submit", /Submit a contest/, /投稿新比赛/],
+    ["/about", /About/, /关于/],
+    ["/sources", /Data sources/, /数据来源/],
+    ["/teams", /Team Up/, /组队大厅/],
+    ["/closing-soon", /closing soon/i, /即将截止/],
+    ["/cash-prizes", /cash prizes/i, /现金奖金/],
+    ["/online", /Online computer contests/, /线上计算机竞赛/],
+    ["/open-to-all", /open to all/i, /不限对象/],
+    ["/contest/lanqiao", /Lanqiao Cup/, /蓝桥杯/],
   ];
-  const titles = new Map();
-  for (const [path, pattern] of PAGES) {
-    const html = await fetchText(path);
-    const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
-    record("seo", `${path} title present and unique-ish`, pattern.test(title), title);
-    record("seo", `${path} title is not a duplicate`, !titles.has(title), `also used by ${titles.get(title) ?? "-"}`);
-    titles.set(title, path);
+  const titles = { en: new Map(), zh: new Map() };
+  const imageCache = new Map();
 
-    record("seo", `${path} html lang is en by default`, /<html[^>]*lang="en"/i.test(html), html.match(/<html[^>]*>/i)?.[0] ?? "no html tag");
+  for (const [path, enPattern, zhPattern] of PAGES) {
+    for (const lang of ["en", "zh"]) {
+      const url = lang === "zh" ? `${BASE}${path === "/" ? "/?lang=zh" : `${path}?lang=zh`}` : `${BASE}${path}`;
+      const res = await fetch(url);
+      const html = await res.text();
+      record("seo", `${path} (${lang}) returns 200`, res.status === 200, `status=${res.status}`);
 
-    const canonical = html.match(/<link[^>]+rel="canonical"[^>]*href="([^"]+)"/i)?.[1];
-    // Canonical must be absolute AND on this origin. A protocol-relative or
-    // off-host canonical is an open invitation to have the site endorse another
-    // domain, which is exactly what a crafted route param used to achieve.
-    record("seo", `${path} canonical is on this origin`, Boolean(canonical && canonical.startsWith(`${BASE}/`)), canonical ?? "none");
-    record("seo", `${path} canonical drops the query`, !/rel="canonical"[^>]*\?/i.test(html), canonical ?? "");
+      const title = decodeXml(html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "");
+      const titlePattern = lang === "zh" ? zhPattern : enPattern;
+      record("seo", `${path} (${lang}) title is natural and unique`, titlePattern.test(title) && !titles[lang].has(title), title);
+      titles[lang].set(title, path);
 
-    const hreflangs = [...html.matchAll(/hreflang="([^"]+)"/gi)].map((m) => m[1]);
-    record("seo", `${path} has zh-CN/en/x-default`, hreflangs.join(",") === "zh-CN,en,x-default", hreflangs.join(",") || "none");
-
-    const linkTags = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]);
-    const hrefFor = (hreflang) => {
-      const tag = linkTags.find(
-        (tag) => /rel="alternate"/i.test(tag) && new RegExp(`hreflang="${hreflang}"`, "i").test(tag),
+      const metaTags = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]);
+      const metaFor = (key, value) => metaTags.find((tag) => new RegExp(`${key}="${value}"`, "i").test(tag)) ?? "";
+      const description = decodeXml(tagAttr(metaFor("name", "description"), "content"));
+      record("seo", `${path} (${lang}) description is present`, description.trim().length > 20, description.slice(0, 80));
+      record(
+        "seo",
+        `${path} (${lang}) html lang matches the URL`,
+        lang === "zh"
+          ? /<html[^>]*lang="zh-CN"/i.test(html)
+          : /<html[^>]*lang="en"/i.test(html),
+        html.match(/<html[^>]*>/i)?.[0] ?? "none",
       );
-      return tag?.match(/href="([^"]+)"/i)?.[1] ?? "";
-    };
-    const enHref = hrefFor("en");
-    const zhHref = hrefFor("zh-CN");
-    const xDefaultHref = hrefFor("x-default");
+
+      const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).find((tag) => /rel="canonical"/i.test(tag)) ?? "";
+      const canonical = tagAttr(canonicalTag, "href");
+      const expectedCanonical = lang === "zh" ? `${BASE}${path === "/" ? "/?lang=zh" : `${path}?lang=zh`}` : `${BASE}${path}`;
+      record(
+        "seo",
+        `${path} (${lang}) canonical is self-referencing and drops tracking/filter params`,
+        canonical === expectedCanonical,
+        `canonical=${canonical || "none"} expected=${expectedCanonical}`,
+      );
+
+      const alternateTags = [...html.matchAll(/<link\b[^>]*>/gi)]
+        .map((m) => m[0])
+        .filter((tag) => /rel="alternate"/i.test(tag) && /hreflang="/i.test(tag));
+      const hreflangs = alternateTags.map((tag) => tagAttr(tag, "hreflang"));
+      const hrefFor = (code) => tagAttr(alternateTags.find((tag) => tagAttr(tag, "hreflang") === code) ?? "", "href");
+      const enUrl = `${BASE}${path}`;
+      const zhUrl = `${BASE}${path === "/" ? "/?lang=zh" : `${path}?lang=zh`}`;
+      record(
+        "seo",
+        `${path} (${lang}) has zh-CN/en/x-default alternates that agree with canonical`,
+        hreflangs.join(",") === "zh-CN,en,x-default" &&
+          hrefFor("zh-CN") === zhUrl &&
+          hrefFor("en") === enUrl &&
+          hrefFor("x-default") === enUrl &&
+          (lang === "zh" ? canonical === zhUrl : canonical === enUrl),
+        `canonical=${canonical} links=${alternateTags.map((tag) => `${tagAttr(tag, "hreflang")}=${tagAttr(tag, "href")}`).join(" ")}`,
+      );
+
+      const ogUrl = tagAttr(metaFor("property", "og:url"), "content");
+      const ogTitle = decodeXml(tagAttr(metaFor("property", "og:title"), "content"));
+      const ogDescription = decodeXml(tagAttr(metaFor("property", "og:description"), "content"));
+      const ogImage = tagAttr(metaFor("property", "og:image"), "content");
+      const twitterCard = tagAttr(metaFor("name", "twitter:card"), "content");
+      const twitterTitle = decodeXml(tagAttr(metaFor("name", "twitter:title"), "content"));
+      const twitterImage = tagAttr(metaFor("name", "twitter:image"), "content");
+      record(
+        "seo",
+        `${path} (${lang}) emits Open Graph and Twitter cards with the same canonical URL`,
+        ogUrl === canonical &&
+          ogTitle === title &&
+          ogDescription === description &&
+          twitterCard === "summary_large_image" &&
+          twitterTitle === title &&
+          twitterImage === ogImage &&
+          /^https?:\/\//.test(ogImage) &&
+          ogImage.startsWith(`${BASE}/`),
+        `ogUrl=${ogUrl} image=${ogImage}`,
+      );
+      if (!imageCache.has(ogImage)) {
+        const imgRes = await fetch(ogImage).catch(() => null);
+        imageCache.set(ogImage, imgRes ? { status: imgRes.status, type: imgRes.headers.get("content-type") ?? "" } : null);
+      }
+      const image = imageCache.get(ogImage);
+      record(
+        "seo",
+        `${path} (${lang}) og:image is a real reachable image`,
+        Boolean(image && image.status === 200 && /^image\//.test(image.type)),
+        JSON.stringify(image),
+      );
+
+      const robots = tagAttr(metaFor("name", "robots"), "content");
+      const existingCollection = ["/closing-soon", "/cash-prizes", "/online", "/open-to-all"].includes(path);
+      const emptyCollection = html.includes('data-testid="collection-empty"');
+      record(
+        "seo",
+        `${path} (${lang}) has an honest robots policy${
+          existingCollection && emptyCollection ? " (empty collection is noindex)" : ""
+        }`,
+        existingCollection && emptyCollection
+          ? /noindex/.test(robots)
+          : /index/.test(robots) && !/noindex/.test(robots),
+        robots,
+      );
+
+      // Every SSR head must contain at most one tag per identity.
+      const countMeta = (key, value) => metaTags.filter((tag) => new RegExp(`${key}="${value}"`, "i").test(tag)).length;
+      record(
+        "seo",
+        `${path} (${lang}) has no duplicated SSR head tags`,
+        countMeta("name", "description") === 1 &&
+          countMeta("property", "og:url") === 1 &&
+          countMeta("property", "og:title") === 1 &&
+          countMeta("name", "twitter:title") === 1 &&
+          [...html.matchAll(/<title>/g)].length === 1 &&
+          [...html.matchAll(/rel="canonical"/g)].length === 1 &&
+          [...html.matchAll(/hreflang="/gi)].length === 3,
+      );
+
+      const ldBlocks = parseJsonLdBlocks(html);
+      record("seo", `${path} (${lang}) ships parseable JSON-LD`, ldBlocks.length > 0 && ldBlocks.every((block) => block.parsed !== null), `blocks=${ldBlocks.length}`);
+      if (ldBlocks.length > 0 && ldBlocks[0]?.parsed) {
+        const graph = ldBlocks[0].parsed["@graph"] ?? [];
+        const types = graph.map((node) => node["@type"]);
+        if (path === "/") {
+          record("seo", `home (${lang}) JSON-LD has WebSite`, types.includes("WebSite"), types.join(","));
+        } else if (path === "/contest/lanqiao") {
+          record(
+            "seo",
+            `detail (${lang}) JSON-LD has WebPage, Event and BreadcrumbList`,
+            types.includes("WebPage") && types.includes("Event") && types.includes("BreadcrumbList"),
+            types.join(","),
+          );
+          const events = graph.filter((node) => node["@type"] === "Event");
+          record(
+            "seo",
+            `detail (${lang}) Events do not invent registration/location/free-entry claims`,
+            events.length > 0 &&
+              !events.some((event) => /registration/i.test(event.name ?? "")) &&
+              !JSON.stringify(ldBlocks[0].parsed).includes("isAccessibleForFree") &&
+              !JSON.stringify(ldBlocks[0].parsed).includes('"location"'),
+            `events=${events.length}`,
+          );
+        } else if (["/contest", "/calendar", "/closing-soon", "/cash-prizes", "/online", "/open-to-all"].includes(path)) {
+          record(
+            "seo",
+            `${path} (${lang}) JSON-LD has CollectionPage, ItemList and BreadcrumbList`,
+            types.includes("CollectionPage") && types.includes("ItemList") && types.includes("BreadcrumbList"),
+            types.join(","),
+          );
+        }
+      }
+    }
+  }
+
+  // --- Google Search Console verification marker (home only, both languages) ---
+  for (const path of ["/", "/?lang=zh"]) {
+    const html = await fetchText(path);
+    const verifications = [...html.matchAll(/<meta\b[^>]*name="google-site-verification"[^>]*>/gi)].map((m) => m[0]);
     record(
       "seo",
-      `${path} en/x-default is the bare path and zh carries ?lang=zh`,
-      Boolean(canonical) && canonical === enHref && canonical === xDefaultHref && zhHref === `${canonical}?lang=zh`,
-      `canonical=${canonical ?? "none"} en=${enHref} zh=${zhHref} x-default=${xDefaultHref}`,
+      `${path} contains the approved Search Console verification meta exactly once`,
+      verifications.length === 1 &&
+        tagAttr(verifications[0] ?? "", "content") === GOOGLE_VERIFICATION &&
+        new RegExp(`<meta name="google-site-verification" content="${GOOGLE_VERIFICATION}"\\s*/?>`).test(html),
+      verifications.join(" | ") || "missing",
+    );
+  }
+  for (const path of ["/about", "/contest", "/contest/lanqiao", "/?lang=zh"]) {
+    if (path === "/?lang=zh") continue;
+    const html = await fetchText(path);
+    record(
+      "seo",
+      `${path} does not leak the home-only verification marker`,
+      !html.includes("google-site-verification"),
+    );
+  }
+  const allVerificationNames = new Set();
+  for (const html of [await fetchText("/"), await fetchText("/about")]) {
+    for (const match of html.matchAll(/<meta\b[^>]*name="([^"]*verification[^"]*)"[^>]*>/gi)) allVerificationNames.add(match[1]);
+  }
+  record(
+    "seo",
+    "no other verification markers were added",
+    allVerificationNames.size === 1 && allVerificationNames.has("google-site-verification"),
+    [...allVerificationNames].join(","),
+  );
+
+  // --- canonicalization of filters/tracking/lang=en and injection safety ---
+  const canonicalCases = [
+    ["/contest?utm_source=x&category=ctf&sort=hot&lang=zh", `${BASE}/contest?lang=zh`],
+    ["/contest?category=ai&lang=en", `${BASE}/contest`],
+    ["/archive?year=2026&category=oi&utm_medium=email", `${BASE}/archive`],
+    ["/calendar?year=2027", `${BASE}/calendar`],
+    ["/contest/lanqiao?utm_campaign=share&lang=zh", `${BASE}/contest/lanqiao?lang=zh`],
+  ];
+  for (const [path, expected] of canonicalCases) {
+    const html = await fetchText(path);
+    const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).find((tag) => /rel="canonical"/i.test(tag)) ?? "";
+    const canonical = tagAttr(canonicalTag, "href");
+    const ogUrl = tagAttr(([...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]).find((tag) => /property="og:url"/i.test(tag)) ?? ""), "content");
+    record(
+      "seo",
+      `${path} canonicalizes to ${expected}`,
+      canonical === expected && ogUrl === expected,
+      `canonical=${canonical || "none"} og=${ogUrl || "none"}`,
     );
   }
 
-  // The regression this suite was written for.
   const INJECTION = [
     "/contest/%2F%2Fevil.example",
     "/contest/..%2F..%2F%2Fevil.example",
@@ -477,44 +742,547 @@ async function suiteSeo() {
   for (const path of INJECTION) {
     const html = await fetchText(path);
     const hrefs = [...html.matchAll(/<link[^>]+(?:canonical|alternate)[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
-    const escaped = hrefs.every((href) => href.startsWith(`${BASE}/`) && !/^\/\//.test(href));
-    record("seo", `${path} cannot redirect canonical off-site`, escaped, hrefs[0] ?? "none");
+    const escaped = hrefs.length > 0 && hrefs.every((href) => href.startsWith(`${BASE}/`) && !/^\/\//.test(href));
+    const noindex = /<meta[^>]*name="robots"[^>]*content="noindex/i.test(html);
+    record("seo", `${path} cannot redirect canonical off-site and is noindex`, escaped && noindex, `${hrefs[0] ?? "none"} noindex=${noindex}`);
   }
 
-  const ldRaw = await fetchText("/contest/lanqiao").then((h) => h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1]);
-  record("seo", "detail page ships JSON-LD", Boolean(ldRaw), ldRaw ? `${ldRaw.length} bytes` : "none");
-  if (ldRaw) {
-    let parsed = null;
-    try {
-      parsed = JSON.parse(ldRaw.replaceAll("<\\/", "</"));
-    } catch {
-      parsed = null;
-    }
-    record("seo", "JSON-LD parses", parsed !== null);
-    record("seo", "JSON-LD has a WebPage and at least one Event", (parsed?.["@graph"] ?? []).some((n) => n["@type"] === "Event"), `nodes=${parsed?.["@graph"]?.length}`);
-    record("seo", "JSON-LD cannot close its own script tag", !/<\/script/i.test(ldRaw));
-  }
-
+  // --- sitemap.xml: parseable, bilingual, complete and self-consistent ---
   const sitemap = await fetchText("/sitemap.xml");
-  const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  record("seo", "sitemap lists 12 static pages + 10 public contests", locs.length === 22, `${locs.length}`);
-  record("seo", "sitemap includes the archive page", locs.includes(`${BASE}/archive`), locs.includes(`${BASE}/archive`) ? "yes" : "missing");
-  record("seo", "sitemap includes the package C collection pages, /sources and /teams", ["/closing-soon", "/ai", "/cash-prizes", "/online", "/open-to-all", "/sources", "/teams"].every((path) => locs.includes(`${BASE}${path}`)), locs.filter((l) => !l.includes("/contest/")).join(","));
-  record("seo", "sitemap urls are absolute and on-origin", locs.every((l) => l.startsWith(`${BASE}/`)), locs[0] ?? "");
-  record("seo", "sitemap carries xhtml:link alternates", sitemap.includes("xhtml:link"));
+  let sitemapParsed = true;
+  try {
+    createXml(sitemap);
+  } catch {
+    sitemapParsed = false;
+  }
+  record("seo", "sitemap.xml is well-formed XML", sitemapParsed);
+  record("seo", "sitemap carries xhtml:link alternates", sitemap.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"') && sitemap.includes("xhtml:link"));
   record("seo", "sitemap has no off-site url", !/evil\.example/.test(sitemap));
+
+  const urlBlocks = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1] ?? "");
+  const sitemapEntries = urlBlocks.map((block) => ({
+    loc: decodeXml(block.match(/<loc>([\s\S]*?)<\/loc>/)?.[1] ?? ""),
+    lastmod: block.match(/<lastmod>([\s\S]*?)<\/lastmod>/)?.[1] ?? "",
+    alternates: [...block.matchAll(/<xhtml:link\b[^>]*\/>/g)].map((match) => ({
+      hreflang: tagAttr(match[0], "hreflang"),
+      href: decodeXml(tagAttr(match[0], "href")),
+    })),
+  }));
+  const locs = sitemapEntries.map((entry) => entry.loc);
+  record("seo", "sitemap has no duplicate locations", new Set(locs).size === locs.length, `entries=${locs.length}`);
+  record("seo", "sitemap lists both language URLs for every page", locs.length % 2 === 0 && locs.length > 0, `entries=${locs.length}`);
+  record(
+    "seo",
+    "sitemap has both English and Chinese entries for every canonical path",
+    sitemapEntries.every((entry) => {
+      const isZh = entry.loc.includes("?lang=zh");
+      const other = isZh
+        ? entry.loc.replace("?lang=zh", "")
+        : entry.loc.includes("?") ? "" : `${entry.loc}?lang=zh`;
+      return other ? locs.includes(other) : false;
+    }),
+  );
+  record(
+    "seo",
+    "every sitemap entry carries self, other and x-default hreflang",
+    sitemapEntries.every((entry) => {
+      const hrefs = entry.alternates.map((alt) => alt.href);
+      const codes = entry.alternates.map((alt) => alt.hreflang);
+      const isZh = entry.loc.includes("?lang=zh");
+      const other = isZh ? entry.loc.replace("?lang=zh", "") : `${entry.loc}?lang=zh`;
+      return (
+        codes.join(",") === "zh-CN,en,x-default" &&
+        hrefs.includes(entry.loc) &&
+        hrefs.includes(other) &&
+        hrefs.find((_, i) => entry.alternates[i].hreflang === "x-default") ===
+          (isZh ? entry.loc.replace("?lang=zh", "") : entry.loc)
+      );
+    }),
+  );
+  record(
+    "seo",
+    "sitemap locations are absolute, on-origin, and free of tracking/filter/lang=en duplicates",
+    locs.every(
+      (loc) =>
+        loc.startsWith(`${BASE}/`) &&
+        !/utm_|fbclid|gclid|sort=|category=|year=|minPrize=|lang=en/.test(loc) &&
+        (!loc.includes("?") || loc.slice(loc.indexOf("?") + 1) === "lang=zh"),
+    ),
+  );
+  record(
+    "seo",
+    "sitemap uses only ISO date lastmod values when present",
+    sitemapEntries.every((entry) => entry.lastmod === "" || /^\d{4}-\d{2}-\d{2}$/.test(entry.lastmod)),
+  );
+  record("seo", "sitemap includes the archive page", locs.includes(`${BASE}/archive`) && locs.includes(`${BASE}/archive?lang=zh`));
+  for (const excluded of ["/saved", "/account", "/login", "/forgot-password", "/reset-password", "/submit?utm", "/admin", "/admin-console"]) {
+    record("seo", `sitemap excludes ${excluded}`, !locs.some((loc) => loc.startsWith(`${BASE}${excluded}`)));
+  }
   record(
     "seo",
     "sitemap omits every ended contest",
-    ENDED_SEED.every((slug) => !locs.includes(`${BASE}/contest/${slug}`)),
-    locs.filter((l) => l.includes("/contest/")).map((l) => l.split("/").pop()).join(","),
+    ENDED_SEED.every((slug) => !locs.includes(`${BASE}/contest/${slug}`) && !locs.includes(`${BASE}/contest/${slug}?lang=zh`)),
   );
-  record("seo", "sitemap keeps an active contest detail", locs.includes(`${BASE}/contest/lanqiao`));
+  record(
+    "seo",
+    "sitemap keeps active details in both languages",
+    locs.includes(`${BASE}/contest/lanqiao`) && locs.includes(`${BASE}/contest/lanqiao?lang=zh`),
+  );
 
+  // --- every sitemap loc returns 200, self-canonical, and its structured data/internal links agree ---
+  const sitemapHtml = new Map();
+  const internalLinks = new Map();
+  let locFailures = [];
+  let canonicalFailures = [];
+  let hreflangFailures = [];
+  let headFailures = [];
+  let ldFailures = [];
+  let langFailures = [];
+  for (const entry of sitemapEntries) {
+    const res = await fetch(entry.loc).catch(() => null);
+    if (!res || res.status !== 200) {
+      locFailures.push(`${entry.loc}:${res?.status ?? "ERR"}`);
+      continue;
+    }
+    const html = await res.text();
+    sitemapHtml.set(entry.loc, html);
+    const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).find((tag) => /rel="canonical"/i.test(tag)) ?? "";
+    if (tagAttr(canonicalTag, "href") !== entry.loc) canonicalFailures.push(`${entry.loc}->${tagAttr(canonicalTag, "href")}`);
+    const altTags = [...html.matchAll(/<link\b[^>]*>/gi)]
+      .map((m) => m[0])
+      .filter((tag) => /rel="alternate"/i.test(tag) && /hreflang="/i.test(tag));
+    const pageAlts = altTags.map((tag) => `${tagAttr(tag, "hreflang")}=${tagAttr(tag, "href")}`).join("|");
+    const mapAlts = entry.alternates.map((alt) => `${alt.hreflang}=${alt.href}`).join("|");
+    if (pageAlts !== mapAlts) hreflangFailures.push(`${entry.loc} head=${pageAlts} map=${mapAlts}`);
+    const expectedLang = entry.loc.includes("?lang=zh") ? "zh-CN" : "en";
+    if (!new RegExp(`<html[^>]*lang="${expectedLang}"`, "i").test(html)) langFailures.push(entry.loc);
+    const htmlTitles = [...html.matchAll(/<title>/g)].length;
+    const htmlDescs = [...html.matchAll(/<meta\b[^>]*name="description"[^>]*>/gi)].length;
+    const htmlCanon = [...html.matchAll(/rel="canonical"/gi)].length;
+    const htmlOg = [...html.matchAll(/property="og:url"/gi)].length;
+    if (htmlTitles !== 1 || htmlDescs !== 1 || htmlCanon !== 1 || htmlOg !== 1) {
+      headFailures.push(`${entry.loc} title=${htmlTitles} desc=${htmlDescs} canonical=${htmlCanon} og=${htmlOg}`);
+    }
+    const ldBlocks = parseJsonLdBlocks(html);
+    if (ldBlocks.length === 0 || ldBlocks.some((block) => block.parsed === null)) {
+      ldFailures.push(entry.loc);
+    } else {
+      for (const block of ldBlocks) {
+        for (const urlValue of collectUrlValues(block.parsed)) {
+          if (/^https?:\/\//.test(urlValue) && !urlValue.startsWith(`${BASE}/`)) {
+            ldFailures.push(`${entry.loc}:${urlValue}`);
+          }
+        }
+      }
+    }
+    const pageUrl = new URL(entry.loc);
+    for (const match of html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)) {
+      const raw = decodeXml(match[1] ?? "");
+      if (!raw || raw.startsWith("#") || raw.startsWith("mailto:") || raw.startsWith("javascript:")) continue;
+      if (/lang=en(?:&|$)/.test(raw) || /[?&]lang=en(?:&|$)/.test(raw)) {
+        locFailures.push(`internal lang=en:${entry.loc}:${raw}`);
+      }
+      if (/[?&](utm_|fbclid|gclid)/.test(raw)) {
+        locFailures.push(`internal tracking:${entry.loc}:${raw}`);
+      }
+      let resolved;
+      try {
+        resolved = new URL(raw, pageUrl);
+      } catch {
+        continue;
+      }
+      if (resolved.origin !== pageUrl.origin) continue;
+      if (resolved.pathname.startsWith("/contest/") && ENDED_SEED.includes(resolved.pathname.split("/")[2] ?? "")) {
+        locFailures.push(`internal ended contest:${entry.loc}:${raw}`);
+      }
+      internalLinks.set(resolved.href, resolved.pathname);
+    }
+  }
+  record("seo", "every sitemap loc returns HTTP 200", locFailures.filter((x) => !x.startsWith("internal ")).length === 0, locFailures.slice(0, 6).join(", "));
+  record("seo", "every sitemap loc is self-canonical", canonicalFailures.length === 0, canonicalFailures.slice(0, 4).join(", "));
+  record("seo", "every sitemap loc's head hreflang matches the sitemap", hreflangFailures.length === 0, hreflangFailures.slice(0, 3).join(" ; "));
+  record("seo", "every sitemap loc renders the matching html lang", langFailures.length === 0, langFailures.slice(0, 4).join(", "));
+  record("seo", "every sitemap loc has exactly one title/description/canonical/og:url", headFailures.length === 0, headFailures.slice(0, 3).join(" ; "));
+  record("seo", "every sitemap loc has parseable JSON-LD with on-origin URLs only", ldFailures.length === 0, ldFailures.slice(0, 4).join(", "));
+  record("seo", "public pages contain no lang=en, tracking or ended-contest internal links", locFailures.length === 0, locFailures.slice(0, 5).join(" ; "));
+
+  const internalFailures = [];
+  for (const [href] of internalLinks) {
+    if (/\/api\//.test(href)) continue;
+    const res = await fetch(href, { redirect: "follow" }).catch(() => null);
+    if (!res || res.status >= 400) internalFailures.push(`${href}:${res?.status ?? "ERR"}`);
+  }
+  record(
+    "seo",
+    "internal links found on sitemap pages resolve without 4xx/5xx",
+    internalFailures.length === 0,
+    internalFailures.slice(0, 6).join(", "),
+  );
+
+  // --- collections, empty pages and new topic discoverability ---
+  const existingCollections = ["/closing-soon", "/ai", "/cash-prizes", "/online", "/open-to-all"];
+  for (const path of existingCollections) {
+    const html = await fetchText(path);
+    const empty = html.includes('data-testid="collection-empty"');
+    const noindex = /<meta[^>]*name="robots"[^>]*content="noindex/i.test(html);
+    const inSitemap = locs.includes(`${BASE}${path}`) && locs.includes(`${BASE}${path}?lang=zh`);
+    record(
+      "seo",
+      `${path} collection exposes honest empty/indexable state`,
+      empty ? noindex && !inSitemap : /index, follow/.test(html) && inSitemap,
+      `empty=${empty} noindex=${noindex} inSitemap=${inSitemap}`,
+    );
+    if (!empty) {
+      record("seo", `${path} non-empty collection has the topic guide`, html.includes('data-testid="topic-guide"'));
+    }
+  }
+
+  const categoryLocs = locs.filter((loc) => /\/category\/[a-z-]+$/.test(loc));
+  const yearLocs = locs.filter((loc) => /\/year\/\d{4}$/.test(loc));
+  record("seo", "sitemap contains category and year topic pages from real data", categoryLocs.length > 0 && yearLocs.length > 0, `categories=${categoryLocs.length} years=${yearLocs.length}`);
+  const directoryHtml = await fetchText("/contest");
+  const calendarHtml = await fetchText("/calendar");
+  for (const loc of categoryLocs) {
+    const path = new URL(loc).pathname;
+    const zhRes = await fetch(`${loc}?lang=zh`);
+    const zhHtml = await zhRes.text();
+    const topicCardCount = (zhHtml.match(/data-testid="contest-card"/g) ?? []).length;
+    record(
+      "seo",
+      `${path} is discoverable from /contest, renders guide/list and has prev/next links`,
+      directoryHtml.includes(`href="${path}`) &&
+        zhRes.status === 200 &&
+        zhHtml.includes('data-testid="topic-guide"') &&
+        topicCardCount > 0 &&
+        (zhHtml.includes('data-testid="topic-prev"') || zhHtml.includes('data-testid="topic-next"')),
+      `linked=${directoryHtml.includes(`href="${path}`)} cards=${topicCardCount}`,
+    );
+  }
+  for (const loc of yearLocs) {
+    const path = new URL(loc).pathname;
+    const zhRes = await fetch(`${loc}?lang=zh`);
+    const zhHtml = await zhRes.text();
+    const year = path.split("/").pop();
+    const topicCardCount = (zhHtml.match(/data-testid="contest-card"/g) ?? []).length;
+    record(
+      "seo",
+      `${path} is discoverable from /calendar and renders a real dated list`,
+      calendarHtml.includes(`/year/${year}`) &&
+        zhRes.status === 200 &&
+        zhHtml.includes('data-testid="topic-guide"') &&
+        topicCardCount > 0 &&
+        (zhHtml.includes('data-testid="topic-prev"') || zhHtml.includes('data-testid="topic-next"')),
+      `linked=${calendarHtml.includes(`/year/${year}`)} cards=${topicCardCount}`,
+    );
+  }
+  const categoryAi = await fetch(`${BASE}/category/ai`);
+  record("seo", "no duplicate /category/ai topic is generated", categoryAi.status === 404, `status=${categoryAi.status}`);
+  const emptyCategory = await fetch(`${BASE}/category/oi`);
+  record("seo", "empty category topic is not an indexable empty page", emptyCategory.status === 404 || /noindex/i.test(await emptyCategory.text()), `status=${emptyCategory.status}`);
+  const badYear = await fetch(`${BASE}/year/1999`);
+  record("seo", "calendar does not generate infinite year pages", badYear.status === 404, `status=${badYear.status}`);
+  const junkYear = await fetch(`${BASE}/year/abc`);
+  record("seo", "invalid year params return 404", junkYear.status === 404, `status=${junkYear.status}`);
+
+  // --- invalid, hidden and ended detail handling + private noindex ---
+  const ended = await fetch(`${BASE}/contest/noip`);
+  const endedHtml = await ended.text();
+  record(
+    "seo",
+    "ended contest detail is 404, noindex and leaks no JSON-LD or content",
+    ended.status === 404 &&
+      /<meta[^>]*name="robots"[^>]*content="noindex/i.test(endedHtml) &&
+      !endedHtml.includes("青少年信息学奥林匹克联赛") &&
+      !endedHtml.includes('"@type":"Event"') &&
+      !endedHtml.includes('"slug":"noip"'),
+    `status=${ended.status}`,
+  );
+  const missing = await fetch(`${BASE}/contest/definitely-not-a-real-contest`);
+  const missingHtml = await missing.text();
+  record(
+    "seo",
+    "invalid contest detail is 404 and noindex",
+    missing.status === 404 && /<meta[^>]*name="robots"[^>]*content="noindex/i.test(missingHtml),
+    `status=${missing.status}`,
+  );
+  for (const path of ["/saved", "/login", "/forgot-password", "/reset-password", "/account", "/admin-console"]) {
+    const res = await fetch(`${BASE}${path}`, { redirect: "manual" });
+    const html = await res.text();
+    const hasNoindex = /<meta[^>]*name="robots"[^>]*content="noindex/i.test(html);
+    record(
+      "seo",
+      `${path} is noindex when it renders HTML (access control is not replaced by robots)`,
+      res.status >= 300 || (res.status === 200 && hasNoindex),
+      `status=${res.status} noindex=${hasNoindex}`,
+    );
+  }
   const robots = await fetchText("/robots.txt");
   record("seo", "robots points at the sitemap", robots.includes(`Sitemap: ${BASE}/sitemap.xml`));
   for (const blocked of ["/admin", "/admin-console", "/account", "/saved", "/login", "/api/"]) {
     record("seo", `robots disallows ${blocked}`, robots.includes(`Disallow: ${blocked}`));
+  }
+
+  if (TOKEN) {
+    const hiddenSlug = `e2e-seo-hidden-${Date.now()}`;
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const end = (() => {
+      const date = new Date(`${today}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + 5);
+      return date.toISOString().slice(0, 10);
+    })();
+    let created = false;
+    try {
+      const createRes = await fetch(`${BASE}/api/agent/v1/contests`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: hiddenSlug,
+          name_zh: "隐藏SEO探针",
+          name_en: "E2E SEO Hidden Probe",
+          short_zh: "隐藏SEO",
+          short_en: "SEO Hidden",
+          category: "ai",
+          audience: "open",
+          format: { team: "individual", venue: "online" },
+          organizer_zh: "自动化",
+          organizer_en: "Automation",
+          summary_zh: "隐藏SEO探针",
+          summary_en: "Hidden SEO probe",
+          rules_zh: "",
+          rules_en: "",
+          focus_zh: "",
+          focus_en: "",
+          awards_zh: "",
+          awards_en: "",
+          weight_zh: "",
+          weight_en: "",
+          official_url: "https://example.com/seo-hidden",
+          extra_links: [],
+          sites_zh: [],
+          sites_en: [],
+          season: [{ year: Number(today.slice(0, 4)), phase: "contest", start: today, end, note_zh: "", note_en: "" }],
+          periodic: false,
+          featured: false,
+          popularity: 99,
+          tags: ["e2e-seo"],
+          hidden: true,
+        }),
+      });
+      created = createRes.status === 201;
+      const detailRes = await fetch(`${BASE}/contest/${hiddenSlug}`);
+      const detailHtml = await detailRes.text();
+      const hiddenSitemap = await fetchText("/sitemap.xml");
+      record(
+        "seo",
+        "hidden contest detail is 404, noindex, absent from sitemap and leaks no data",
+        created &&
+          detailRes.status === 404 &&
+          /<meta[^>]*name="robots"[^>]*content="noindex/i.test(detailHtml) &&
+          !detailHtml.includes("E2E SEO Hidden Probe") &&
+          !detailHtml.includes('"@type":"Event"') &&
+          !hiddenSitemap.includes(`/contest/${hiddenSlug}`),
+        `created=${created} status=${detailRes.status}`,
+      );
+    } catch (err) {
+      record("seo", "hidden contest SEO probe", false, err.message.slice(0, 140));
+    } finally {
+      if (created) {
+        await fetch(`${BASE}/api/agent/v1/contests/${hiddenSlug}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${TOKEN}` },
+        }).catch(() => {});
+      }
+    }
+  } else {
+    skip("seo", "hidden contest SEO probe", "ATLAS_E2E_TOKEN not set");
+  }
+
+  // --- real browser: language switching, client navigation head dedup, 390/desktop ---
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  const headState = () =>
+    page.evaluate(() => ({
+      url: location.pathname + location.search,
+      lang: document.documentElement.lang,
+      title: document.title,
+      titleCount: [...document.querySelectorAll("title")].length,
+      description: document.querySelectorAll('meta[name="description"]').length,
+      canonical: [...document.querySelectorAll('link[rel="canonical"]')].map((el) => el.getAttribute("href")),
+      hreflangs: [...document.querySelectorAll('link[rel="alternate"][hreflang]')].map((el) => el.getAttribute("hreflang")),
+      ogUrl: [...document.querySelectorAll('meta[property="og:url"]')].map((el) => el.getAttribute("content")),
+      ogTitle: document.querySelectorAll('meta[property="og:title"]').length,
+      twitterTitle: document.querySelectorAll('meta[name="twitter:title"]').length,
+      ld: document.querySelectorAll('script[type="application/ld+json"]').length,
+      verify: document.querySelectorAll('meta[name="google-site-verification"]').length,
+      robots: document.querySelector('meta[name="robots"]')?.getAttribute("content") ?? "",
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+  const waitHead = (pathIncludes, titlePart) =>
+    page
+      .waitForFunction(
+        ({ pathPart, titlePart: expected }) =>
+          location.pathname.includes(pathPart) && document.title.includes(expected),
+        { pathPart: pathIncludes, titlePart },
+        { timeout: 15000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+  try {
+    await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    await page.waitForLoadState("networkidle").catch(() => {});
+    let head = await headState();
+    record(
+      "seo",
+      "browser loads home with one deduplicated head and verification meta",
+      head.titleCount === 1 &&
+        head.description === 1 &&
+        head.canonical.length === 1 &&
+        head.hreflangs.length === 3 &&
+        head.ogTitle === 1 &&
+        head.twitterTitle === 1 &&
+        head.ld === 1 &&
+        head.verify === 1,
+      JSON.stringify(head),
+    );
+
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    const zhReady = await waitHead("/", "赛图");
+    head = await headState();
+    record(
+      "seo",
+      "browser language switch updates URL, html lang, canonical and head without duplicates",
+      zhReady &&
+        head.url === "/?lang=zh" &&
+        head.lang === "zh-CN" &&
+        head.canonical[0] === `${BASE}/?lang=zh` &&
+        head.ogUrl[0] === `${BASE}/?lang=zh` &&
+        head.hreflangs.join(",") === "zh-CN,en,x-default" &&
+        head.titleCount === 1 &&
+        head.description === 1 &&
+        head.ld === 1 &&
+        head.verify === 1,
+      JSON.stringify(head),
+    );
+
+    await page.getByRole("link", { name: "赛事", exact: true }).first().click();
+    const listReady = await waitHead("/contest", "赛事列表");
+    await settle(page);
+    head = await headState();
+    record(
+      "seo",
+      "client navigation home -> list keeps one canonical/description/OG/JSON-LD and moves them to the list",
+      listReady &&
+        head.url === "/contest?lang=zh" &&
+        head.canonical.length === 1 &&
+        head.canonical[0] === `${BASE}/contest?lang=zh` &&
+        head.description === 1 &&
+        head.ogUrl.length === 1 &&
+        head.ogUrl[0] === `${BASE}/contest?lang=zh` &&
+        head.ogTitle === 1 &&
+        head.twitterTitle === 1 &&
+        head.ld === 1 &&
+        head.verify === 0,
+      JSON.stringify(head),
+    );
+
+    const listTitleBeforeDetail = await page.title();
+    await page.locator('[data-testid="contest-card"] a').first().click();
+    const detailReady = await page
+      .waitForFunction(
+        (previousTitle) => {
+          const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "";
+          const expected = `${location.origin}${location.pathname}${location.search}`;
+          return (
+            location.pathname.startsWith("/contest/") &&
+            document.title !== previousTitle &&
+            canonical === expected &&
+            document.querySelectorAll('script[type="application/ld+json"]').length === 1
+          );
+        },
+        listTitleBeforeDetail,
+        { timeout: 12000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    await settle(page);
+    head = await headState();
+    record(
+      "seo",
+      "client navigation list -> detail replaces (not appends) JSON-LD and keeps head deduplicated",
+      detailReady &&
+        head.canonical.length === 1 &&
+        head.description === 1 &&
+        head.ogUrl.length === 1 &&
+        head.ogTitle === 1 &&
+        head.twitterTitle === 1 &&
+        head.ld === 1 &&
+        head.verify === 0 &&
+        head.canonical[0] === `${BASE}${head.url}`,
+      JSON.stringify(head),
+    );
+
+    await page.goBack({ waitUntil: "domcontentloaded" }).catch(() => {});
+    await settle(page);
+    head = await headState();
+    record(
+      "seo",
+      "browser back to the list keeps exactly one head set",
+      head.url === "/contest?lang=zh" &&
+        head.canonical.length === 1 &&
+        head.description === 1 &&
+        head.ogUrl.length === 1 &&
+        head.ld === 1,
+      JSON.stringify(head),
+    );
+
+    // Desktop + mobile overflow checks on new topic pages.
+    for (const viewport of [
+      { label: "desktop", width: 1440, height: 900 },
+      { label: "mobile", width: 390, height: 844 },
+    ]) {
+      const vpContext = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      const vpPage = await vpContext.newPage();
+      const vpErrors = [];
+      vpPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && vpErrors.push(m.text()));
+      vpPage.on("pageerror", (e) => vpErrors.push(`pageerror: ${e.message}`));
+      try {
+        for (const path of ["/contest", "/category/algorithm?lang=zh", "/year/2026", "/contest/lanqiao?lang=zh"]) {
+          await vpPage.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+          await settle(vpPage);
+          await vpPage.waitForTimeout(150);
+          const metrics = await vpPage.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+            bodyScrollWidth: document.body.scrollWidth,
+            h1: document.querySelector("h1")?.innerText?.trim() ?? "",
+          }));
+          record(
+            "seo",
+            `${viewport.label} ${path} renders without horizontal overflow`,
+            metrics.scrollWidth <= metrics.innerWidth && metrics.bodyScrollWidth <= metrics.innerWidth && metrics.h1.length > 0,
+            JSON.stringify(metrics),
+          );
+        }
+        record("seo", `${viewport.label} new SEO pages have no console errors`, vpErrors.length === 0, [...new Set(vpErrors)].slice(0, 2).join(" | ").slice(0, 160));
+      } finally {
+        await vpContext.close();
+      }
+    }
+
+    record("seo", "browser SEO checks have no console errors", errors.length === 0, [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160));
+  } catch (err) {
+    record("seo", "browser SEO regression suite", false, err.message.slice(0, 160));
+  } finally {
+    await context.close();
   }
 }
 
@@ -2952,7 +3720,7 @@ async function suitePackageB(browser) {
       searched &&
         searchUrl.pathname === "/contest" &&
         searchUrl.searchParams.get("q") === "lanqiao" &&
-        searchUrl.searchParams.get("lang") === "en",
+        searchUrl.searchParams.get("lang") === null,
       searchUrl.search,
     );
 
@@ -2981,7 +3749,7 @@ async function suitePackageB(browser) {
       if (
         url.pathname !== "/contest" ||
         url.searchParams.get(key) !== value ||
-        url.searchParams.get("lang") !== "en"
+        url.searchParams.get("lang") !== null
       ) {
         homePillProblems.push(`${id}: ${pill.href}`);
       }
@@ -3299,15 +4067,28 @@ async function suitePackageC(browser) {
       hreflangs.join(",") || "none",
     );
 
+    const isEmptyCollection = html.includes('data-testid="collection-empty"');
+    const pageNoindex = /<meta[^>]*name="robots"[^>]*content="noindex/i.test(html);
     record(
       "package C",
-      `${page.path} appears in /sitemap.xml`,
-      sitemap.includes(`<loc>${BASE}${page.path}</loc>`),
+      isEmptyCollection
+        ? `${page.path} is an honest empty noindex page omitted from /sitemap.xml`
+        : `${page.path} appears in /sitemap.xml in both languages`,
+      isEmptyCollection
+        ? pageNoindex &&
+            !sitemap.includes(`<loc>${BASE}${page.path}</loc>`) &&
+            !sitemap.includes(`<loc>${BASE}${page.path}?lang=zh</loc>`)
+        : sitemap.includes(`<loc>${BASE}${page.path}</loc>`) &&
+            sitemap.includes(`<loc>${BASE}${page.path}?lang=zh</loc>`) &&
+            !pageNoindex,
     );
     record(
       "package C",
-      `${page.path} emits no og:/twitter: tags`,
-      !/property="og:|name="twitter:/i.test(html),
+      `${page.path} emits OG/Twitter tags with an absolute image`,
+      /property="og:title"/i.test(html) &&
+        /property="og:url"/i.test(html) &&
+        /name="twitter:card"/i.test(html) &&
+        /property="og:image" content="https?:\/\//i.test(html),
     );
 
     if (page.collection) {
@@ -4777,7 +5558,7 @@ const browser = await launchBrowser();
 try {
   await suiteRoutes(browser);
   await suiteLanguage(browser);
-  await suiteSeo();
+  await suiteSeo(browser);
   await suiteIcs();
   await suitePublicVisibility();
   await suiteMailStatus();

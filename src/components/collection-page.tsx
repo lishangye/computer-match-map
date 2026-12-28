@@ -6,7 +6,12 @@ import {
   type CollectionResult,
 } from "@/lib/collections";
 import { formatPrizeUsd } from "@/lib/prize";
+import { type TopicIndex } from "@/lib/topics";
+import { langSearch } from "@/lib/site";
 import { ContestCard } from "@/components/contest-card";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { TopicGuide } from "@/components/topic-guide";
+import { TopicNavigation } from "@/components/topic-nav";
 import { useI18n } from "@/lib/i18n";
 import type { Dict } from "@/i18n/dictionary";
 
@@ -60,13 +65,19 @@ const COLLECTION_COPY: Record<CollectionId, CollectionCopyKey> = {
 export function CollectionPage({
   collection,
   result,
+  topicIndex,
 }: {
   collection: CollectionId;
   result: CollectionResult;
+  topicIndex?: TopicIndex;
 }) {
   const { lang, t } = useI18n();
   const copy = COLLECTION_COPY[collection];
   const others = COLLECTION_IDS.filter((id) => id !== collection);
+  const guide = collection === "ai" ? t.categoryTopics.ai : t.collectionGuide[collection];
+  const index = COLLECTION_IDS.indexOf(collection);
+  const prevId = index > 0 ? COLLECTION_IDS[index - 1] : undefined;
+  const nextId = index < COLLECTION_IDS.length - 1 ? COLLECTION_IDS[index + 1] : undefined;
 
   return (
     <div
@@ -76,6 +87,13 @@ export function CollectionPage({
       data-mode={result.mode}
       data-window-days={result.windowDays ?? ""}
     >
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t[copy.label] },
+        ]}
+      />
+
       <header className="min-w-0">
         <p className="text-xs font-medium uppercase tracking-widest text-accent">
           {t.collectionsFooter}
@@ -125,13 +143,15 @@ export function CollectionPage({
         ) : null}
         <Link
           to="/contest"
-          search={{ ...result.query, lang }}
+          search={{ ...result.query, ...langSearch(lang) }}
           data-testid="collection-open-directory"
           className="ml-auto inline-flex h-11 shrink-0 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
         >
           {t.collectionOpenDirectory}
         </Link>
       </section>
+
+      <TopicGuide guide={guide} />
 
       {result.contests.length === 0 ? (
         <section
@@ -143,7 +163,7 @@ export function CollectionPage({
           <p className="mt-1 text-sm text-muted">{t.collectionEmptyBody}</p>
           <Link
             to="/contest"
-            search={{ ...result.query, lang }}
+            search={{ ...result.query, ...langSearch(lang) }}
             className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent"
           >
             {t.collectionOpenDirectory}
@@ -166,7 +186,7 @@ export function CollectionPage({
             <Link
               key={id}
               to={COLLECTION_PATHS[id]}
-              search={{ lang }}
+              search={langSearch(lang)}
               data-testid="collection-cross-link"
               data-collection-link={id}
               className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3 text-sm text-fg hover:border-accent/50 hover:text-accent"
@@ -176,6 +196,21 @@ export function CollectionPage({
           ))}
         </nav>
       </section>
+
+      <TopicNavigation
+        topicIndex={topicIndex}
+        prev={
+          prevId
+            ? { label: t[COLLECTION_COPY[prevId].label], path: COLLECTION_PATHS[prevId] }
+            : undefined
+        }
+        next={
+          nextId
+            ? { label: t[COLLECTION_COPY[nextId].label], path: COLLECTION_PATHS[nextId] }
+            : undefined
+        }
+        currentCollection={collection}
+      />
     </div>
   );
 }

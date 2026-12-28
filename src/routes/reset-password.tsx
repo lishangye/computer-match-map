@@ -11,11 +11,12 @@ import {
 import { PasswordChecklist, PasswordInput } from "@/components/password-field";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/reset-password")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang; token?: string; error?: string } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
     // Better Auth redirects here with the single-use token; an `error` there
     // means the link was already used or has expired.
     token: typeof search.token === "string" ? search.token : undefined,
@@ -23,7 +24,13 @@ export const Route = createFileRoute("/reset-password")({
   }),
   loader: seoOriginLoader,
   head: ({ match, loaderData }) =>
-    seoHead({ page: "resetPassword", lang: langOf(match.search), path: "/reset-password", origin: loaderData?.origin }),
+    seoHead({
+      page: "resetPassword",
+      lang: langOf(match.search),
+      path: "/reset-password",
+      origin: loaderData?.origin,
+      robots: "noindex, nofollow",
+    }),
   component: ResetPassword,
 });
 
@@ -84,7 +91,7 @@ function ResetPassword() {
         </span>
         <h1 className="text-2xl font-semibold">{t.resetDone}</h1>
         <p className="text-sm text-muted">{t.resetDoneBody}</p>
-        <Link to="/login" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
+        <Link to="/login" search={langSearch(lang)} className="inline-flex h-11 items-center text-sm font-medium text-accent">
           {t.signIn}
         </Link>
       </div>
@@ -106,7 +113,7 @@ function ResetPassword() {
       {linkError || !token ? (
         <div className="space-y-3 rounded-card border border-fg/10 bg-surface p-5 sm:p-6">
           <p className="text-sm leading-relaxed text-accent">{t.resetBadLink}</p>
-          <Link to="/forgot-password" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
+          <Link to="/forgot-password" search={langSearch(lang)} className="inline-flex h-11 items-center text-sm font-medium text-accent">
             {t.forgotSubmit}
           </Link>
         </div>

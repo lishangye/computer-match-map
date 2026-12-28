@@ -27,45 +27,89 @@ function resolve(provided: string | undefined): string {
 }
 
 /**
- * Join a path onto the origin such that the result can never leave it.
+ * Normalise an app path to its canonical pathname without query or hash.
  *
- * `new URL(path, base)` treats its first argument as a URL, not a path, so three
- * inputs escape the origin: a leading `//host` is protocol-relative, a full
- * `https://host` wins outright, and — the subtle one — collapsing `..` segments
- * can move a *middle* `//` to the front, where it becomes an authority again.
- * All three were reachable here, because the detail page builds `path` from a
- * route param: `/contest/..%2F..%2F%2Fevil.example` put the canonical and the
- * whole `hreflang` set on an attacker's host.
+ * Query params describe a view (filters, sorting, tracking) rather than a
+ * separate document, so they never belong in `canonical` or the sitemap. The
+ * language switch is the deliberate exception and is appended by
+ * `canonicalUrl`/`alternates` below.
  *
- * So: normalise the input into a plain path, then reassemble the string from
- * `base.origin` rather than trusting the parsed URL. Rebuilding is what
- * actually guarantees the host; everything else is tidying.
+ * `new URL(path, base)` treats its first argument as a URL, not a path, so
+ * several inputs could escape the origin: a leading `//host` is
+ * protocol-relative, a full `https://host` wins outright, and collapsing `..`
+ * segments can move an interior `//` to the front. We strip the scheme and
+ * collapse repeated slashes before parsing, then rebuild from `base.origin`
+ * rather than trusting the parsed URL. Rebuilding guarantees the host.
  */
-function withOrigin(path: string, origin: string | undefined): string {
-  const base = new URL(`${resolve(origin)}/`);
+function cleanPathname(path: string): string {
+  const base = new URL("https://placeholder.invalid/");
   const asPath = path
+    .split("?")[0]!
+    .split("#")[0]!
     .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
     .replace(/\/{2,}/g, "/")
     .replace(/^\/+/, "");
   const parsed = new URL(`/${asPath}`, base);
-  return `${base.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  return parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, "") : parsed.pathname;
+}
+
+function withOrigin(path: string, origin: string | undefined): string {
+  const base = new URL(`${resolve(origin)}/`);
+  // Preserve a caller-supplied query string (the language alternate is built
+  // with `?lang=zh`), but normalise the pathname and never allow the host to
+  // change.
+  const raw = path;
+  const queryIndex = raw.indexOf("?");
+  const hashIndex = raw.indexOf("#");
+  const end = Math.min(
+    queryIndex >= 0 ? queryIndex : raw.length,
+    hashIndex >= 0 ? hashIndex : raw.length,
+  );
+  const rawPath = raw.slice(0, end);
+  const rawTail =
+    queryIndex >= 0
+      ? raw.slice(queryIndex, hashIndex >= 0 && hashIndex > queryIndex ? hashIndex : undefined)
+      : "";
+  const rawHash = hashIndex >= 0 ? raw.slice(hashIndex) : "";
+  const pathname = cleanPathname(rawPath);
+  // Re-parse the combined pathname + tail on the base origin so dot-segment
+  // traversal in the pathname cannot climb out of the base pathname either.
+  const parsed = new URL(`${pathname}${rawTail}`, base);
+  const safePathname =
+    parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, "") : parsed.pathname;
+  return `${base.origin}${safePathname}${parsed.search}${parsed.hash}${rawHash && !parsed.hash ? rawHash : ""}`;
 }
 
 /**
  * Absolute URL for an app path, with any query string removed.
  *
  * Query params describe a view of the same page, and a canonical that carried
- * them would split one page's ranking across every filter combination. The
- * language alternates are the deliberate exception — they build on
- * `withOrigin` instead, since `?lang=zh` is the whole point of the pair.
+ * them would split one page's ranking across every filter combination.
  */
 export function absoluteUrl(path: string, origin?: string): string {
-  return withOrigin(path.split("?")[0]!.split("#")[0]!, origin);
+  return withOrigin(cleanPathname(path), origin);
 }
 
 /** The `zh` / `en` pair of alternate URLs for a path; `en` is the bare default. */
 export function alternates(path: string, origin?: string): { zh: string; en: string } {
-  const en = absoluteUrl(path, origin);
-  const zh = withOrigin(`${path}${path.includes("?") ? "&" : "?"}lang=zh`, origin);
+  const pathname = cleanPathname(path);
+  const en = withOrigin(pathname, origin);
+  const zh = withOrigin(`${pathname === "/" ? "/" : pathname}?lang=zh`, origin);
   return { zh, en };
+}
+
+/** Self-referencing canonical URL for one language's version of a path. */
+export function canonicalUrl(path: string, lang: "zh" | "en", origin?: string): string {
+  const { zh, en } = alternates(path, origin);
+  return lang === "zh" ? zh : en;
+}
+
+/**
+ * Search params that keep a Link on the canonical URL for `lang`.
+ *
+ * English is the bare default; only Chinese adds `?lang=zh`. Passing
+ * `{ lang: "en" }` would create a second, non-canonical URL for every page.
+ */
+export function langSearch(lang: "zh" | "en"): { lang?: "zh" } {
+  return lang === "zh" ? { lang: "zh" } : {};
 }

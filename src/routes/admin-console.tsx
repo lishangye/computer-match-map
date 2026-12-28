@@ -6,6 +6,12 @@ import { useAtlas } from "@/lib/atlas-state";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/admin-console")({
+  head: () => ({
+    meta: [
+      { title: "Admin Console · Contest Atlas" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: AdminConsoleLayout,
 });
 

@@ -17,8 +17,11 @@ import { teamGoalLabel, teamModeLabel, teamRoleLabel } from "@/lib/community-ui"
 import { listTeamPosts } from "@/lib/community.functions";
 import { listPublicContests } from "@/lib/admin/console.functions";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { langOf, seoHead } from "@/lib/seo";
+import { langOf, seoHead, webPageJsonLd } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { dictionary } from "@/i18n/dictionary";
 import { useI18n } from "@/lib/i18n";
 import { TeamPostCard } from "@/components/team-post-card";
 import { MyTeamsDashboardPanel } from "@/components/my-teams-dashboard";
@@ -39,7 +42,7 @@ const selectClass = "mt-1 h-11 w-full min-w-0 rounded-lg border border-fg/15 bg-
 
 export const Route = createFileRoute("/teams")({
   validateSearch: (search: Record<string, unknown>): TeamsSearch => ({
-    lang: search.lang === "zh" ? "zh" : search.lang === "en" ? "en" : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
     contest: typeof search.contest === "string" && SLUG_RE.test(search.contest) ? search.contest : undefined,
     role: isTeamRole(search.role) ? search.role : undefined,
     goal: isTeamGoal(search.goal) ? search.goal : undefined,
@@ -53,13 +56,28 @@ export const Route = createFileRoute("/teams")({
     const contests = await listPublicContests().catch(() => []);
     return { contests, ...originData };
   },
-  head: ({ match, loaderData }) =>
-    seoHead({
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    const dict = dictionary[lang];
+    return seoHead({
       page: "teams",
-      lang: langOf(match.search),
+      lang,
       path: "/teams",
-      origin: loaderData?.origin,
-    }),
+      origin,
+      jsonLd: webPageJsonLd({
+        lang,
+        path: "/teams",
+        name: dict.seo.teams.title,
+        description: dict.seo.teams.desc,
+        origin,
+        breadcrumbs: [
+          { name: dict.navHome, path: "/" },
+          { name: dict.navTeams, path: "/teams" },
+        ],
+      }),
+    });
+  },
   component: TeamsPage,
 });
 
@@ -121,6 +139,12 @@ function TeamsPage() {
 
   return (
     <div data-testid="teams-page" className="min-w-0 space-y-6">
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t.navTeams },
+        ]}
+      />
       <header className="min-w-0">
         <h1 className="break-words text-3xl font-semibold tracking-tight">{t.teamsTitle}</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">{t.teamsLead}</p>
@@ -299,7 +323,7 @@ function TeamsPage() {
           <p className="mt-2 text-sm text-muted">{t.teamsSignInBody}</p>
           <Link
             to="/login"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="mt-4 inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
           >
             {t.signIn}

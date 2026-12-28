@@ -7,6 +7,7 @@ import { IcsDownloadFeedback } from "@/components/ics-download-feedback";
 import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { langSearch } from "@/lib/site";
 
 type Props = {
   /** Absolute origin from the route loader; SSR can render real feed links. */
@@ -102,7 +103,7 @@ export function SubscribeBar({ origin = "", className }: Props) {
         </div>
         <Link
           to="/calendar"
-          search={{ lang }}
+          search={langSearch(lang)}
           className="inline-flex h-11 shrink-0 items-center text-sm font-medium text-accent"
         >
           {t.subscribeViewCalendar} →

@@ -1,21 +1,52 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import type { Lang } from "@/data/types";
+import type { Contest, Lang } from "@/data/types";
 import { MonthCalendar } from "@/components/month-calendar";
 import { SubscribeCard } from "@/components/subscribe-card";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { listPublicContests } from "@/lib/admin/console.functions";
 import { contestsInMonth, formatPhaseWhen, phasesInMonth, publicContests, todayISO } from "@/lib/contest";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
-import { langOf, seoHead } from "@/lib/seo";
+import { collectionJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
+import { availableYearTopics } from "@/lib/topics";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/calendar")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
-  loader: seoOriginLoader,
-  head: ({ match, loaderData }) => seoHead({ page: "calendar", lang: langOf(match.search), path: "/calendar", origin: loaderData?.origin }),
+  loader: async (): Promise<{ contests: Contest[]; origin: string }> => {
+    const [contests, originData] = await Promise.all([
+      listPublicContests().catch(() => []),
+      seoOriginLoader(),
+    ]);
+    return { contests, ...originData };
+  },
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    const dict = lang === "zh" ? { home: "首页", calendar: "年历" } : { home: "Home", calendar: "Calendar" };
+    return seoHead({
+      page: "calendar",
+      lang,
+      path: "/calendar",
+      origin,
+      jsonLd: collectionJsonLd({
+        page: "calendar",
+        lang,
+        path: "/calendar",
+        contests: loaderData?.contests ?? [],
+        origin,
+        breadcrumbs: [
+          { name: dict.home, path: "/" },
+          { name: dict.calendar, path: "/calendar" },
+        ],
+      }),
+    });
+  },
   component: CalendarPage,
 });
 
@@ -30,12 +61,19 @@ function CalendarPage() {
     today,
   );
   const periodic = visible.filter((contest) => contest.periodic);
+  const yearTopics = availableYearTopics(visible, today);
   const nodes = visible
     .flatMap((contest) => phasesInMonth(contest, year, month).map((phase) => ({ contest, phase })))
     .sort((a, b) => a.phase.start.localeCompare(b.phase.start) || a.contest.id.localeCompare(b.contest.id));
 
   return (
     <div className="space-y-6">
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t.navCalendar },
+        ]}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">{t.navCalendar}</h1>
@@ -74,6 +112,27 @@ function CalendarPage() {
         })}
       </div>
 
+      {yearTopics.length > 0 ? (
+        <nav
+          aria-label={t.topicYearsTitle}
+          data-testid="calendar-year-topics"
+          className="flex flex-wrap items-center gap-2 text-sm"
+        >
+          <span className="text-xs uppercase tracking-wide text-muted">{t.topicYearsTitle}</span>
+          {yearTopics.map((topic) => (
+            <Link
+              key={topic.year}
+              to={`/year/${topic.year}` as "/"}
+              search={langSearch(lang)}
+              data-testid={`calendar-year-topic-${topic.year}`}
+              className="inline-flex h-10 items-center rounded-lg border border-fg/15 px-3 text-fg hover:border-accent/50 hover:text-accent"
+            >
+              {topic.year}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+
       <MonthCalendar year={year} month={month} contests={visible} />
 
       <SubscribeCard year={year} month={month} />
@@ -91,7 +150,7 @@ function CalendarPage() {
                 <Link
                   to="/contest/$slug"
                   params={{ slug: contest.slug }}
-                  search={{ lang }}
+                  search={langSearch(lang)}
                   className="flex flex-wrap items-baseline justify-between gap-2 rounded-card border border-fg/10 bg-surface px-4 py-3"
                 >
                   <span>
@@ -116,7 +175,7 @@ function CalendarPage() {
               <Link
                 to="/contest/$slug"
                 params={{ slug: contest.slug }}
-                search={{ lang }}
+                search={langSearch(lang)}
                 className="block rounded-card border border-fg/10 bg-surface px-4 py-3"
               >
                 <span className="font-medium">{lang === "zh" ? contest.short_zh : contest.short_en}</span>

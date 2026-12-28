@@ -1,15 +1,39 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
 import { useI18n } from "@/lib/i18n";
-import { langOf, seoHead } from "@/lib/seo";
+import { langOf, seoHead, webPageJsonLd } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { dictionary } from "@/i18n/dictionary";
 
 export const Route = createFileRoute("/about")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
   loader: seoOriginLoader,
-  head: ({ match, loaderData }) => seoHead({ page: "about", lang: langOf(match.search), path: "/about", origin: loaderData?.origin }),
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    const dict = dictionary[lang];
+    return seoHead({
+      page: "about",
+      lang,
+      path: "/about",
+      origin,
+      jsonLd: webPageJsonLd({
+        lang,
+        path: "/about",
+        name: dict.seo.about.title,
+        description: dict.seo.about.desc,
+        origin,
+        breadcrumbs: [
+          { name: dict.navHome, path: "/" },
+          { name: dict.navAbout, path: "/about" },
+        ],
+      }),
+    });
+  },
   component: AboutPage,
 });
 
@@ -37,6 +61,12 @@ function AboutPage() {
   const { lang, t } = useI18n();
   return (
     <div className="max-w-3xl space-y-8">
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t.navAbout },
+        ]}
+      />
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{t.aboutTitle}</h1>
         <p className="mt-3 text-base leading-relaxed text-muted">{t.aboutLead}</p>
@@ -51,14 +81,14 @@ function AboutPage() {
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           <Link
             to="/archive"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.aboutArchiveLink}
           </Link>
           <Link
             to="/submit"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.aboutSubmitLink}
@@ -79,42 +109,42 @@ function AboutPage() {
         <nav className="mt-3 flex flex-wrap gap-2 text-sm" aria-label={t.collectionsFooter}>
           <Link
             to="/closing-soon"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.collectionClosingSoon}
           </Link>
           <Link
             to="/ai"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.collectionAi}
           </Link>
           <Link
             to="/cash-prizes"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.collectionCashPrizes}
           </Link>
           <Link
             to="/online"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.collectionOnline}
           </Link>
           <Link
             to="/open-to-all"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.collectionOpenToAll}
           </Link>
           <Link
             to="/sources"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3"
           >
             {t.navSources}

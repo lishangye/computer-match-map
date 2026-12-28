@@ -87,7 +87,10 @@ export function buildCollection(
   contests: readonly Contest[],
   today: string = todayISO(),
 ): CollectionResult {
-  const active = publicContests(contests, today);
+  const active = publicContests(
+    contests.filter((contest) => !(contest as Contest & { hidden?: boolean }).hidden),
+    today,
+  );
 
   if (id === "closingSoon") {
     const deadlines = actionableDeadlines(active, today);

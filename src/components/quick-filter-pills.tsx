@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ContestQuery, Lang } from "@/data/types";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { langSearch } from "@/lib/site";
 
 type PillId = "online" | "prize10k" | "cash" | "closing7" | "open" | "ai" | "saved";
 
@@ -93,7 +94,7 @@ export function QuickFilterPills({
             <Link
               key={pill.id}
               to="/contest"
-              search={{ ...pill.params, lang }}
+              search={{ ...pill.params, ...langSearch(lang) }}
               data-testid={`quick-filter-${pill.id}`}
               className={cn(base, "border-fg/15 text-fg hover:border-accent/50 hover:text-accent")}
             >

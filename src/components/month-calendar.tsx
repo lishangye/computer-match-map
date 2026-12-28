@@ -5,6 +5,7 @@ import { formatPhaseWhen, isLivePhase, publicContests, todayISO } from "@/lib/co
 import { type DayEvent, monthEvents, monthMatrix, uniqueContests } from "@/lib/month-grid";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { langSearch } from "@/lib/site";
 
 /** Names per cell before the "+N" overflow. The 3rd only shows from `sm` up. */
 const MAX_NAMES = 3;
@@ -185,7 +186,7 @@ function DayRow({ event, lang }: { event: DayEvent; lang: Lang }) {
       <Link
         to="/contest/$slug"
         params={{ slug: contest.slug }}
-        search={{ lang }}
+        search={langSearch(lang)}
         className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 text-sm hover:bg-fg/5"
       >
         <span className="flex flex-wrap items-baseline gap-2">
