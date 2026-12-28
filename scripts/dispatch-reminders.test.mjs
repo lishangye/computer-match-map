@@ -202,6 +202,433 @@ it("dry-run plans without writing or calling channels, and webhook dispatch is i
   assert.equal(mailSecond.sent, 0);
 });
 
+it("retries failed mail and webhook deliveries, then treats success as terminal", async () => {
+  const sql = await getSql();
+  const contestSlug = "rem-contest-retry";
+  await insertContest(sql, contestSlug);
+
+  const mailUser = "rem-user-retry-mail";
+  const webhookUser = "rem-user-retry-webhook";
+  await insertUser(sql, mailUser, "retry-mail@example.test");
+  await insertUser(sql, webhookUser, "retry-webhook@example.test");
+  await sql`insert into favorites (user_id, contest_slug) values (${mailUser}, ${contestSlug})`;
+  await sql`insert into favorites (user_id, contest_slug) values (${webhookUser}, ${contestSlug})`;
+  await insertPref(sql, mailUser, { emailDigest: true });
+  await insertPref(sql, webhookUser, {
+    webhookUrl: "https://hooks.example.com/retry-webhook",
+    webhookChannel: "generic",
+  });
+
+  const mailCalls = [];
+  const webhookCalls = [];
+  let mailShouldFail = true;
+  let webhookShouldFail = true;
+  const fakeMail = async (mail) => {
+    mailCalls.push(mail);
+    return mailShouldFail
+      ? { delivered: false, reason: "failed" }
+      : { delivered: true, reason: "sent" };
+  };
+  const fakeFetch = async (url) => {
+    webhookCalls.push(url);
+    return webhookShouldFail ? { ok: false, status: 503 } : { ok: true, status: 200 };
+  };
+
+  const failed = await dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: fakeMail,
+    siteUrl: "https://atlas.example",
+  });
+  assert.equal(mailCalls.filter((mail) => mail.to === "retry-mail@example.test").length, 1);
+  assert.equal(webhookCalls.filter((url) => url.includes("retry-webhook")).length, 1);
+  assert.ok(failed.failed >= 2);
+
+  const failedRows = await sql`
+    select user_id, delivered, error, claim_token
+    from reminder_deliveries
+    where user_id in (${mailUser}, ${webhookUser})
+    order by user_id
+  `;
+  assert.equal(failedRows.length, 2);
+  for (const row of failedRows) {
+    assert.equal(row.delivered, false);
+    assert.ok(row.error);
+    assert.equal(row.claim_token, null);
+  }
+  assert.equal(failedRows.find((row) => row.user_id === mailUser).error, "failed");
+  assert.equal(failedRows.find((row) => row.user_id === webhookUser).error, "http_503");
+
+  mailShouldFail = false;
+  webhookShouldFail = false;
+  const retried = await dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: fakeMail,
+    siteUrl: "https://atlas.example",
+  });
+  assert.equal(mailCalls.filter((mail) => mail.to === "retry-mail@example.test").length, 2);
+  assert.equal(webhookCalls.filter((url) => url.includes("retry-webhook")).length, 2);
+  assert.ok(retried.sent >= 2);
+
+  const deliveredRows = await sql`
+    select user_id, delivered, error, claim_token
+    from reminder_deliveries
+    where user_id in (${mailUser}, ${webhookUser})
+    order by user_id
+  `;
+  for (const row of deliveredRows) {
+    assert.equal(row.delivered, true);
+    assert.equal(row.error, null);
+    assert.equal(row.claim_token, null);
+  }
+
+  const repeat = await dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: fakeMail,
+    siteUrl: "https://atlas.example",
+  });
+  assert.equal(mailCalls.filter((mail) => mail.to === "retry-mail@example.test").length, 2);
+  assert.equal(webhookCalls.filter((url) => url.includes("retry-webhook")).length, 2);
+  assert.ok(repeat.skippedDuplicates >= 2);
+  const countRows = await sql`
+    select count(*)::int as n from reminder_deliveries
+    where user_id in (${mailUser}, ${webhookUser})
+  `;
+  assert.equal(Number(countRows[0]?.n), 2);
+});
+
+it("propagates ledger write failures after a successful send without making the claim immediately retryable", async () => {
+  const sql = await getSql();
+  const cases = [
+    {
+      channel: "mail",
+      contestSlug: "rem-contest-ledger-mail",
+      userId: "rem-user-ledger-mail",
+      email: "ledger-mail@example.test",
+      target: "ledger-mail@example.test",
+      pref: { emailDigest: true },
+    },
+    {
+      channel: "webhook",
+      contestSlug: "rem-contest-ledger-webhook",
+      userId: "rem-user-ledger-webhook",
+      email: "ledger-webhook@example.test",
+      target: "https://hooks.example.com/ledger-webhook",
+      pref: {
+        webhookUrl: "https://hooks.example.com/ledger-webhook",
+        webhookChannel: "generic",
+      },
+    },
+  ];
+
+  for (const item of cases) {
+    await insertContest(sql, item.contestSlug);
+    await insertUser(sql, item.userId, item.email);
+    await sql`insert into favorites (user_id, contest_slug) values (${item.userId}, ${item.contestSlug})`;
+    await insertPref(sql, item.userId, item.pref);
+
+    let outboundCalls = 0;
+    const mockSend = async (arg) => {
+      const target = item.channel === "mail" ? arg?.to : arg;
+      if (target === item.target) outboundCalls += 1;
+      return item.channel === "mail"
+        ? { delivered: true, reason: "sent" }
+        : { ok: true, status: 200 };
+    };
+    const makeArgs = (sqlImpl) =>
+      item.channel === "mail"
+        ? {
+            sql: sqlImpl,
+            today: TODAY,
+            siteUrl: "https://atlas.example",
+            sendMailImpl: mockSend,
+            fetchImpl: async () => ({ ok: true, status: 200 }),
+          }
+        : {
+            sql: sqlImpl,
+            today: TODAY,
+            siteUrl: "https://atlas.example",
+            fetchImpl: mockSend,
+            sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+          };
+
+    let failFinish = true;
+    const flakySql = async (strings, ...values) => {
+      const text = strings.join("?");
+      if (failFinish && /update\s+reminder_deliveries\s+set\s+delivered/i.test(text)) {
+        failFinish = false;
+        throw new Error("ledger-write-failed");
+      }
+      return sql(strings, ...values);
+    };
+    flakySql.query = (text, params) => sql.query(text, params);
+
+    await assert.rejects(() => dispatchReminders(makeArgs(flakySql)), /ledger-write-failed/);
+    assert.equal(outboundCalls, 1, `${item.channel}: mocked send happened once`);
+
+    const afterFailure = await sql`
+      select delivered, error, claim_token
+      from reminder_deliveries
+      where user_id = ${item.userId}
+    `;
+    assert.equal(afterFailure.length, 1);
+    assert.equal(afterFailure[0].delivered, false);
+    assert.equal(afterFailure[0].error, null, `${item.channel}: ledger error must not become a send error`);
+    assert.ok(afterFailure[0].claim_token, `${item.channel}: claim remains in flight`);
+
+    const repeat = await dispatchReminders(makeArgs(sql));
+    assert.equal(outboundCalls, 1, `${item.channel}: immediate repeat must skip the fresh claim`);
+    assert.ok(repeat.skippedDuplicates >= 1);
+    const stillInFlight = await sql`
+      select delivered, error, claim_token
+      from reminder_deliveries
+      where user_id = ${item.userId}
+    `;
+    assert.equal(stillInFlight[0].delivered, false);
+    assert.equal(stillInFlight[0].error, null);
+    assert.ok(stillInFlight[0].claim_token);
+
+    await sql`
+      update reminder_deliveries
+      set claimed_at = now() - interval '1 hour'
+      where user_id = ${item.userId}
+    `;
+    const retried = await dispatchReminders(makeArgs(sql));
+    assert.equal(outboundCalls, 2, `${item.channel}: expired claim is retried`);
+    assert.ok(retried.sent >= 1);
+    const done = await sql`
+      select delivered, error, claim_token
+      from reminder_deliveries
+      where user_id = ${item.userId}
+    `;
+    assert.equal(done[0].delivered, true);
+    assert.equal(done[0].error, null);
+    assert.equal(done[0].claim_token, null);
+  }
+});
+
+it("overlapping dispatches do not send the same fresh in-flight claim twice", async () => {
+  const sql = await getSql();
+  const contestSlug = "rem-contest-overlap";
+  const userId = "rem-user-overlap";
+  await insertContest(sql, contestSlug);
+  await insertUser(sql, userId, "overlap@example.test");
+  await sql`insert into favorites (user_id, contest_slug) values (${userId}, ${contestSlug})`;
+  await insertPref(sql, userId, {
+    webhookUrl: "https://hooks.example.com/overlap",
+    webhookChannel: "generic",
+  });
+
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => {
+    releaseFirst = resolve;
+  });
+  let markStarted;
+  const firstStarted = new Promise((resolve) => {
+    markStarted = resolve;
+  });
+  const fetchCalls = [];
+  const fakeFetch = async () => {
+    fetchCalls.push(1);
+    if (fetchCalls.length === 1) {
+      markStarted();
+      await firstGate;
+    }
+    return { ok: true, status: 200 };
+  };
+
+  const firstRun = dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+    siteUrl: "https://atlas.example",
+  });
+  await firstStarted;
+
+  const secondRun = await dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+    siteUrl: "https://atlas.example",
+  });
+  assert.equal(fetchCalls.length, 1, "second run must not send while the first claim is in flight");
+  assert.ok(secondRun.skippedDuplicates >= 1);
+
+  releaseFirst();
+  const firstStats = await firstRun;
+  assert.equal(fetchCalls.length, 1, "the deadline must be sent exactly once");
+  assert.ok(firstStats.sent >= 1);
+
+  const rows = await sql`
+    select delivered, error, claim_token from reminder_deliveries where user_id = ${userId}
+  `;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].delivered, true);
+  assert.equal(rows[0].error, null);
+  assert.equal(rows[0].claim_token, null);
+});
+
+it("reclaims an expired claim and rejects a stale finish write", async () => {
+  const sql = await getSql();
+  const contestSlug = "rem-contest-stale";
+  const userId = "rem-user-stale";
+  await insertContest(sql, contestSlug);
+  await insertUser(sql, userId, "stale@example.test");
+  await sql`insert into favorites (user_id, contest_slug) values (${userId}, ${contestSlug})`;
+  await insertPref(sql, userId, {
+    webhookUrl: "https://hooks.example.com/stale",
+    webhookChannel: "generic",
+  });
+
+  let releaseOld;
+  const oldGate = new Promise((resolve) => {
+    releaseOld = resolve;
+  });
+  let markOldStarted;
+  const oldStarted = new Promise((resolve) => {
+    markOldStarted = resolve;
+  });
+  const fetchCalls = [];
+  const fakeFetch = async () => {
+    fetchCalls.push(1);
+    if (fetchCalls.length === 1) {
+      markOldStarted();
+      await oldGate;
+      const err = new Error("timed out");
+      err.name = "TimeoutError";
+      throw err;
+    }
+    return { ok: true, status: 200 };
+  };
+
+  const oldRun = dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+    siteUrl: "https://atlas.example",
+  });
+  await oldStarted;
+
+  await sql`
+    update reminder_deliveries
+    set claimed_at = now() - interval '1 hour'
+    where user_id = ${userId}
+  `;
+
+  const retryStats = await dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+    siteUrl: "https://atlas.example",
+  });
+  assert.equal(fetchCalls.length, 2, "expired claim must be reclaimed");
+  assert.ok(retryStats.sent >= 1);
+
+  releaseOld();
+  await oldRun;
+
+  const rows = await sql`
+    select delivered, error, claim_token from reminder_deliveries where user_id = ${userId}
+  `;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].delivered, true, "stale failure must not overwrite the newer success");
+  assert.equal(rows[0].error, null);
+  assert.equal(rows[0].claim_token, null);
+});
+
+it("recovers legacy failed rows and stale legacy in-flight rows", async () => {
+  const sql = await getSql();
+  const contestSlug = "rem-contest-legacy";
+  const failedUser = "rem-user-legacy-failed";
+  const inFlightUser = "rem-user-legacy-inflight";
+  await insertContest(sql, contestSlug);
+  await insertUser(sql, failedUser, "legacy-failed@example.test");
+  await insertUser(sql, inFlightUser, "legacy-inflight@example.test");
+  await sql`insert into favorites (user_id, contest_slug) values (${failedUser}, ${contestSlug})`;
+  await sql`insert into favorites (user_id, contest_slug) values (${inFlightUser}, ${contestSlug})`;
+  await insertPref(sql, failedUser, {
+    webhookUrl: "https://hooks.example.com/legacy-failed",
+    webhookChannel: "generic",
+  });
+  await insertPref(sql, inFlightUser, {
+    webhookUrl: "https://hooks.example.com/legacy-inflight",
+    webhookChannel: "generic",
+  });
+
+  await sql`
+    insert into reminder_deliveries
+      (user_id, contest_slug, phase_key, target_date, channel, delivered, error)
+    values
+      (${failedUser}, ${contestSlug}, 'registration', '2026-10-05'::date, 'generic', false, 'timeout')
+  `;
+  await sql`
+    insert into reminder_deliveries
+      (user_id, contest_slug, phase_key, target_date, channel, delivered, error, created_at)
+    values
+      (${inFlightUser}, ${contestSlug}, 'registration', '2026-10-05'::date, 'generic', false, null, now())
+  `;
+
+  const fetchCalls = [];
+  const fakeFetch = async (url) => {
+    fetchCalls.push(url);
+    return { ok: true, status: 200 };
+  };
+
+  const first = await dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+    siteUrl: "https://atlas.example",
+  });
+  assert.ok(first.sent >= 1);
+  assert.equal(fetchCalls.filter((url) => url.includes("legacy-failed")).length, 1);
+  assert.equal(
+    fetchCalls.filter((url) => url.includes("legacy-inflight")).length,
+    0,
+    "fresh legacy in-flight row must not be reclaimed",
+  );
+  const failedRows = await sql`
+    select delivered, error from reminder_deliveries where user_id = ${failedUser}
+  `;
+  assert.equal(failedRows[0].delivered, true);
+  assert.equal(failedRows[0].error, null);
+  const stillInFlight = await sql`
+    select delivered, error, claim_token from reminder_deliveries where user_id = ${inFlightUser}
+  `;
+  assert.equal(stillInFlight[0].delivered, false);
+  assert.equal(stillInFlight[0].claim_token, null);
+
+  await sql`
+    update reminder_deliveries
+    set created_at = now() - interval '1 hour'
+    where user_id = ${inFlightUser}
+  `;
+  const second = await dispatchReminders({
+    sql,
+    today: TODAY,
+    fetchImpl: fakeFetch,
+    sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+    siteUrl: "https://atlas.example",
+  });
+  assert.ok(second.sent >= 1);
+  assert.equal(fetchCalls.filter((url) => url.includes("legacy-inflight")).length, 1);
+  const recovered = await sql`
+    select delivered, error from reminder_deliveries where user_id = ${inFlightUser}
+  `;
+  assert.equal(recovered[0].delivered, true);
+  assert.equal(recovered[0].error, null);
+});
+
 it("rejects loopback/private/metadata webhook URLs before claiming or fetching", async () => {
   const sql = await getSql();
   const contestSlug = "rem-contest-ssrf";

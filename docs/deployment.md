@@ -164,7 +164,20 @@ webhook (generic JSON, Bark, Feishu, Telegram). It reuses `upcomingReminders`,
 validates reader webhook URLs with SSRF protection immediately before every
 request (private, loopback, cloud-metadata and non-http(s) targets are refused),
 and deduplicates deliveries in `reminder_deliveries` via the unique
-`(user_id, contest_slug, phase_key, target_date, channel)` key.
+`(user_id, contest_slug, phase_key, target_date, channel)` key. Failed sends
+(`delivered = false` with an error) are retried on the next run; an in-flight
+claim is only reclaimed after its lease expires, and only the attempt that owns
+`claim_token` can finish the row. A fresh claim dedupes concurrent/repeated
+attempts, and a slow stale attempt cannot overwrite a newer retry. There is no
+provider-level exactly-once guarantee: a crash or unknown provider outcome
+before the ledger write leaves an in-flight claim that can be retried after
+lease expiry, so that failure window may produce a duplicate delivery.
+
+Rollout order: apply `migrations/0013_reminder_delivery_retries.sql` before
+starting the updated dispatcher (`npm run db:migrate`, or a deploy whose build
+runs it). The old dispatcher remains schema-compatible with the nullable
+columns, but do not run old and new dispatcher versions concurrently during
+the switch.
 
 ```bash
 # dry run: reads and plans only, sends no request, writes no DB rows,
