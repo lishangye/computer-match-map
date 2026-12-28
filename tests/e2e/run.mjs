@@ -3700,6 +3700,111 @@ async function suitePackageA(browser) {
         `removed=${removed}`,
       );
     }
+    // ---- calendar accessible names and pressed state (both languages) ------
+    for (const { lang, path, prevYearName, nextYearName, dayLabelPattern } of [
+      {
+        lang: "en",
+        path: "/calendar",
+        prevYearName: "Previous year",
+        nextYearName: "Next year",
+        dayLabelPattern:
+          /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4} · \d+ (?:event|events)$/,
+      },
+      {
+        lang: "zh",
+        path: "/calendar?lang=zh",
+        prevYearName: "上一年",
+        nextYearName: "下一年",
+        dayLabelPattern: /^\d{4}年\d{1,2}月\d{1,2}日 · \d+ 场赛事$/,
+      },
+    ]) {
+      await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      const prevYear = page.getByRole("button", { name: prevYearName, exact: true });
+      const nextYear = page.getByRole("button", { name: nextYearName, exact: true });
+      const signButtons = await page.locator('button[aria-label="-"], button[aria-label="+"]').count();
+      record(
+        "package A",
+        `calendar (${lang}) previous and next year use localized accessible names`,
+        (await prevYear.count()) === 1 && (await nextYear.count()) === 1 && signButtons === 0,
+      );
+
+      const yearLabel = page.locator('[data-testid="calendar-year"]');
+      const startYear = Number((await yearLabel.innerText()).trim());
+      await nextYear.click();
+      const nextYearValue = Number((await yearLabel.innerText()).trim());
+      await prevYear.click();
+      const backYear = Number((await yearLabel.innerText()).trim());
+      record(
+        "package A",
+        `calendar (${lang}) previous and next year controls change the displayed year`,
+        nextYearValue === startYear + 1 && backYear === startYear,
+        `${startYear} -> ${nextYearValue} -> ${backYear}`,
+      );
+
+      const months = page.locator('[data-testid="calendar-months"] button');
+      const monthStates = await months.evaluateAll((els) =>
+        els.map((el) => el.getAttribute("aria-pressed")),
+      );
+      const activeMonth = monthStates.indexOf("true");
+      record(
+        "package A",
+        `calendar (${lang}) month buttons expose exactly one pressed month`,
+        monthStates.length === 12 &&
+          monthStates.filter((state) => state === "true").length === 1 &&
+          monthStates.every((state) => state === "true" || state === "false"),
+        JSON.stringify(monthStates),
+      );
+
+      const targetMonth = (activeMonth + 1) % 12;
+      await months.nth(targetMonth).click();
+      const monthStatesAfter = await months.evaluateAll((els) =>
+        els.map((el) => el.getAttribute("aria-pressed")),
+      );
+      record(
+        "package A",
+        `calendar (${lang}) selecting another month moves aria-pressed to it`,
+        monthStatesAfter[targetMonth] === "true" &&
+          monthStatesAfter.filter((state) => state === "true").length === 1 &&
+          monthStatesAfter[activeMonth] === "false",
+        JSON.stringify(monthStatesAfter),
+      );
+
+      const displayedYear = (await yearLabel.innerText()).trim();
+      const days = page.locator('[data-testid="month-calendar"] button');
+      const dayStates = await days.evaluateAll((els) =>
+        els.map((el) => ({
+          label: el.getAttribute("aria-label") ?? "",
+          pressed: el.getAttribute("aria-pressed"),
+        })),
+      );
+      record(
+        "package A",
+        `calendar (${lang}) day buttons announce full date and event count`,
+        dayStates.length >= 28 &&
+          dayStates.length <= 31 &&
+          dayStates.every(
+            (day) =>
+              dayLabelPattern.test(day.label) &&
+              day.label.includes(displayedYear) &&
+              (day.pressed === "true" || day.pressed === "false"),
+          ),
+        `${dayStates.length} days; first=${dayStates[0]?.label ?? "none"}`,
+      );
+
+      await days.nth(0).click();
+      const dayStatesAfter = await days.evaluateAll((els) =>
+        els.map((el) => el.getAttribute("aria-pressed")),
+      );
+      record(
+        "package A",
+        `calendar (${lang}) selecting a day updates aria-pressed state`,
+        dayStatesAfter[0] === "true" &&
+          dayStatesAfter.filter((state) => state === "true").length === 1,
+        JSON.stringify(dayStatesAfter.slice(0, 3)),
+      );
+    }
+
     record(
       "package A",
       "guest homepage and saved flow stayed free of console errors",

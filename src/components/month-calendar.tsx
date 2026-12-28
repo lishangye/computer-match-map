@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Contest, Lang } from "@/data/types";
-import { formatPhaseWhen, isLivePhase, publicContests, todayISO } from "@/lib/contest";
+import { formatDay, formatPhaseWhen, isLivePhase, publicContests, todayISO } from "@/lib/contest";
 import { type DayEvent, monthEvents, monthMatrix, uniqueContests } from "@/lib/month-grid";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -39,7 +39,7 @@ export function MonthCalendar({ year, month, contests }: Props) {
   const dayEvents = selected ? (byDay.get(selected) ?? []) : [];
 
   return (
-    <section className="overflow-hidden rounded-card border border-fg/10 bg-surface">
+    <section data-testid="month-calendar" className="overflow-hidden rounded-card border border-fg/10 bg-surface">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-fg/10 px-4 py-3">
         <h2 className="text-lg font-semibold">
           {t.months[month - 1]} · {year}
@@ -122,13 +122,18 @@ export function MonthCalendar({ year, month, contests }: Props) {
               );
             }
 
+            const eventCountLabel =
+              named.length === 1
+                ? t.calendarDayEventsOne
+                : t.calendarDayEventsMany.replace("{n}", String(named.length));
+
             return (
               <button
                 key={cell.iso}
                 type="button"
                 onClick={() => setPick({ year, month, iso: cell.iso })}
                 aria-pressed={isSelected}
-                aria-label={`${month}/${cell.day} · ${named.length}`}
+                aria-label={`${formatDay(cell.iso, lang)} · ${eventCountLabel}`}
                 className={cn(
                   "flex min-h-20 flex-col items-start p-1.5 text-left transition-colors hover:bg-fg/5 sm:min-h-24 sm:p-2",
                   isSelected && "bg-accent/15 ring-1 ring-inset ring-accent",

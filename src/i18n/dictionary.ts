@@ -138,6 +138,10 @@ export type Dict = {
   legendLive: string;
   legendSignup: string;
   busyDays: string;
+  calendarPrevYear: string;
+  calendarNextYear: string;
+  calendarDayEventsOne: string;
+  calendarDayEventsMany: string;
   lastUpdated: string;
   updatedUnknown: string;
   subscribeTitle: string;
@@ -868,6 +872,10 @@ export const dictionary: Record<Lang, Dict> = {
     legendLive: "比赛周",
     legendSignup: "报名中",
     busyDays: "天有安排",
+    calendarPrevYear: "上一年",
+    calendarNextYear: "下一年",
+    calendarDayEventsOne: "1 场赛事",
+    calendarDayEventsMany: "{n} 场赛事",
     lastUpdated: "数据最后更新",
     updatedUnknown: "更新时间未知",
     subscribeTitle: "订阅赛程",
@@ -1777,6 +1785,10 @@ export const dictionary: Record<Lang, Dict> = {
     legendLive: "Contest week",
     legendSignup: "Sign-up",
     busyDays: "days with events",
+    calendarPrevYear: "Previous year",
+    calendarNextYear: "Next year",
+    calendarDayEventsOne: "1 event",
+    calendarDayEventsMany: "{n} events",
     lastUpdated: "Record last updated",
     updatedUnknown: "Update time unknown",
     subscribeTitle: "Subscribe",
