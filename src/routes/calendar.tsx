@@ -86,17 +86,29 @@ function CalendarPage() {
           <p className="mt-2 text-sm text-muted">{t.disclaimer}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" className="size-11 rounded-lg border border-fg/15" onClick={() => setYear((value) => value - 1)} aria-label="-">
+          <button
+            type="button"
+            className="size-11 rounded-lg border border-fg/15"
+            onClick={() => setYear((value) => value - 1)}
+            aria-label={t.calendarPrevYear}
+          >
             −
           </button>
-          <p className="min-w-16 text-center text-lg font-semibold tabular-nums">{year}</p>
-          <button type="button" className="size-11 rounded-lg border border-fg/15" onClick={() => setYear((value) => value + 1)} aria-label="+">
+          <p data-testid="calendar-year" className="min-w-16 text-center text-lg font-semibold tabular-nums">
+            {year}
+          </p>
+          <button
+            type="button"
+            className="size-11 rounded-lg border border-fg/15"
+            onClick={() => setYear((value) => value + 1)}
+            aria-label={t.calendarNextYear}
+          >
             +
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
+      <div data-testid="calendar-months" className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
         {t.months.map((label, index) => {
           const value = index + 1;
           const count = contestsInMonth(visible, year, value).length;
@@ -106,6 +118,7 @@ function CalendarPage() {
               key={label}
               type="button"
               onClick={() => setMonth(value)}
+              aria-pressed={active}
               className={cn(
                 "flex h-16 flex-col items-center justify-center rounded-lg border text-sm",
                 active ? "border-accent bg-accent text-bg" : "border-fg/10 bg-surface",
