@@ -11,10 +11,13 @@
  *   1. Reads their saved contests and preferences.
  *   2. Reuses `upcomingReminders` to compute deadlines inside `lead_days`.
  *   3. Claims each (user, contest, phase, target_date, channel) row in
- *      `reminder_deliveries` before sending, so repeated/concurrent runs never
- *      deliver the same deadline twice. Failed rows are retryable; an in-flight
- *      claim is only reclaimed after its lease expires (crashed/timed-out run),
- *      and only the matching claim token may finish that row.
+ *      `reminder_deliveries` before sending. Delivered rows are terminal, failed
+ *      rows retry on the next run, and a fresh in-flight claim dedupes
+ *      repeated/concurrent attempts; only the matching claim token may finish
+ *      that row. A crash or unknown provider outcome before the ledger write
+ *      leaves an in-flight claim that becomes retryable after its lease expires.
+ *      There is no provider-level exactly-once guarantee, so that window can
+ *      result in a duplicate delivery.
  *   4. Sends one mail digest and/or one webhook message per user/channel.
  *      Reader-supplied webhook URLs are re-validated with the strict reminder
  *      SSRF rule immediately before every request.
@@ -429,18 +432,24 @@ export async function dispatchReminders(options) {
       }
 
       if (request.channel === "mail") {
+        let result;
         try {
-          const result = await sendMailImpl(request.mail);
-          const ok = Boolean(result?.delivered);
-          await finishDelivery(sql, claims, ok, ok ? null : result?.reason ?? "failed");
-          if (ok) {
-            stats.sent += claimedReminders.length;
-            stats.messagesSent += 1;
-          } else {
-            stats.failed += claimedReminders.length;
-          }
+          result = await sendMailImpl(request.mail);
         } catch (err) {
           await finishDelivery(sql, claims, false, err instanceof Error ? err.name : "send-error");
+          stats.failed += claimedReminders.length;
+          continue;
+        }
+        // Finish writes are deliberately outside the provider try/catch: if the
+        // provider succeeded but this ledger write fails, propagate the DB error
+        // and leave the fresh in-flight claim for lease-based recovery. Never
+        // turn an unknown/recorded outcome into a known retryable send failure.
+        const ok = Boolean(result?.delivered);
+        await finishDelivery(sql, claims, ok, ok ? null : result?.reason ?? "failed");
+        if (ok) {
+          stats.sent += claimedReminders.length;
+          stats.messagesSent += 1;
+        } else {
           stats.failed += claimedReminders.length;
         }
         continue;
@@ -453,28 +462,32 @@ export async function dispatchReminders(options) {
         stats.rejected += claimedReminders.length;
         continue;
       }
+      let response;
       try {
-        const response = await fetchImpl(request.request.url, {
+        response = await fetchImpl(request.request.url, {
           method: request.request.method,
           headers: request.request.headers,
           body: request.request.body,
           redirect: "manual",
           signal: AbortSignal.timeout(8000),
         });
-        const status = typeof response?.status === "number" ? response.status : 0;
-        const ok = Boolean(response?.ok);
-        await finishDelivery(sql, claims, ok, ok ? null : `http_${status}`);
-        if (ok) {
-          stats.sent += claimedReminders.length;
-          stats.messagesSent += 1;
-        } else {
-          stats.failed += claimedReminders.length;
-        }
       } catch (err) {
         // Store only a stable class, never a raw error string that might embed
         // the target URL (Telegram bot URLs carry their token in the path).
         const reason = err instanceof Error && err.name === "TimeoutError" ? "timeout" : "network-error";
         await finishDelivery(sql, claims, false, reason);
+        stats.failed += claimedReminders.length;
+        continue;
+      }
+      // Same separation as mail: a successful response followed by a ledger
+      // failure must propagate, not be relabeled as an outbound failure.
+      const status = typeof response?.status === "number" ? response.status : 0;
+      const ok = Boolean(response?.ok);
+      await finishDelivery(sql, claims, ok, ok ? null : `http_${status}`);
+      if (ok) {
+        stats.sent += claimedReminders.length;
+        stats.messagesSent += 1;
+      } else {
         stats.failed += claimedReminders.length;
       }
     }

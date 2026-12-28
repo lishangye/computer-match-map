@@ -302,6 +302,116 @@ it("retries failed mail and webhook deliveries, then treats success as terminal"
   assert.equal(Number(countRows[0]?.n), 2);
 });
 
+it("propagates ledger write failures after a successful send without making the claim immediately retryable", async () => {
+  const sql = await getSql();
+  const cases = [
+    {
+      channel: "mail",
+      contestSlug: "rem-contest-ledger-mail",
+      userId: "rem-user-ledger-mail",
+      email: "ledger-mail@example.test",
+      target: "ledger-mail@example.test",
+      pref: { emailDigest: true },
+    },
+    {
+      channel: "webhook",
+      contestSlug: "rem-contest-ledger-webhook",
+      userId: "rem-user-ledger-webhook",
+      email: "ledger-webhook@example.test",
+      target: "https://hooks.example.com/ledger-webhook",
+      pref: {
+        webhookUrl: "https://hooks.example.com/ledger-webhook",
+        webhookChannel: "generic",
+      },
+    },
+  ];
+
+  for (const item of cases) {
+    await insertContest(sql, item.contestSlug);
+    await insertUser(sql, item.userId, item.email);
+    await sql`insert into favorites (user_id, contest_slug) values (${item.userId}, ${item.contestSlug})`;
+    await insertPref(sql, item.userId, item.pref);
+
+    let outboundCalls = 0;
+    const mockSend = async (arg) => {
+      const target = item.channel === "mail" ? arg?.to : arg;
+      if (target === item.target) outboundCalls += 1;
+      return item.channel === "mail"
+        ? { delivered: true, reason: "sent" }
+        : { ok: true, status: 200 };
+    };
+    const makeArgs = (sqlImpl) =>
+      item.channel === "mail"
+        ? {
+            sql: sqlImpl,
+            today: TODAY,
+            siteUrl: "https://atlas.example",
+            sendMailImpl: mockSend,
+            fetchImpl: async () => ({ ok: true, status: 200 }),
+          }
+        : {
+            sql: sqlImpl,
+            today: TODAY,
+            siteUrl: "https://atlas.example",
+            fetchImpl: mockSend,
+            sendMailImpl: async () => ({ delivered: true, reason: "sent" }),
+          };
+
+    let failFinish = true;
+    const flakySql = async (strings, ...values) => {
+      const text = strings.join("?");
+      if (failFinish && /update\s+reminder_deliveries\s+set\s+delivered/i.test(text)) {
+        failFinish = false;
+        throw new Error("ledger-write-failed");
+      }
+      return sql(strings, ...values);
+    };
+    flakySql.query = (text, params) => sql.query(text, params);
+
+    await assert.rejects(() => dispatchReminders(makeArgs(flakySql)), /ledger-write-failed/);
+    assert.equal(outboundCalls, 1, `${item.channel}: mocked send happened once`);
+
+    const afterFailure = await sql`
+      select delivered, error, claim_token
+      from reminder_deliveries
+      where user_id = ${item.userId}
+    `;
+    assert.equal(afterFailure.length, 1);
+    assert.equal(afterFailure[0].delivered, false);
+    assert.equal(afterFailure[0].error, null, `${item.channel}: ledger error must not become a send error`);
+    assert.ok(afterFailure[0].claim_token, `${item.channel}: claim remains in flight`);
+
+    const repeat = await dispatchReminders(makeArgs(sql));
+    assert.equal(outboundCalls, 1, `${item.channel}: immediate repeat must skip the fresh claim`);
+    assert.ok(repeat.skippedDuplicates >= 1);
+    const stillInFlight = await sql`
+      select delivered, error, claim_token
+      from reminder_deliveries
+      where user_id = ${item.userId}
+    `;
+    assert.equal(stillInFlight[0].delivered, false);
+    assert.equal(stillInFlight[0].error, null);
+    assert.ok(stillInFlight[0].claim_token);
+
+    await sql`
+      update reminder_deliveries
+      set claimed_at = now() - interval '1 hour'
+      where user_id = ${item.userId}
+    `;
+    const retried = await dispatchReminders(makeArgs(sql));
+    assert.equal(outboundCalls, 2, `${item.channel}: expired claim is retried`);
+    assert.ok(retried.sent >= 1);
+    const done = await sql`
+      select delivered, error, claim_token
+      from reminder_deliveries
+      where user_id = ${item.userId}
+    `;
+    assert.equal(done[0].delivered, true);
+    assert.equal(done[0].error, null);
+    assert.equal(done[0].claim_token, null);
+  }
+});
+
 it("overlapping dispatches do not send the same fresh in-flight claim twice", async () => {
   const sql = await getSql();
   const contestSlug = "rem-contest-overlap";

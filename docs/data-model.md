@@ -18,7 +18,7 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0010_contest_submissions.sql` | `feedback.kind` accepts `submission`; optional `feedback.payload jsonb` for structured contest submissions; `feedback_kind_idx` |
 | `0011_community_teams_and_comments.sql` | `contest_comments`, `comment_helpful_votes`, `team_posts`, `team_applications`, `community_reports` — per-contest comments and the team-up board |
 | `0012_auth_security.sql` | `auth_login_guards` — persistent anti-brute-force buckets (login lockout, IP burst, sign-up/reset throttles) |
-| `0013_reminder_delivery_retries.sql` | `reminder_deliveries` in-flight claim lease (`claim_token`, `claimed_at`) so failed reminders retry and stale finishes cannot overwrite newer attempts |
+| `0013_reminder_delivery_retries.sql` | `reminder_deliveries` in-flight claim lease (`claim_token`, `claimed_at`): failed reminders retry, fresh claims dedupe concurrent attempts, stale finishes cannot overwrite newer attempts, and crash/unknown outcomes may duplicate after lease expiry |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
