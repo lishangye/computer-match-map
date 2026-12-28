@@ -17,6 +17,7 @@ import {
   teamRoleLabel,
 } from "@/lib/community-ui";
 import { useI18n } from "@/lib/i18n";
+import { langSearch } from "@/lib/site";
 
 export function MyTeamsDashboardPanel() {
   const { lang, t } = useI18n();
@@ -102,7 +103,7 @@ export function MyTeamsDashboardPanel() {
                   <div className="min-w-0">
                     <h3 className="break-words text-base font-semibold">{post.title}</h3>
                     <p className="mt-1 break-words text-xs text-muted">
-                      <Link to="/contest/$slug" params={{ slug: post.contestSlug }} search={{ lang }} className="text-accent">
+                      <Link to="/contest/$slug" params={{ slug: post.contestSlug }} search={langSearch(lang)} className="text-accent">
                         {post.contestSlug}
                       </Link>{" "}
                       · {teamModeLabel(post.mode, t)} · {teamGoalLabel(post.goal, t)}
@@ -277,7 +278,7 @@ export function MyTeamsDashboardPanel() {
                       <Link
                         to="/contest/$slug"
                         params={{ slug: application.contestSlug }}
-                        search={{ lang }}
+                        search={langSearch(lang)}
                         className="text-accent"
                       >
                         {application.contestSlug}

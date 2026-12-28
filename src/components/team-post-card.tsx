@@ -12,6 +12,7 @@ import {
 import { applicationStatusLabel, contactChannelLabel, reportReasonLabel, teamGoalLabel, teamModeLabel, teamPostStatusLabel, teamRoleLabel } from "@/lib/community-ui";
 import { applyToTeamPost, reportCommunityItem } from "@/lib/community.functions";
 import { useI18n } from "@/lib/i18n";
+import { langSearch } from "@/lib/site";
 
 const inputClass = "mt-1 h-11 w-full min-w-0 rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg";
 const textareaClass = "mt-1 min-h-24 w-full min-w-0 rounded-lg border border-fg/15 bg-bg px-3 py-2 text-base text-fg";
@@ -123,7 +124,7 @@ export function TeamPostCard({
                   <Link
                     to="/contest/$slug"
                     params={{ slug: post.contestSlug }}
-                    search={{ lang }}
+                    search={langSearch(lang)}
                     className="text-accent"
                   >
                     {contestLabel}
@@ -226,7 +227,7 @@ export function TeamPostCard({
         {!post.isOwner && !signedIn && !ended ? (
           <Link
             to="/login"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-10 items-center text-xs font-medium text-accent"
           >
             {t.teamSignInToApply}
@@ -242,7 +243,7 @@ export function TeamPostCard({
             {t.teamReport}
           </button>
         ) : (
-          <Link to="/login" search={{ lang }} className="inline-flex h-10 items-center text-xs text-muted">
+          <Link to="/login" search={langSearch(lang)} className="inline-flex h-10 items-center text-xs text-muted">
             {t.teamReportSignIn}
           </Link>
         )}

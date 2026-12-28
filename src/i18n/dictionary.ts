@@ -687,6 +687,41 @@ export type Dict = {
   teamsPostedAt: string;
   teamsViewContest: string;
   teamsMatchCount: string;
+
+  // ── SEO topic pages & navigation ───────────────────────────────────────
+  breadcrumb: string;
+  timezoneNote: string;
+  catalogUnavailableTitle: string;
+  catalogUnavailableBody: string;
+  catalogUnavailableRetry: string;
+  catalogUnavailableHome: string;
+  topicGuideTitle: string;
+  topicGuideAudience: string;
+  topicGuideDates: string;
+  topicGuideRules: string;
+  topicGuideAdvice: string;
+  topicDateRangeLabel: string;
+  topicNoFixedDate: string;
+  topicCategoriesTitle: string;
+  topicYearsTitle: string;
+  topicPrev: string;
+  topicNext: string;
+  topicOpenCalendar: string;
+  topicOpenDirectory: string;
+  topicYearTitle: string;
+  topicYearIntro: string;
+  topicYearWho: string;
+  topicYearDates: string;
+  topicYearRules: string;
+  topicYearAdvice: string;
+  categoryTopics: Record<
+    "oi" | "algorithm" | "ctf" | "systems" | "dev" | "online" | "ai",
+    { label: string; title: string; intro: string; who: string; dates: string; rules: string; advice: string }
+  >;
+  collectionGuide: Record<
+    "closingSoon" | "cashPrizes" | "online" | "openToAll",
+    { who: string; dates: string; rules: string; advice: string }
+  >;
 };
 
 export const dictionary: Record<Lang, Dict> = {
@@ -1395,6 +1430,123 @@ export const dictionary: Record<Lang, Dict> = {
     teamsViewContest: "查看赛事",
     teamsMatchCount: "条符合条件的招募",
 
+    breadcrumb: "面包屑导航",
+    timezoneNote: "日期按 Asia/Shanghai（UTC+8）日历；标注的时间如无特别说明也按此时区，最终以官网通知为准。",
+    catalogUnavailableTitle: "赛事数据暂时不可用",
+    catalogUnavailableBody: "刚才读取公开赛事数据失败，页面没有缓存这次错误。请稍后重试；如果持续出现，请稍后再打开本站。",
+    catalogUnavailableRetry: "重新加载",
+    catalogUnavailableHome: "返回首页",
+    topicGuideTitle: "怎么用这个专题",
+    topicGuideAudience: "适合谁",
+    topicGuideDates: "日期怎么看",
+    topicGuideRules: "规则与形式",
+    topicGuideAdvice: "选择建议",
+    topicDateRangeLabel: "专题内日期范围",
+    topicNoFixedDate: "常设赛事没有固定开赛日",
+    topicCategoriesTitle: "按类型看竞赛",
+    topicYearsTitle: "按年份看赛程",
+    topicPrev: "上一个专题",
+    topicNext: "下一个专题",
+    topicOpenCalendar: "打开年历",
+    topicOpenDirectory: "打开完整赛事目录",
+    topicYearTitle: "计算机竞赛年度赛程",
+    topicYearIntro: "按 Asia/Shanghai 日历汇总这一年内有公开赛程节点的计算机竞赛，包含报名、初赛、分站、决赛与比赛周，方便按学期和月份规划。",
+    topicYearWho: "适合按学年或自然年规划备赛的学生、教练和家长；不区分学校或年龄段，具体资格仍以各赛事官网规则为准。",
+    topicYearDates: "日期取自公开赛程中的真实阶段，只列出有明确日期的非周期赛事；每个阶段都标明是报名、预选、分站、决赛还是比赛周，不做没有依据的推算。",
+    topicYearRules: "同一赛事在同一年可能有多个阶段，卡片会列出该年度的真实日期；常设周赛没有单一开赛日，因此不按年份归档，可在“线上”和“在线常设”专题查看。",
+    topicYearAdvice: "先看本月或下个月的报名截止，再安排长期训练；日期带“通常/预计”说明的条目请以官网通知为准，必要时回到完整年历确认。",
+    categoryTopics: {
+      oi: {
+        label: "信奥",
+        title: "信息学奥林匹克竞赛",
+        intro: "面向中学阶段的信息学竞赛路径：CSP-J/S、NOIP 与 NOI 等公开赛事，按下一截止节点排序，方便按赛季规划。",
+        who: "主要面向中学生与信息学教练；CSP-J/S 是入门台阶，NOIP 与省队选拔衔接，具体名额和报名资格以各省通知为准。",
+        dates: "秋季通常从 CSP-J/S 第一轮开始，随后是 NOIP；日期以公开赛程中的报名、第一轮、第二轮和比赛周节点为准。",
+        rules: "个人赛，CSP 第一轮为笔试、第二轮为上机；NOIP 与 NOI 纪律和评测规则由 CCF 当年章程规定。",
+        advice: "刚入门先按 CSP-J 节奏准备，再根据 CSP-S 成绩决定是否冲 NOIP；所有名额与截止日都请回官网确认。",
+      },
+      algorithm: {
+        label: "算法",
+        title: "算法与程序设计竞赛",
+        intro: "从高校组队赛到个人在线赛的算法竞赛专题，汇总 ICPC、CCPC、蓝桥杯、Kaggle 等公开赛事与报名日期。",
+        who: "适合大学生、算法爱好者与准备竞赛保研/求职的同学；团队赛注意每校名额，个人赛可自由选择线上赛站。",
+        dates: "秋季到冬季是区域赛和网络预选密集期，春季有总决赛与部分年度赛；卡片按下一个可行动截止节点排序。",
+        rules: "ICPC/CCPC 通常三人一队、一台电脑、现场封榜；蓝桥杯分省赛与国赛；Kaggle 等线上赛按平台评测规则执行。",
+        advice: "先确认自己是要攒区域赛名额、练限时编程还是做数据建模，再按日期选择；组队赛尽早确认学校名额和队友。",
+      },
+      ctf: {
+        label: "安全",
+        title: "网络安全与 CTF 竞赛",
+        intro: "网络安全攻防与 CTF 方向公开赛事，包含注册、预选和决赛节点，按最近截止时间排列。",
+        who: "适合高校安全社团、CTF 战队和个人学习者；部分赛事要求学校组队或单位报名，先看参赛资格说明。",
+        dates: "高校赛事多集中在春夏，线上常设 CTF 日历全年可查；报名与比赛日期以公开节点为准。",
+        rules: "常见为团队解题（Web、Pwn、Reverse、Crypto、Misc 等方向）或攻防对抗，具体赛制和公平竞赛条款以赛事章程为准。",
+        advice: "先选一个主方向打基础，再用线上常设赛积累经验；报名前确认队伍人数、身份要求和是否允许跨校组队。",
+      },
+      systems: {
+        label: "系统",
+        title: "系统能力与底层技术竞赛",
+        intro: "操作系统、数据库、编译与硬件系统方向的公开赛事，侧重工程实现和性能优化。",
+        who: "适合计算机系统方向的高校学生与工程实践爱好者；部分赛道需要学校或团队报名并提交可运行作品。",
+        dates: "赛程通常横跨数周或数月，包含报名、开发周期和评审/答辩节点；按公开日程查看各阶段。",
+        rules: "多数为团队提交代码或系统作品，需遵守开源/提交规范与原创要求，具体评测环境以官网说明为准。",
+        advice: "如果偏好长期工程实践，优先看截止日期较晚但需要作品交付的赛事；先确认是否允许使用开源组件和往年作品。",
+      },
+      dev: {
+        label: "设计开发",
+        title: "计算机设计与开发竞赛",
+        intro: "面向应用设计、软件开发和作品赛的计算机竞赛专题，适合把课程项目或团队作品打磨成参赛作品。",
+        who: "适合高校学生团队与设计开发爱好者；部分比赛按学校组织报名或限制作品主题，报名前查看对象要求。",
+        dates: "报名和作品提交窗口通常较长，决赛/答辩集中在暑期或年末；卡片会标出最近的关键节点。",
+        rules: "常见为团队提交作品、文档和演示，需遵守原创、版权与主题范围要求；不同赛道规则差异较大。",
+        advice: "先确定主题和可展示的完成度，再倒排提交时间；如果时间有限，优先选择报名与提交窗口仍在开放且要求清晰的赛事。",
+      },
+      online: {
+        label: "在线常设",
+        title: "在线常设编程竞赛",
+        intro: "没有单一决赛日的在线常设平台与系列赛：Codeforces、AtCoder、洛谷、牛客等，适合长期刷题和以赛代练。",
+        who: "适合所有阶段的学习者，时间灵活、可跨地区参加；无需学校名额，水平和语言选择按各平台规则。",
+        dates: "常设赛事没有固定开赛日，不按单一年份归档；请查看平台赛程或日历订阅获取下一场时间。",
+        rules: "以各平台比赛规则为准，通常为个人在线作答并启用反作弊；评分和等级变化由平台计算。",
+        advice: "把常设赛当作每周固定训练，再挑一两个有明确日期的目标赛事冲刺；不要用常设赛的开赛时间替代报名截止。",
+      },
+      ai: {
+        label: "AI / 数据科学",
+        title: "AI 与数据科学竞赛",
+        intro: "面向 AI 应用、机器学习、数据建模与大模型方向的公开赛事，按截止日期排列，方便安排报名与准备。",
+        who: "适合对 AI、数据分析和应用开发感兴趣的学习者与团队；有的赛事实行个人参赛，有的允许组队，先确认人数与身份限制。",
+        dates: "很多赛事是数周到数月的线上赛或黑客松，报名、组队锁定和提交截止日期各不相同；卡片按最近可行动节点排序。",
+        rules: "常见为线上数据集评测、开源项目提交或作品演示；需遵守数据使用、开源许可与原创规则，奖励可能是现金或非现金资源。",
+        advice: "先看目标方向（算法、应用还是开源贡献）和时间投入，再比较截止日；数据类比赛留意时区（UTC/CST）和组队截止，勿把报名截止当成比赛开始。",
+      },
+    },
+    collectionGuide: {
+      closingSoon: {
+        who: "适合正在找近期可报名赛事的学生和读者；页面同时保留周期赛事之外的公开截止节点。",
+        dates: "以 Asia/Shanghai 日历计算未来 14 天内的可行动截止；不足 3 场时如实改为列出最近截止节点，不虚构窗口。",
+        rules: "只统计报名、预选、分站、决赛等可行动节点的结束日期；常设周赛没有单一截止日，不会混入倒计时。",
+        advice: "先处理 7 天内截止的报名，再按地点和组队要求筛选；点开详情核对官网通知后再提交。",
+      },
+      cashPrizes: {
+        who: "适合关注现金奖励与奖金池的参赛者；仅展示写明结构化 USD 现金奖的公开赛事。",
+        dates: "按奖池从高到低展示，并给出可行动截止日期；没有明确日期的常设赛事也可能因为奖金信息出现。",
+        rules: "只采纳结构化现金奖字段，不把非现金资源、Token 或赞助权益算作现金；页面显示的是公开奖池合计，税费与发放以官网为准。",
+        advice: "先确认奖金是否含多个赛道/名次以及是否需要现场参赛，再按截止日准备；不要把奖金池当成个人必然获得的金额。",
+      },
+      online: {
+        who: "适合希望跨地区参加、无需固定线下考点的学习者；页面包含纯线上和部分混合赛信息的边界以数据字段为准。",
+        dates: "按下一可行动截止节点排序；线上常设赛事没有单一日期，会显示为周期性。",
+        rules: "线上赛仍需遵守身份、组队和反作弊规则；部分混合赛事的决赛可能转为线下，请以官网说明为准。",
+        advice: "时间碎片化时优先选线上赛，并确认时区与截止时刻；需要线下决赛的赛事请额外预留行程。",
+      },
+      openToAll: {
+        who: "适合不适用特定学生证或学校身份限制的参赛者；页面按公开受众字段筛选。",
+        dates: "按下一可行动截止节点排序，方便先处理最近开放报名的赛事。",
+        rules: "公开受众字段不等于没有年龄或地区限制；参赛前请核对官网完整规则和组队要求。",
+        advice: "先确认自己对赛事主题和形式感兴趣，再核查截止日期与是否允许组队；不确定资格时直接以官网为准。",
+      },
+    },
+
     seo: {
       home: {
         title: "赛图 Contest Atlas · 计算机竞赛介绍与赛程",
@@ -1467,6 +1619,18 @@ export const dictionary: Record<Lang, Dict> = {
       teams: {
         title: "组队大厅 · 赛图 Contest Atlas",
         desc: "为计算机竞赛寻找队友或备赛搭子，按赛事、角色、目标、时区、模式与状态筛选；联系方式默认私密，仅在申请被接受后开放。",
+      },
+      account: {
+        title: "账号 · 赛图 Contest Atlas",
+        desc: "管理赛图账号的邮箱、密码、登录会话与个人数据导出。",
+      },
+      category: {
+        title: "竞赛类型专题 · 赛图 Contest Atlas",
+        desc: "按竞赛类型查看公开的计算机竞赛、参赛人群、日期与规则说明。",
+      },
+      year: {
+        title: "年度竞赛专题 · 赛图 Contest Atlas",
+        desc: "按年份查看公开的计算机竞赛赛程与报名节点，按 Asia/Shanghai 日历整理。",
       },
     },
   },
@@ -2175,6 +2339,123 @@ export const dictionary: Record<Lang, Dict> = {
     teamsViewContest: "View contest",
     teamsMatchCount: "matching posts",
 
+    breadcrumb: "Breadcrumb",
+    timezoneNote: "Dates follow the Asia/Shanghai (UTC+8) calendar; clock times use that timezone unless stated otherwise. The official notice is final.",
+    catalogUnavailableTitle: "Contest data is temporarily unavailable",
+    catalogUnavailableBody: "Reading the public contest data failed just now, and this error was not cached. Please retry shortly; if it keeps happening, come back in a little while.",
+    catalogUnavailableRetry: "Reload",
+    catalogUnavailableHome: "Back to home",
+    topicGuideTitle: "How to use this topic",
+    topicGuideAudience: "Who it is for",
+    topicGuideDates: "How to read the dates",
+    topicGuideRules: "Rules & format",
+    topicGuideAdvice: "How to choose",
+    topicDateRangeLabel: "Date range in this topic",
+    topicNoFixedDate: "Standing series have no single start date",
+    topicCategoriesTitle: "Browse by category",
+    topicYearsTitle: "Browse by year",
+    topicPrev: "Previous topic",
+    topicNext: "Next topic",
+    topicOpenCalendar: "Open the calendar",
+    topicOpenDirectory: "Open the full contest directory",
+    topicYearTitle: "computer contest calendar",
+    topicYearIntro: "Public computer contests with dated schedule nodes in this calendar year, counted on the Asia/Shanghai calendar across registration, qualifiers, regionals, finals and contest weeks.",
+    topicYearWho: "For students, coaches and parents planning by school year or calendar year; eligibility still follows each contest's official rules.",
+    topicYearDates: "Dates come from real published season phases. Only non-recurring contests with explicit dates are included, and each phase says whether it is registration, a qualifier, a regional, a final or a contest week.",
+    topicYearRules: "One contest can have several phases in the same year; its card lists the actual dates in that year. Standing online series have no single start date and are not filed under a year; use the Online and standing-series topics instead.",
+    topicYearAdvice: "Start with the next registration deadline, then plan longer preparation. Entries described as typical or estimated still defer to the official notice; check the full calendar when in doubt.",
+    categoryTopics: {
+      oi: {
+        label: "Olympiad",
+        title: "Informatics olympiad contests",
+        intro: "The secondary-school informatics path, including CSP-J/S, NOIP and NOI, ordered by the next actionable deadline so a season is easy to plan.",
+        who: "Mainly secondary-school students and informatics coaches. CSP-J/S is the entry step, NOIP leads toward provincial teams, and quotas follow each province's notice.",
+        dates: "The autumn usually starts with CSP-J/S round one and continues to NOIP; dates follow the registration, round-one, round-two and contest-week nodes in the public schedule.",
+        rules: "Individual contests. CSP round one is a written paper and round two is on a computer; NOIP and NOI rules come from that year's CCF regulations.",
+        advice: "Start with the CSP-J pace if you are new, then use CSP-S results to decide whether to aim for NOIP. Confirm quotas and deadlines on the official site.",
+      },
+      algorithm: {
+        label: "Algorithms",
+        title: "Algorithm & programming contests",
+        intro: "Algorithm contests from collegiate team events to individual online rounds, covering ICPC, CCPC, Lanqiao Cup, Kaggle and other public competitions with dates.",
+        who: "For university students, algorithm enthusiasts and readers preparing for contests or interviews. Team events have school seat caps; individual online rounds are more flexible.",
+        dates: "Autumn through winter is dense with regionals and online qualifiers; spring has finals and some annual events. Cards sort by the next actionable deadline.",
+        rules: "ICPC and CCPC usually use three-person teams on one computer with a frozen scoreboard; Lanqiao has provincial and national rounds; online platforms follow their own judging rules.",
+        advice: "Decide whether you want a regional seat, timed programming practice or data modelling, then pick by date. For team events confirm school quotas and teammates early.",
+      },
+      ctf: {
+        label: "Security",
+        title: "Cybersecurity & CTF contests",
+        intro: "Public security and CTF competitions with registration, qualifier and final nodes, ordered by the nearest deadline.",
+        who: "For university security clubs, CTF teams and individual learners. Some events require school teams or institutional registration, so check eligibility first.",
+        dates: "University events often cluster in spring and summer, while standing CTF calendars run year-round. Registration and contest dates follow the published nodes.",
+        rules: "Common formats are team jeopardy across web, pwn, reverse, crypto and misc, or attack-defence; the event charter controls format and fair-play rules.",
+        advice: "Pick one main track to build fundamentals, then use standing online events for practice. Confirm team size, identity rules and cross-school eligibility before registering.",
+      },
+      systems: {
+        label: "Systems",
+        title: "Systems & low-level engineering contests",
+        intro: "Public contests in operating systems, databases, compilers and hardware systems, focused on implementation and performance engineering.",
+        who: "For university students and engineering enthusiasts interested in computer systems. Some tracks require school or team registration and a runnable deliverable.",
+        dates: "Schedules often span weeks or months, with registration, development and review/demo nodes. Use the published schedule to plan each stage.",
+        rules: "Most tracks ask teams to submit code or a system project and follow originality and submission rules; check the official judging environment.",
+        advice: "If you prefer long-form engineering, favour contests with a later deadline but a real deliverable. First check whether open-source components or previous work are allowed.",
+      },
+      dev: {
+        label: "Build & design",
+        title: "Computing design & development contests",
+        intro: "Application design, software development and project competitions for turning coursework or team projects into a polished entry.",
+        who: "For university student teams and design/development enthusiasts. Some contests register through schools or restrict themes, so read the audience rules.",
+        dates: "Registration and submission windows are often long, with finals or demos in summer or late in the year. Cards show the nearest key node.",
+        rules: "Typical entries are a team project with documentation and a demo, subject to originality, copyright and theme rules; tracks differ significantly.",
+        advice: "Choose a theme and a realistic demo scope first, then work backward from the submission date. When time is short, prefer a contest whose window is still open and whose requirements are clear.",
+      },
+      online: {
+        label: "Standing online",
+        title: "Standing online programming contests",
+        intro: "Online platforms and series without a single final day, including Codeforces, AtCoder, Luogu and Nowcoder, for steady practice and contest-style training.",
+        who: "For learners at any stage who want flexible timing and cross-region participation without school quotas; level and language depend on the platform.",
+        dates: "Standing events have no single start date and are not filed under one year. Check the platform schedule or calendar subscription for the next round.",
+        rules: "Each platform's contest rules apply, usually individual online solving with anti-cheat; ratings and scoring are computed by the platform.",
+        advice: "Treat standing contests as weekly training, then pick one or two dated target contests to peak for. Never substitute a standing series' schedule for a registration deadline.",
+      },
+      ai: {
+        label: "AI & data science",
+        title: "AI & data science contests",
+        intro: "Public contests in AI applications, machine learning, data modelling and large models, ordered by deadline to fit registration and preparation.",
+        who: "For learners and teams interested in AI, data analysis and applied development. Some events are individual and some allow teams; check size and eligibility limits first.",
+        dates: "Many are online challenges or hackathons lasting weeks to months, with different registration, team-lock and submission deadlines. Cards sort by the next actionable node.",
+        rules: "Common formats are online dataset evaluation, open-source project submission or demos; data-use, open-source licence and originality rules apply, and prizes may be cash or non-cash resources.",
+        advice: "Compare direction (algorithms, applications or open-source contribution) and time commitment before comparing deadlines. Watch UTC/CST cutoffs and team locks, and do not confuse a registration deadline with the contest start.",
+      },
+    },
+    collectionGuide: {
+      closingSoon: {
+        who: "For students and readers looking for contests they can still enter soon; public deadlines exclude standing series.",
+        dates: "Counts actionable deadlines within the next 14 days on the Asia/Shanghai calendar. If fewer than three qualify it honestly switches to the soonest deadlines instead of inventing a window.",
+        rules: "Only end dates of actionable nodes such as registration, qualifiers, regionals and finals count; standing weekly series have no single deadline and are not mixed into the countdown.",
+        advice: "Handle registrations closing within seven days first, then filter by venue and team requirements. Open the detail page and confirm the official notice before submitting.",
+      },
+      cashPrizes: {
+        who: "For participants watching cash awards and prize pools; only public contests with a structured USD cash prize field appear.",
+        dates: "Sorted highest prize pool first and paired with the actionable deadline; standing series with no fixed date can appear when their prize data qualifies.",
+        rules: "Only the structured cash-prize field is counted; non-cash resources, token grants and sponsorship benefits are excluded. The total is the sum of published pools; taxes and payment follow the official rules.",
+        advice: "Check whether the pool covers multiple tracks or places and whether travel to an on-site final is required, then prepare against the deadline; never treat the whole pool as a guaranteed individual payout.",
+      },
+      online: {
+        who: "For learners who want to join across regions without a fixed on-site test centre; the data field decides whether an event is purely online or hybrid.",
+        dates: "Sorted by the next actionable deadline; standing online series have no single date and show as recurring.",
+        rules: "Online events still enforce identity, team and anti-cheat rules; some hybrid events move their final on site, so check the official page.",
+        advice: "With a fragmented schedule prefer online events and confirm the timezone and cutoff; if an on-site final is possible, leave room for travel.",
+      },
+      openToAll: {
+        who: "For participants who do not need a particular student ID or school affiliation; filtered by the public audience field.",
+        dates: "Sorted by the next actionable deadline so the nearest open registrations come first.",
+        rules: "An open audience field does not mean there are no age or regional limits; read the full official rules and team requirements before entering.",
+        advice: "First check that the theme and format interest you, then verify the deadline and whether teams are allowed; when eligibility is unclear, the official site is the source of truth.",
+      },
+    },
+
     seo: {
       home: {
         title: "Contest Atlas · Computer contest introductions and schedules",
@@ -2247,6 +2528,18 @@ export const dictionary: Record<Lang, Dict> = {
       teams: {
         title: "Team Up board · Contest Atlas",
         desc: "Find teammates or a study buddy for computer contests. Filter by contest, role, goal, timezone, mode and status; contact details stay private until an application is accepted.",
+      },
+      account: {
+        title: "Account · Contest Atlas",
+        desc: "Manage your Contest Atlas email, password, active sessions and personal data export.",
+      },
+      category: {
+        title: "Contest category topics · Contest Atlas",
+        desc: "Browse public computer contests by category with audience, date and rule guidance.",
+      },
+      year: {
+        title: "Contest year topics · Contest Atlas",
+        desc: "Browse public computer contest schedules and registration nodes by calendar year.",
       },
     },
   },

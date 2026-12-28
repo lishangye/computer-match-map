@@ -38,6 +38,7 @@ Open `http://localhost:8080`. Avoid killing a healthy `:8080` process unnecessar
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit, data-integrity and i18n-parity tests (no server needed) |
 | `npm run e2e` | End-to-end suite against a running server — see [testing.md](./testing.md) |
+| `npm run seo:verify-build` | Check the Search Console verification meta survives build output |
 | `npm run lint` / `format` | ESLint / Prettier |
 
 ### Previewing the production build
@@ -63,7 +64,7 @@ where those defects show up; unit tests cannot see them.
 
 ## Adding UI copy vs contest content
 
-- Fixed chrome strings → `src/i18n/dictionary.ts` (zh/en keys must stay aligned; the UI defaults to `en`, and `?lang=zh` / `localStorage["atlas-lang"]` selects Chinese)
+- Fixed chrome strings → `src/i18n/dictionary.ts` (zh/en keys must stay aligned; English is the bare default URL, Chinese is `?lang=zh`, and the URL controls SSR/first-paint language — see [seo.md](./seo.md))
 - Contest body fields → DB via admin console / Agent API (seed file `src/data/contests.ts` only for empty-table import)
 
 ## Route map (app)
@@ -80,6 +81,8 @@ where those defects show up; unit tests cannot see them.
 | `/cash-prizes` | Cash-prize collection |
 | `/online` | Online collection |
 | `/open-to-all` | Open-to-all collection |
+| `/category/:category` | Data-driven category topic (except AI → `/ai`; empty → 404) |
+| `/year/:year` | Data-driven calendar-year topic (only observed years; invalid/empty → 404) |
 | `/archive` | Past-contest archive |
 | `/submit` | Contest submission form |
 | `/sources` | Public source-status dashboard |
@@ -97,7 +100,7 @@ where those defects show up; unit tests cannot see them.
 | `/api/mail-status` | Mail delivery status |
 | `/feed.xml` | RSS feed |
 | `/atom.xml` | Atom feed |
-| `/sitemap.xml` | Sitemap |
+| `/sitemap.xml` | Bilingual sitemap (two language entries per canonical page) |
 | `/robots.txt` | Robots |
 
 ## Generated / local noise

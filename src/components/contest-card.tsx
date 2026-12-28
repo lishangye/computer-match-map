@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import type { Category, Contest } from "@/data/types";
-import { formatPhaseWhen, nearestPhase, statusOf, todayISO } from "@/lib/contest";
+import { formatPhaseWhen, formatRange, nearestPhase, statusOf, todayISO } from "@/lib/contest";
 import { formatPrizeUsd } from "@/lib/prize";
 import { useI18n } from "@/lib/i18n";
 import { StatusChip } from "@/components/status-chip";
 import { FavoriteButton } from "@/components/favorite-button";
+import { langSearch } from "@/lib/site";
 
 const categoryKey = {
   oi: "catOi",
@@ -16,7 +17,7 @@ const categoryKey = {
   ai: "catAi",
 } as const satisfies Record<Category, "catOi" | "catAlgorithm" | "catCtf" | "catSystems" | "catDev" | "catOnline" | "catAi">;
 
-export function ContestCard({ contest }: { contest: Contest }) {
+export function ContestCard({ contest, phaseYear }: { contest: Contest; phaseYear?: number }) {
   const { lang, t } = useI18n();
   const today = todayISO();
   const status = statusOf(contest, today);
@@ -24,11 +25,30 @@ export function ContestCard({ contest }: { contest: Contest }) {
   const short = lang === "zh" ? contest.short_zh : contest.short_en;
   const summary = lang === "zh" ? contest.summary_zh : contest.summary_en;
   const phase = nearestPhase(contest, today);
+  const yearPhases =
+    phaseYear === undefined || contest.periodic
+      ? []
+      : contest.season
+          .filter(
+            (item) =>
+              Number(item.start.slice(0, 4)) <= phaseYear &&
+              Number(item.end.slice(0, 4)) >= phaseYear,
+          )
+          .sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase));
+  const yearWhen = yearPhases.length
+    ? `${[...new Set(yearPhases.map((item) => t.phase[item.phase] ?? item.phase))].join(" / ")} · ${formatRange(
+        yearPhases[0]!.start,
+        yearPhases.map((item) => item.end).sort().at(-1)!,
+        lang,
+      )}`
+    : t.confirm;
   const when = contest.periodic
     ? t.statusPeriodic
-    : phase
-      ? `${t.phase[phase.phase]} · ${formatPhaseWhen(phase, lang)}`
-      : t.confirm;
+    : phaseYear !== undefined
+      ? yearWhen
+      : phase
+        ? `${t.phase[phase.phase]} · ${formatPhaseWhen(phase, lang)}`
+        : t.confirm;
 
   return (
     <article
@@ -60,7 +80,7 @@ export function ContestCard({ contest }: { contest: Contest }) {
         <Link
           to="/contest/$slug"
           params={{ slug: contest.slug }}
-          search={{ lang }}
+          search={langSearch(lang)}
           className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
         >
           {t.details}

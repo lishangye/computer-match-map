@@ -8,15 +8,22 @@ import { authErrorMessageKey } from "@/lib/auth/security";
 import { forgotPasswordMailView, parseMailStatus, type MailConfigured } from "@/lib/mail-status";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/forgot-password")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
   loader: seoOriginLoader,
   head: ({ match, loaderData }) =>
-    seoHead({ page: "forgotPassword", lang: langOf(match.search), path: "/forgot-password", origin: loaderData?.origin }),
+    seoHead({
+      page: "forgotPassword",
+      lang: langOf(match.search),
+      path: "/forgot-password",
+      origin: loaderData?.origin,
+      robots: "noindex, nofollow",
+    }),
   component: ForgotPassword,
 });
 
@@ -123,7 +130,7 @@ function ForgotPassword() {
           {mailView.showSentSpam ? (
             <p className="text-xs leading-relaxed text-muted">{t.forgotSpam}</p>
           ) : null}
-          <Link to="/login" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
+          <Link to="/login" search={langSearch(lang)} className="inline-flex h-11 items-center text-sm font-medium text-accent">
             {t.backToLogin}
           </Link>
         </div>
@@ -160,7 +167,7 @@ function ForgotPassword() {
           </button>
           <Link
             to="/login"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex min-h-11 items-center justify-center text-sm text-muted hover:text-fg"
           >
             {t.backToLogin}

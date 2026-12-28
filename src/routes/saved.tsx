@@ -8,13 +8,21 @@ import { useI18n } from "@/lib/i18n";
 import { resultsCount } from "@/lib/plural";
 import { langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
 
 export const Route = createFileRoute("/saved")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
   loader: seoOriginLoader,
-  head: ({ match, loaderData }) => seoHead({ page: "saved", lang: langOf(match.search), path: "/saved", origin: loaderData?.origin }),
+  head: ({ match, loaderData }) =>
+    seoHead({
+      page: "saved",
+      lang: langOf(match.search),
+      path: "/saved",
+      origin: loaderData?.origin,
+      robots: "noindex, nofollow",
+    }),
   component: SavedPage,
 });
 
@@ -44,7 +52,7 @@ function SavedPage() {
           </div>
           <Link
             to="/login"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 shrink-0 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg"
           >
             {t.signIn}
@@ -56,7 +64,7 @@ function SavedPage() {
         <div className="rounded-card border border-dashed border-fg/15 px-4 py-12 text-center">
           <h2 className="text-lg font-semibold">{t.savedEmpty}</h2>
           <p className="mt-2 text-sm text-muted">{t.savedEmptyBody}</p>
-          <Link to="/contest" search={{ lang }} className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent">
+          <Link to="/contest" search={langSearch(lang)} className="mt-4 inline-flex h-11 items-center text-sm font-medium text-accent">
             {t.navContests}
           </Link>
         </div>

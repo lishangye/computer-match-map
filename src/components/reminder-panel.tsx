@@ -5,6 +5,7 @@ import { getReminders } from "@/lib/reminders.functions";
 import { deadlineLabel, type Reminder } from "@/lib/reminders";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { langSearch } from "@/lib/site";
 
 /**
  * "Closing soon" — the on-site half of the notification feature.
@@ -88,7 +89,7 @@ function ReminderRow({ row }: { row: Reminder }) {
         <Link
           to="/contest/$slug"
           params={{ slug: row.slug }}
-          search={{ lang }}
+          search={langSearch(lang)}
           className="font-medium underline-offset-4 hover:underline"
         >
           {name}

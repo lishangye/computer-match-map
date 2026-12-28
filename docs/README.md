@@ -20,6 +20,7 @@ Bilingual index of project docs. Start from the root READMEs, then dive into top
 | [admin-console.md](./admin-console.md) | Admin UI, bootstrap admin, contests, tokens | 管理控制台 |
 | [agent-api.md](./agent-api.md) | Agent HTTP API + Bearer auth | Agent API |
 | [deployment.md](./deployment.md) | Env vars, production fail-closed | 部署与环境变量 |
+| [seo.md](./seo.md) | Bilingual SEO URLs, topics, sitemap, Search Console submission, verification and rollback | 双语 SEO URL、专题、站点地图、站长工具提交、验证与回滚 |
 | [data-model.md](./data-model.md) | Tables, overrides, migrations 0001–0012 | 数据模型 |
 | [security.md](./security.md) | Bootstrap rotation, token hashing, no client secrets | 安全要点 |
 | [community-growth.md](./community-growth.md) | Good-first-issue ideas and data-contribution onboarding | 新手任务与社区增长 |

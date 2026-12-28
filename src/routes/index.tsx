@@ -10,7 +10,8 @@ import { listNotices, type NoticeRow } from "@/lib/atlas.functions";
 import { contestsInMonth, publicContests, statusOf, todayISO } from "@/lib/contest";
 import { catalogKpis, closingSoonStrip } from "@/lib/closing-soon";
 import { formatPrizeUsd } from "@/lib/prize";
-import { langOf, seoHead } from "@/lib/seo";
+import { langOf, seoHead, websiteJsonLd } from "@/lib/seo";
+import { langSearch } from "@/lib/site";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
@@ -55,7 +56,7 @@ function NoticeItem({ notice, lang }: { notice: NoticeRow; lang: Lang }) {
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
   loader: async (): Promise<{ notices: NoticeRow[]; origin: string }> => {
     try {
@@ -64,8 +65,26 @@ export const Route = createFileRoute("/")({
       return { notices: [], ...(await seoOriginLoader()) };
     }
   },
-  head: ({ match, loaderData }) =>
-    seoHead({ page: "home", lang: langOf(match.search), path: "/", origin: loaderData?.origin }),
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    return seoHead({
+      page: "home",
+      lang,
+      path: "/",
+      origin,
+      jsonLd: websiteJsonLd(lang, origin),
+      // Public Search Console URL-prefix verification token for
+      // https://atlas.ztyrlsy.site/. Rendered in SSR HTML for both languages
+      // from the home route only; never injected by client JavaScript.
+      extraMeta: [
+        {
+          name: "google-site-verification",
+          content: "485HL1yNWUFaMB10KULZ2o8w4y8jVtviQRqeGZ4LeiY",
+        },
+      ],
+    });
+  },
   component: Home,
 });
 
@@ -91,7 +110,7 @@ function Home() {
     event.preventDefault();
     void navigate({
       to: "/contest",
-      search: { q: query.trim() || undefined, lang },
+      search: { q: query.trim() || undefined, ...langSearch(lang) },
     });
   };
 
@@ -230,7 +249,7 @@ function Home() {
                       <Link
                         to="/contest/$slug"
                         params={{ slug: contest.slug }}
-                        search={{ lang }}
+                        search={langSearch(lang)}
                         className="block rounded-lg px-2 py-2 text-sm hover:bg-bg"
                       >
                         <span className="font-medium">{lang === "zh" ? contest.short_zh : contest.short_en}</span>
@@ -244,7 +263,7 @@ function Home() {
               )}
               <Link
                 to="/contest"
-                search={{ status, lang }}
+                search={{ status, ...langSearch(lang) }}
                 className="mt-3 inline-flex h-11 items-center text-sm font-medium text-accent"
               >
                 {t.viewAll}

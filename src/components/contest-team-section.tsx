@@ -18,6 +18,7 @@ import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { isEnded, todayISO } from "@/lib/contest";
 import { useI18n } from "@/lib/i18n";
 import { TeamPostCard } from "@/components/team-post-card";
+import { langSearch } from "@/lib/site";
 
 const inputClass = "mt-1 h-11 w-full min-w-0 rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg";
 const textareaClass = "mt-1 min-h-24 w-full min-w-0 rounded-lg border border-fg/15 bg-bg px-3 py-2 text-base text-fg";
@@ -137,7 +138,7 @@ export function ContestTeamSection({
         </div>
         <Link
           to="/teams"
-          search={{ lang, contest: contest.slug }}
+          search={{ ...langSearch(lang), contest: contest.slug }}
           className="inline-flex h-10 items-center text-sm font-medium text-accent"
         >
           {t.teamBrowseAll}
@@ -162,7 +163,7 @@ export function ContestTeamSection({
           </button>
         ) : !signedIn && !ended ? (
           <p className="rounded-card border border-fg/10 bg-surface p-3 text-sm text-muted">
-            <Link to="/login" search={{ lang }} className="font-medium text-accent">
+            <Link to="/login" search={langSearch(lang)} className="font-medium text-accent">
               {t.teamSignInToPost}
             </Link>
           </p>

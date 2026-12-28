@@ -1,14 +1,20 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
 import { QuickFilterPills } from "@/components/quick-filter-pills";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { listPublicContests } from "@/lib/admin/console.functions";
 import { filterContests, publicContests, todayISO } from "@/lib/contest";
 import { resultsCount } from "@/lib/plural";
-import { langOf, seoHead } from "@/lib/seo";
+import { collectionJsonLd, langOf, seoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
+import { availableCategoryTopics, availableYearTopics } from "@/lib/topics";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 function positiveInt(value: unknown): number | undefined {
   if (typeof value !== "number" && typeof value !== "string") return undefined;
@@ -37,14 +43,44 @@ function readQuery(search: Record<string, unknown>): ContestQuery {
         ? sort
         : undefined,
     saved: search.saved === true || search.saved === "1" || search.saved === "true" ? true : undefined,
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   };
 }
 
 export const Route = createFileRoute("/contest/")({
-  validateSearch: (search: Record<string, unknown>) => readQuery(search),
-  loader: seoOriginLoader,
-  head: ({ match, loaderData }) => seoHead({ page: "contest", lang: langOf(match.search), path: "/contest", origin: loaderData?.origin }),
+  validateSearch: (search: Record<string, unknown>): ContestQuery => readQuery(search),
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
+  loader: async (): Promise<{ contests: Awaited<ReturnType<typeof listPublicContests>>; origin: string }> => {
+    const [contests, originData] = await Promise.all([
+      loadPublicDataOrThrow(() => listPublicContests()),
+      seoOriginLoader(),
+    ]);
+    return { contests, ...originData };
+  },
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    return seoHead({
+      page: "contest",
+      lang,
+      path: "/contest",
+      origin,
+      jsonLd: loaderData
+        ? collectionJsonLd({
+            page: "contest",
+            lang,
+            path: "/contest",
+            contests: loaderData.contests,
+            origin,
+            breadcrumbs: [
+              { name: lang === "zh" ? "首页" : "Home", path: "/" },
+              { name: lang === "zh" ? "赛事" : "Contests", path: "/contest" },
+            ],
+          })
+        : undefined,
+    });
+  },
   component: ContestListPage,
 });
 
@@ -99,6 +135,12 @@ function ContestListPage() {
 
   return (
     <div className="space-y-5">
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t.navContests },
+        ]}
+      />
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{t.navContests}</h1>
         <p className="mt-2 text-sm text-muted">{resultsCount(results.length, lang, t.results)}</p>
@@ -219,13 +261,15 @@ function ContestListPage() {
             className="h-11 rounded-lg border border-fg/15 px-3 text-sm"
             onClick={() => {
               setDraft("");
-              void navigate({ to: "/contest", search: { lang: search.lang }, replace: true });
+              void navigate({ to: "/contest", search: langSearch(lang), replace: true });
             }}
           >
             {t.reset}
           </button>
         </div>
       </div>
+
+      <TopicLinks contests={visibleCatalog} today={today} />
 
       {pending || (search.saved && !ready) ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
@@ -275,5 +319,49 @@ function Select({
         ))}
       </select>
     </label>
+  );
+}
+
+function TopicLinks({ contests, today }: { contests: ReturnType<typeof publicContests>; today: string }) {
+  const { lang, t } = useI18n();
+  const categories = availableCategoryTopics(contests, today);
+  const years = availableYearTopics(contests, today);
+  if (categories.length === 0 && years.length === 0) return null;
+  const linkClass =
+    "inline-flex h-10 items-center rounded-lg border border-fg/15 px-3 text-sm text-fg hover:border-accent/50 hover:text-accent";
+  return (
+    <section
+      aria-labelledby="directory-topics-title"
+      data-testid="directory-topics"
+      className="space-y-3 rounded-card border border-fg/10 bg-surface p-4"
+    >
+      <h2 id="directory-topics-title" className="text-sm font-semibold">
+        {t.topicCategoriesTitle} · {t.topicYearsTitle}
+      </h2>
+      <div className="flex flex-wrap gap-2">
+        {categories.map((topic) => (
+          <Link
+            key={topic.category}
+            to={`/category/${topic.category}` as "/"}
+            search={langSearch(lang)}
+            data-testid={`directory-category-${topic.category}`}
+            className={linkClass}
+          >
+            {t.categoryTopics[topic.category].label}
+          </Link>
+        ))}
+        {years.map((topic) => (
+          <Link
+            key={topic.year}
+            to={`/year/${topic.year}` as "/"}
+            search={langSearch(lang)}
+            data-testid={`directory-year-${topic.year}`}
+            className={linkClass}
+          >
+            {topic.year}
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }

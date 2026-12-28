@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { absoluteUrl, alternates } from "./site.ts";
+import { absoluteUrl, alternates, canonicalUrl, langSearch } from "./site.ts";
 import { SLUG_RE, isValidSlug } from "./slug.ts";
 
 /**
@@ -87,12 +87,26 @@ test("alternates keep ?lang=zh while en is the bare default", () => {
   assert.equal(en, `${ORIGIN}/contest/noip`);
 });
 
-test("alternates append with & when the path already has a query", () => {
-  const { zh, en } = alternates("/contest?category=ctf", ORIGIN);
-  // en is the canonical form (query stripped), zh keeps the filter so the two
-  // languages still describe the same view.
-  assert.equal(zh, `${ORIGIN}/contest?category=ctf&lang=zh`);
+test("alternates strip filters and tracking parameters from both languages", () => {
+  const { zh, en } = alternates("/contest?category=ctf&utm_source=x", ORIGIN);
+  // Filters and tracking parameters describe a view, not a new page; both
+  // canonical alternates drop them and only the meaningful lang stays on zh.
+  assert.equal(zh, `${ORIGIN}/contest?lang=zh`);
   assert.equal(en, `${ORIGIN}/contest`);
+});
+
+test("canonicalUrl is self-referencing for each language", () => {
+  assert.equal(canonicalUrl("/contest", "en", ORIGIN), `${ORIGIN}/contest`);
+  assert.equal(canonicalUrl("/contest", "zh", ORIGIN), `${ORIGIN}/contest?lang=zh`);
+  assert.equal(canonicalUrl("/", "zh", ORIGIN), `${ORIGIN}/?lang=zh`);
+  assert.equal(canonicalUrl("/contest/?utm_source=x", "en", ORIGIN), `${ORIGIN}/contest`);
+  // ?lang=en is normalized to the bare English canon.
+  assert.equal(canonicalUrl("/contest?lang=en", "en", ORIGIN), `${ORIGIN}/contest`);
+});
+
+test("langSearch keeps English links bare and only adds lang=zh for Chinese", () => {
+  assert.deepEqual(langSearch("en"), {});
+  assert.deepEqual(langSearch("zh"), { lang: "zh" });
 });
 
 test("alternates and canonical agree on the en URL", () => {

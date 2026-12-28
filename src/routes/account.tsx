@@ -39,11 +39,23 @@ import { describeUserAgent } from "@/lib/auth/session-device";
 import { PasswordChecklist, PasswordInput } from "@/components/password-field";
 import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { cn } from "@/lib/cn";
+import { langOf, seoHead } from "@/lib/seo";
+import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
 
 export const Route = createFileRoute("/account")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
+  loader: seoOriginLoader,
+  head: ({ match, loaderData }) =>
+    seoHead({
+      page: "account",
+      lang: langOf(match.search),
+      path: "/account",
+      origin: loaderData?.origin,
+      robots: "noindex, nofollow",
+    }),
   component: AccountPage,
 });
 
@@ -73,7 +85,7 @@ function AccountPage() {
         <div role="status" className="rounded-card border border-fg/10 bg-surface p-4">
           <p className="font-medium">{t.accountDeleted}</p>
         </div>
-        <Link to="/" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
+        <Link to="/" search={langSearch(lang)} className="inline-flex h-11 items-center text-sm font-medium text-accent">
           {t.navHome}
         </Link>
       </div>
@@ -106,11 +118,11 @@ function AccountPage() {
           </p>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-3">
-          <Link to="/saved" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
+          <Link to="/saved" search={langSearch(lang)} className="inline-flex h-11 items-center text-sm font-medium text-accent">
             {t.navSaved}
           </Link>
           {role === "admin" ? (
-            <Link to="/admin" search={{ lang }} className="inline-flex h-11 items-center text-sm font-medium text-accent">
+            <Link to="/admin" search={langSearch(lang)} className="inline-flex h-11 items-center text-sm font-medium text-accent">
               {t.navAdmin}
             </Link>
           ) : null}

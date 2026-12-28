@@ -46,8 +46,10 @@ import { Route as AdminConsoleSourcesRouteImport } from './routes/admin-console/
 import { Route as AdminConsoleUsersRouteImport } from './routes/admin-console/users'
 import { Route as ApiIcsRouteImport } from './routes/api/ics'
 import { Route as ApiMailStatusRouteImport } from './routes/api/mail-status'
+import { Route as CategoryCategoryRouteImport } from './routes/category/$category'
 import { Route as ContestIndexRouteImport } from './routes/contest/index'
 import { Route as ContestSlugRouteImport } from './routes/contest/$slug'
+import { Route as YearYearRouteImport } from './routes/year/$year'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAgentV1ContestsRouteImport } from './routes/api/agent/v1/contests'
 import { Route as ApiAgentV1FavoritesRouteImport } from './routes/api/agent/v1/favorites'
@@ -244,6 +246,11 @@ const ApiMailStatusRoute = ApiMailStatusRouteImport.update({
   path: '/api/mail-status',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CategoryCategoryRoute = CategoryCategoryRouteImport.update({
+  id: '/category/$category',
+  path: '/category/$category',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ContestIndexRoute = ContestIndexRouteImport.update({
   id: '/contest/',
   path: '/contest/',
@@ -252,6 +259,11 @@ const ContestIndexRoute = ContestIndexRouteImport.update({
 const ContestSlugRoute = ContestSlugRouteImport.update({
   id: '/contest/$slug',
   path: '/contest/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const YearYearRoute = YearYearRouteImport.update({
+  id: '/year/$year',
+  path: '/year/$year',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -342,7 +354,9 @@ export interface FileRoutesByFullPath {
   '/admin-console/users': typeof AdminConsoleUsersRoute
   '/api/ics': typeof ApiIcsRoute
   '/api/mail-status': typeof ApiMailStatusRoute
+  '/category/$category': typeof CategoryCategoryRoute
   '/contest/$slug': typeof ContestSlugRoute
+  '/year/$year': typeof YearYearRoute
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -392,7 +406,9 @@ export interface FileRoutesByTo {
   '/admin-console/users': typeof AdminConsoleUsersRoute
   '/api/ics': typeof ApiIcsRoute
   '/api/mail-status': typeof ApiMailStatusRoute
+  '/category/$category': typeof CategoryCategoryRoute
   '/contest/$slug': typeof ContestSlugRoute
+  '/year/$year': typeof YearYearRoute
   '/admin-console': typeof AdminConsoleIndexRoute
   '/contest': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -444,7 +460,9 @@ export interface FileRoutesById {
   '/admin-console/users': typeof AdminConsoleUsersRoute
   '/api/ics': typeof ApiIcsRoute
   '/api/mail-status': typeof ApiMailStatusRoute
+  '/category/$category': typeof CategoryCategoryRoute
   '/contest/$slug': typeof ContestSlugRoute
+  '/year/$year': typeof YearYearRoute
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -497,7 +515,9 @@ export interface FileRouteTypes {
     | '/admin-console/users'
     | '/api/ics'
     | '/api/mail-status'
+    | '/category/$category'
     | '/contest/$slug'
+    | '/year/$year'
     | '/admin-console/'
     | '/contest/'
     | '/api/auth/$'
@@ -547,7 +567,9 @@ export interface FileRouteTypes {
     | '/admin-console/users'
     | '/api/ics'
     | '/api/mail-status'
+    | '/category/$category'
     | '/contest/$slug'
+    | '/year/$year'
     | '/admin-console'
     | '/contest'
     | '/api/auth/$'
@@ -598,7 +620,9 @@ export interface FileRouteTypes {
     | '/admin-console/users'
     | '/api/ics'
     | '/api/mail-status'
+    | '/category/$category'
     | '/contest/$slug'
+    | '/year/$year'
     | '/admin-console/'
     | '/contest/'
     | '/api/auth/$'
@@ -639,7 +663,9 @@ export interface RootRouteChildren {
   TeamsRoute: typeof TeamsRoute
   ApiIcsRoute: typeof ApiIcsRoute
   ApiMailStatusRoute: typeof ApiMailStatusRoute
+  CategoryCategoryRoute: typeof CategoryCategoryRoute
   ContestSlugRoute: typeof ContestSlugRoute
+  YearYearRoute: typeof YearYearRoute
   ContestIndexRoute: typeof ContestIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAgentV1ContestsRoute: typeof ApiAgentV1ContestsRouteWithChildren
@@ -912,6 +938,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMailStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/category/$category': {
+      id: '/category/$category'
+      path: '/category/$category'
+      fullPath: '/category/$category'
+      preLoaderRoute: typeof CategoryCategoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/contest/': {
       id: '/contest/'
       path: '/contest'
@@ -924,6 +957,13 @@ declare module '@tanstack/react-router' {
       path: '/contest/$slug'
       fullPath: '/contest/$slug'
       preLoaderRoute: typeof ContestSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/year/$year': {
+      id: '/year/$year'
+      path: '/year/$year'
+      fullPath: '/year/$year'
+      preLoaderRoute: typeof YearYearRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -1082,7 +1122,9 @@ const rootRouteChildren: RootRouteChildren = {
   TeamsRoute: TeamsRoute,
   ApiIcsRoute: ApiIcsRoute,
   ApiMailStatusRoute: ApiMailStatusRoute,
+  CategoryCategoryRoute: CategoryCategoryRoute,
   ContestSlugRoute: ContestSlugRoute,
+  YearYearRoute: YearYearRoute,
   ContestIndexRoute: ContestIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAgentV1ContestsRoute: ApiAgentV1ContestsRouteWithChildren,

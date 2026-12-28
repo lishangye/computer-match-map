@@ -4,22 +4,40 @@ import { useMutation } from "@tanstack/react-query";
 import type { Audience, Category, Lang } from "@/data/types";
 import { AUDIENCES, CATEGORIES, CATEGORY_LABEL_KEYS } from "@/data/enums";
 import { submitContest } from "@/lib/submission.functions";
-import { langOf, seoHead } from "@/lib/seo";
+import { langOf, seoHead, webPageJsonLd } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
+import { langSearch } from "@/lib/site";
+import { Breadcrumbs } from "@/components/breadcrumb";
+import { dictionary } from "@/i18n/dictionary";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/submit")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
-    lang: search.lang === "en" || search.lang === "zh" ? search.lang : undefined,
+    lang: search.lang === "zh" ? "zh" : undefined,
   }),
   loader: seoOriginLoader,
-  head: ({ match, loaderData }) =>
-    seoHead({
+  head: ({ match, loaderData }) => {
+    const lang = langOf(match.search);
+    const origin = loaderData?.origin;
+    const dict = dictionary[lang];
+    return seoHead({
       page: "submit",
-      lang: langOf(match.search),
+      lang,
       path: "/submit",
-      origin: loaderData?.origin,
-    }),
+      origin,
+      jsonLd: webPageJsonLd({
+        lang,
+        path: "/submit",
+        name: dict.seo.submit.title,
+        description: dict.seo.submit.desc,
+        origin,
+        breadcrumbs: [
+          { name: dict.navHome, path: "/" },
+          { name: dict.navSubmit, path: "/submit" },
+        ],
+      }),
+    });
+  },
   component: SubmitPage,
 });
 
@@ -70,7 +88,7 @@ function SubmitPage() {
           </button>
           <Link
             to="/contest"
-            search={{ lang }}
+            search={langSearch(lang)}
             className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-3 text-sm"
           >
             {t.navContests}
@@ -82,6 +100,12 @@ function SubmitPage() {
 
   return (
     <div className="max-w-2xl space-y-5">
+      <Breadcrumbs
+        items={[
+          { name: t.navHome, path: "/" },
+          { name: t.navSubmit },
+        ]}
+      />
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">{t.submitTitle}</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">{t.submitLead}</p>

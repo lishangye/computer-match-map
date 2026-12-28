@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getMyNote, saveMyNote } from "@/lib/atlas.functions";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
+import { langSearch } from "@/lib/site";
 
 export function ContestNote({ slug }: { slug: string }) {
   const { lang, t } = useI18n();
@@ -37,7 +38,7 @@ export function ContestNote({ slug }: { slug: string }) {
   if (!signedIn) {
     return (
       <p className="text-sm text-muted">
-        <Link to="/login" search={{ lang }} className="font-medium text-accent">
+        <Link to="/login" search={langSearch(lang)} className="font-medium text-accent">
           {t.signIn}
         </Link>
         {t.noteLocked}

@@ -5,6 +5,7 @@ import { formatDay } from "@/lib/contest";
 import { formatPrizeUsd } from "@/lib/prize";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { langSearch } from "@/lib/site";
 
 export function ClosingSoonStrip({ strip }: { strip: ClosingSoonStripData }) {
   const { lang, t } = useI18n();
@@ -42,7 +43,7 @@ export function ClosingSoonStrip({ strip }: { strip: ClosingSoonStripData }) {
         </h2>
         <Link
           to="/contest"
-          search={{ sort: "deadline", lang }}
+          search={{ sort: "deadline", ...langSearch(lang) }}
           data-testid="closing-see-all"
           className="inline-flex h-11 items-center text-sm font-medium text-accent"
         >
@@ -84,7 +85,7 @@ export function ClosingSoonStrip({ strip }: { strip: ClosingSoonStripData }) {
               <Link
                 to="/contest/$slug"
                 params={{ slug: item.slug }}
-                search={{ lang }}
+                search={langSearch(lang)}
                 className="line-clamp-2 text-base font-semibold leading-snug text-fg hover:text-accent"
               >
                 {lang === "zh" ? item.nameZh : item.nameEn}
