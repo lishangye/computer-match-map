@@ -9,7 +9,7 @@ A bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual reco
 
 ![赛图中文界面实拍：筛选赛事 → 查看时间线 → 加进日历](./screenshots/readme-hero-zh.png)
 
-[**直接试用（中文）**](https://atlas.ztyrlsy.site/?lang=zh) · [**补一场比赛**](https://atlas.ztyrlsy.site/submit?lang=zh) · [**给项目 Star**](https://github.com/lishangye/computer-match-map)
+[![直接试用（中文）](./docs/assets/readme/button-try-zh.svg)](https://atlas.ztyrlsy.site/?lang=zh) [![补一场比赛](./docs/assets/readme/button-submit.svg)](https://atlas.ztyrlsy.site/submit?lang=zh) [![给项目 Star](./docs/assets/readme/button-star.svg)](https://github.com/lishangye/computer-match-map)
 
 **筛选 → 时间线 → 加进日历** — the screenshot shows the real Chinese UI from the live site: filter contests, read the timeline, and add dates to your calendar. The links above open the Chinese site, the contest submission form, and the GitHub repository homepage (never auto-stars).
 

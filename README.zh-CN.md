@@ -9,7 +9,7 @@
 
 ![赛图中文界面实拍：筛选赛事 → 查看时间线 → 加进日历](./screenshots/readme-hero-zh.png)
 
-[**直接试用（中文）**](https://atlas.ztyrlsy.site/?lang=zh) · [**补一场比赛**](https://atlas.ztyrlsy.site/submit?lang=zh) · [**给项目 Star**](https://github.com/lishangye/computer-match-map)
+[![直接试用（中文）](./docs/assets/readme/button-try-zh.svg)](https://atlas.ztyrlsy.site/?lang=zh) [![补一场比赛](./docs/assets/readme/button-submit.svg)](https://atlas.ztyrlsy.site/submit?lang=zh) [![给项目 Star](./docs/assets/readme/button-star.svg)](https://github.com/lishangye/computer-match-map)
 
 **筛选 → 时间线 → 加进日历**：图为真实中文界面实拍。三个入口分别打开中文站、投稿一场缺失的比赛，以及 GitHub 仓库首页（引到仓库顶部的 Star，不会自动加星）。
 
