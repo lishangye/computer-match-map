@@ -37,6 +37,7 @@ import { downloadText } from "@/lib/export";
 import { signOut } from "@/lib/auth/client";
 import { describeUserAgent } from "@/lib/auth/session-device";
 import { PasswordChecklist, PasswordInput } from "@/components/password-field";
+import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/account")({
@@ -684,6 +685,7 @@ function PersonalIcsCard({ lang }: { lang: Lang }) {
   const [issued, setIssued] = useState<{ token: string; prefix: string; createdAt: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState<string | null>(null);
+  const star = useStarInvite();
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -718,6 +720,7 @@ function PersonalIcsCard({ lang }: { lang: Lang }) {
     try {
       await navigator.clipboard.writeText(fullUrl);
       setCopied(true);
+      star.notify();
     } catch {
       setCopied(false);
     }
@@ -753,6 +756,7 @@ function PersonalIcsCard({ lang }: { lang: Lang }) {
           >
             {copied ? t.icsTokenCopied : t.icsTokenCopy}
           </button>
+          <StarInvite invite={star} className="mt-3" />
         </div>
       ) : null}
       <div className="flex flex-wrap gap-2">

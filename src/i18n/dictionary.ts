@@ -153,6 +153,12 @@ export type Dict = {
   calendarOutlook: string;
   calendarCopyLink: string;
   calendarCopied: string;
+  calendarCopyFailed: string;
+  icsDownloadFailed: string;
+  icsDownloadRetry: string;
+  starInvite: string;
+  starInviteLink: string;
+  starInviteDismiss: string;
   addGoogleCalendar: string;
   appleOutlookIcs: string;
   kpiActive: string;
@@ -842,6 +848,12 @@ export const dictionary: Record<Lang, Dict> = {
     calendarOutlook: "Outlook 日历",
     calendarCopyLink: "复制链接",
     calendarCopied: "已复制",
+    calendarCopyFailed: "复制失败，请重试。",
+    icsDownloadFailed: "日历下载失败，请重试。",
+    icsDownloadRetry: "重试",
+    starInvite: "赛程已就绪。喜欢赛图的话，欢迎在 GitHub 给项目点个 Star。",
+    starInviteLink: "去 GitHub 点 Star",
+    starInviteDismiss: "关闭 Star 邀请",
     addGoogleCalendar: "加入 Google 日历",
     appleOutlookIcs: "Apple / Outlook（.ics）",
     kpiActive: "在办赛事",
@@ -1616,6 +1628,12 @@ export const dictionary: Record<Lang, Dict> = {
     calendarOutlook: "Outlook",
     calendarCopyLink: "Copy link",
     calendarCopied: "Copied",
+    calendarCopyFailed: "Copy failed. Please try again.",
+    icsDownloadFailed: "Calendar download failed. Please try again.",
+    icsDownloadRetry: "Retry",
+    starInvite: "Your calendar is ready. If Contest Atlas helps, consider starring it on GitHub.",
+    starInviteLink: "Star on GitHub",
+    starInviteDismiss: "Dismiss Star invitation",
     addGoogleCalendar: "Add to Google Calendar",
     appleOutlookIcs: "Apple / Outlook (.ics)",
     kpiActive: "Active contests",

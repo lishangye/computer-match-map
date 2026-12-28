@@ -3,9 +3,35 @@
 [![CI](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-计算机竞赛聚合站，覆盖算法、AI / 数据科学、安全与系统赛事，整理 2026–2027 赛程。一场比赛一份中英数据，页面只是把它摊开：介绍、赛程、筛选、年历。仓库名：**computer-match-map**。
+计算机竞赛聚合站：把算法、AI / 数据科学、安全与系统赛事的介绍和 2026–2027 赛程摊在一张图上。仓库名：**computer-match-map**。
 
 [English README](./README.md) · [在线站点](https://atlas.ztyrlsy.site) · [文档索引](./docs/README.md)
+
+![赛图中文界面实拍：筛选赛事 → 查看时间线 → 加进日历](./screenshots/readme-hero-zh.png)
+
+[![直接试用（中文）](./docs/assets/readme/button-try-zh.svg)](https://atlas.ztyrlsy.site/?lang=zh) [![补一场比赛](./docs/assets/readme/button-submit.svg)](https://atlas.ztyrlsy.site/submit?lang=zh) [![给项目 Star](./docs/assets/readme/button-star.svg)](https://github.com/lishangye/computer-match-map)
+
+**筛选 → 时间线 → 加进日历**：图为真实中文界面实拍。三个入口分别打开中文站、投稿一场缺失的比赛，以及 GitHub 仓库首页（引到仓库顶部的 Star，不会自动加星）。
+
+## 快速开始
+
+依赖用 npm 管理。在项目根目录：
+
+```bash
+npm install
+npm run dev
+```
+
+开发服务监听 `0.0.0.0:8080`。浏览器打开 `http://localhost:8080`（默认英文，加 `?lang=zh` 切中文）。
+
+```bash
+npm run build      # vite build + db:migrate
+npm run db:migrate # 仅应用 migrations/
+npm run typecheck
+npm test
+```
+
+**Windows 提示：** 编辑中文内容时优先用 UTF-8。PowerShell 容易弄乱编码；用 Python 以 UTF-8 写文件更稳妥。
 
 ## 功能
 
@@ -30,26 +56,6 @@
 | 鉴权 | better-auth 1.7（邮箱密码） |
 | 数据 | Postgres（`DATABASE_URL`）或本地 PGLite 回退 |
 | 部署 | Nitro / Vercel（`vercel.json`），或独立 Node 服务（`NITRO_PRESET=node-server`） |
-
-## 快速开始
-
-依赖用 npm 管理。在项目根目录：
-
-```bash
-npm install
-npm run dev
-```
-
-开发服务监听 `0.0.0.0:8080`。浏览器打开 `http://localhost:8080`。
-
-```bash
-npm run build      # vite build + db:migrate
-npm run db:migrate # 仅应用 migrations/
-npm run typecheck
-npm test
-```
-
-**Windows 提示：** 编辑中文内容时优先用 UTF-8。PowerShell 容易弄乱编码；用 Python 以 UTF-8 写文件更稳妥。
 
 ## 环境变量
 
@@ -134,7 +140,7 @@ scripts/            # migrate、migration-plan、sign-out-plan、auth-config 测
 
 ## 参与贡献
 
-- [贡献指南](./CONTRIBUTING.md) — 本地环境、必跑检查、提交与 PR 流程、赛事数据纠错路径
+- [贡献指南](./CONTRIBUTING.md) — 本地环境、必跑检查、提交与 PR 流程、发布说明规则、赛事数据纠错路径
 - [行为准则](./CODE_OF_CONDUCT.md) — Contributor Covenant v2.1
 - [安全策略](./SECURITY.md) — 私下报告漏洞与密钥处理
 - [GitHub Issues](https://github.com/lishangye/computer-match-map/issues) — Bug、功能建议与赛事数据纠错（请使用对应模板）

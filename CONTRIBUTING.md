@@ -87,6 +87,21 @@ npm run build
 6. A maintainer reviews and merges PRs targeting `main`. / 目标为 `main` 的 PR
    由维护者审阅并合并。
 
+## Release notes / 发布说明
+
+When a maintainer drafts release notes for a version, lead with the user-visible
+changes in this release — guest saves, calendar subscription/export, team-up
+board, source-status page, and similar reader-facing updates — and list internal
+engineering changes after them. If a contest count is included, state the
+snapshot date and link to the live catalog
+([atlas.ztyrlsy.site/contest](https://atlas.ztyrlsy.site/contest)) instead of
+presenting it as a permanent total. Documenting the draft is not a request to
+publish a new release. / 维护者起草版本发布说明时，先写本版用户可见的变化——游客收藏、
+日历订阅/导出、组队大厅、数据源状态页等读者可感知的更新——再列工程内部变动。若写到赛事数量，
+必须注明快照日期并附上实时目录链接
+（[atlas.ztyrlsy.site/contest](https://atlas.ztyrlsy.site/contest)），不要把它当成长期固定总数。
+整理发布说明不代表要发布新版本。
+
 ## Contributing contest data / 贡献比赛数据
 
 **No coding is required.** Contest data contributions are some of the most

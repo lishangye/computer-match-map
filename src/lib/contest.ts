@@ -466,14 +466,19 @@ export function catalogIcsEvents(
     .sort((a, b) => a.start.localeCompare(b.start) || a.uid.localeCompare(b.uid));
 }
 
-export function downloadIcs(filename: string, events: IcsEvent[]): void {
-  const blob = new Blob([buildIcs(events)], { type: "text/calendar;charset=utf-8" });
-  const href = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = href;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(href);
+export function downloadIcs(filename: string, events: IcsEvent[]): boolean {
+  try {
+    const blob = new Blob([buildIcs(events)], { type: "text/calendar;charset=utf-8" });
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = href;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(href);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function nearestPhase(contest: Contest, today = todayISO()): SeasonPhase | undefined {

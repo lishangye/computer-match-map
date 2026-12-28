@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { buildFeedLinks } from "@/lib/calendar-links";
+import { useIcsDownloadLink } from "@/lib/use-ics-download";
+import { IcsDownloadFeedback } from "@/components/ics-download-feedback";
+import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { cn } from "@/lib/cn";
 
 type Props = {
@@ -29,6 +32,7 @@ type Props = {
 export function SubscribeCard({ slug, year, month, compact = false, className }: Props) {
   const { lang, t } = useI18n();
   const [origin, setOrigin] = useState<string | null>(null);
+  const star = useStarInvite();
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -46,6 +50,11 @@ export function SubscribeCard({ slug, year, month, compact = false, className }:
         })
       : null;
   const downloadHref = monthLinks ? monthLinks.ics : allLinks.ics;
+  const icsDownload = useIcsDownloadLink({
+    href: downloadHref,
+    fallbackFilename: `atlas-${lang}.ics`,
+    onSuccess: star.notify,
+  });
 
   const primary =
     "inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-bg";
@@ -94,10 +103,24 @@ export function SubscribeCard({ slug, year, month, compact = false, className }:
         ) : null}
         {/* Always available: a relative URL works over plain http too, which is
             where `webcal://` is unavailable (localhost, LAN, file previews). */}
-        <a href={downloadHref} className={secondary} download>
+        <a
+          href={downloadHref}
+          className={cn(secondary, icsDownload.pending && "opacity-60")}
+          download
+          onClick={icsDownload.onClick}
+          aria-busy={icsDownload.pending || undefined}
+          aria-disabled={icsDownload.pending}
+          data-testid="subscribe-card-ics"
+        >
           {t.downloadIcs}
         </a>
       </div>
+      <IcsDownloadFeedback
+        failed={icsDownload.failed}
+        onRetry={icsDownload.retry}
+        className="mt-2"
+      />
+      <StarInvite invite={star} className={compact ? "mt-2" : "mt-3"} />
     </section>
   );
 }

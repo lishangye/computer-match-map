@@ -189,13 +189,24 @@ export function exportFilename(kind: "json" | "ics", lang: Lang, now: Date = new
   return `contest-atlas-saved-${lang}-${stamp}.${kind}`;
 }
 
-/** Browser-only. Kept beside the pure builders so the split stays obvious. */
-export function downloadText(filename: string, mime: string, text: string): void {
-  const blob = new Blob([text], { type: `${mime};charset=utf-8` });
-  const href = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = href;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(href);
+/**
+ * Browser-only. Kept beside the pure builders so the split stays obvious.
+ *
+ * Returns `true` only after the Blob and download anchor were created without
+ * throwing; callers use that confirmation instead of treating a mere click as
+ * success.
+ */
+export function downloadText(filename: string, mime: string, text: string): boolean {
+  try {
+    const blob = new Blob([text], { type: `${mime};charset=utf-8` });
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = href;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(href);
+    return true;
+  } catch {
+    return false;
+  }
 }

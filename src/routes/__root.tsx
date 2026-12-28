@@ -8,6 +8,7 @@ import { AtlasProvider } from "@/lib/atlas-state";
 import { listHiddenContestSlugs, listPublicContests } from "@/lib/admin/console.functions";
 import { fetchSiteOrigin } from "@/lib/seo-loader";
 import { Shell } from "@/components/shell";
+import { StarInviteProvider } from "@/components/star-invite";
 import appCss from "../styles.css?url";
 
 /**
@@ -89,9 +90,11 @@ function RootDocument() {
           <AuthProvider>
             <I18nProvider initialLang={data.initialLang}>
               <AtlasProvider storeCatalog={data.catalog} initialHiddenSlugs={data.hiddenSlugs}>
-                <Shell>
-                  <Outlet />
-                </Shell>
+                <StarInviteProvider>
+                  <Shell>
+                    <Outlet />
+                  </Shell>
+                </StarInviteProvider>
               </AtlasProvider>
             </I18nProvider>
           </AuthProvider>

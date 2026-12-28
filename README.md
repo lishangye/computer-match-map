@@ -3,9 +3,35 @@
 [![CI](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lishangye/computer-match-map/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-Bilingual (zh-CN / en) computer-contest atlas covering algorithms, AI & data science, security and systems contests, with 2026–2027 schedules: one contest, one bilingual record — intros, schedules, filters, and a calendar. Built as **computer-match-map**.
+A bilingual (zh-CN / en) computer-contest atlas: one contest, one bilingual record — intros, timelines, filters, and a calendar for algorithms, AI & data science, security, and systems contests. Built as **computer-match-map**.
 
 [中文说明](./README.zh-CN.md) · [Live site](https://atlas.ztyrlsy.site) · [Documentation index](./docs/README.md)
+
+![赛图中文界面实拍：筛选赛事 → 查看时间线 → 加进日历](./screenshots/readme-hero-zh.png)
+
+[![直接试用（中文）](./docs/assets/readme/button-try-zh.svg)](https://atlas.ztyrlsy.site/?lang=zh) [![补一场比赛](./docs/assets/readme/button-submit.svg)](https://atlas.ztyrlsy.site/submit?lang=zh) [![给项目 Star](./docs/assets/readme/button-star.svg)](https://github.com/lishangye/computer-match-map)
+
+**筛选 → 时间线 → 加进日历** — the screenshot shows the real Chinese UI from the live site: filter contests, read the timeline, and add dates to your calendar. The links above open the Chinese site, the contest submission form, and the GitHub repository homepage (never auto-stars).
+
+## Quick start
+
+Dependencies are managed with npm. From the repo root:
+
+```bash
+npm install
+npm run dev
+```
+
+Dev server binds `0.0.0.0:8080`. Open `http://localhost:8080` (add `?lang=zh` for Chinese; English is the default).
+
+```bash
+npm run build      # vite build + db:migrate
+npm run db:migrate # apply migrations/ only
+npm run typecheck
+npm test
+```
+
+**Windows note:** Prefer UTF-8 editors/scripts when editing Chinese content. PowerShell can mangle encoding; Python UTF-8 file writes are safer for docs and data.
 
 ## Features
 
@@ -30,26 +56,6 @@ Bilingual (zh-CN / en) computer-contest atlas covering algorithms, AI & data sci
 | Auth | better-auth 1.7 (email/password) |
 | Data | Postgres (`DATABASE_URL`) or local PGLite fallback |
 | Deploy | Nitro / Vercel (`vercel.json`), or standalone Node server (`NITRO_PRESET=node-server`) |
-
-## Quick start
-
-Dependencies are managed with npm. From the repo root:
-
-```bash
-npm install
-npm run dev
-```
-
-Dev server binds `0.0.0.0:8080`. Open `http://localhost:8080`.
-
-```bash
-npm run build      # vite build + db:migrate
-npm run db:migrate # apply migrations/ only
-npm run typecheck
-npm test
-```
-
-**Windows note:** Prefer UTF-8 editors/scripts when editing Chinese content. PowerShell can mangle encoding; Python UTF-8 file writes are safer for docs and data.
 
 ## Environment variables
 
@@ -113,7 +119,7 @@ scripts/            # migrate, migration-plan, sign-out-plan, auth-config tests
 
 ## Community & contributing
 
-- [Contributing guide](./CONTRIBUTING.md) — setup, required checks, commit and PR flow, and the contest data correction path
+- [Contributing guide](./CONTRIBUTING.md) — setup, required checks, commit and PR flow, release-note rule, and the contest data correction path
 - [Code of Conduct](./CODE_OF_CONDUCT.md) — Contributor Covenant v2.1
 - [Security policy](./SECURITY.md) — private vulnerability reporting and secrets handling
 - [GitHub Issues](https://github.com/lishangye/computer-match-map/issues) — bugs, feature requests, and contest data corrections (please use the issue templates)

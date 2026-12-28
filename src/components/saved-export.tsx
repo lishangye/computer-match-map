@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAtlas } from "@/lib/atlas-state";
+import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { cn } from "@/lib/cn";
 import type { PhaseKey } from "@/data/types";
 import {
@@ -28,6 +29,7 @@ export function SavedExportBar({ className }: Props) {
   const { slugs, catalog, addSaved } = useAtlas();
   const fileRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
+  const star = useStarInvite();
 
   const phaseLabel = (phase: PhaseKey) => t.phase[phase] ?? phase;
 
@@ -39,8 +41,9 @@ export function SavedExportBar({ className }: Props) {
   const exportIcs = () => {
     const events = savedIcsEvents(slugs, catalog, lang, phaseLabel);
     const body = buildIcs(events, { name: `${t.siteName} · ${t.savedTitle}`, refresh: "P1D" });
-    downloadText(exportFilename("ics", lang), "text/calendar", body);
+    const ok = downloadText(exportFilename("ics", lang), "text/calendar", body);
     setNotice(null);
+    if (ok) star.notify();
   };
 
   const onFile = async (file: File) => {
@@ -100,6 +103,7 @@ export function SavedExportBar({ className }: Props) {
           {notice.text}
         </p>
       ) : null}
+      <StarInvite invite={star} className="mt-3" />
     </div>
   );
 }
