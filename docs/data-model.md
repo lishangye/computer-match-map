@@ -18,6 +18,7 @@ Migrations under `migrations/` are the schema source of truth. Applied once by n
 | `0010_contest_submissions.sql` | `feedback.kind` accepts `submission`; optional `feedback.payload jsonb` for structured contest submissions; `feedback_kind_idx` |
 | `0011_community_teams_and_comments.sql` | `contest_comments`, `comment_helpful_votes`, `team_posts`, `team_applications`, `community_reports` — per-contest comments and the team-up board |
 | `0012_auth_security.sql` | `auth_login_guards` — persistent anti-brute-force buckets (login lockout, IP burst, sign-up/reset throttles) |
+| `0013_reminder_delivery_retries.sql` | `reminder_deliveries` in-flight claim lease (`claim_token`, `claimed_at`) so failed reminders retry and stale finishes cannot overwrite newer attempts |
 
 There is also `migrations/auth/0001_auth.sql` (auth skill copy); the ordered root `0001_auth.sql` is what the app migrate script applies.
 
@@ -154,10 +155,11 @@ reminder_preferences (
   telegram_chat_id text
 )
 
-reminder_deliveries (  -- 0009: 提醒去重账本
+reminder_deliveries (  -- 0009: 提醒去重账本 / 0013: 可重试领取租约
   id, user_id FK -> user ON DELETE CASCADE,
   contest_slug, phase_key, target_date, channel,
   delivered boolean, error text, created_at,
+  claim_token text, claimed_at timestamptz,
   UNIQUE (user_id, contest_slug, phase_key, target_date, channel)
 )
 

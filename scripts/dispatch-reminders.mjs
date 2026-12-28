@@ -12,7 +12,9 @@
  *   2. Reuses `upcomingReminders` to compute deadlines inside `lead_days`.
  *   3. Claims each (user, contest, phase, target_date, channel) row in
  *      `reminder_deliveries` before sending, so repeated/concurrent runs never
- *      deliver the same deadline twice.
+ *      deliver the same deadline twice. Failed rows are retryable; an in-flight
+ *      claim is only reclaimed after its lease expires (crashed/timed-out run),
+ *      and only the matching claim token may finish that row.
  *   4. Sends one mail digest and/or one webhook message per user/channel.
  *      Reader-supplied webhook URLs are re-validated with the strict reminder
  *      SSRF rule immediately before every request.
@@ -21,6 +23,7 @@
  * Output is counts only — never tokens, hashes, credentials, or full webhook
  * URLs (a Telegram bot URL contains its bot token in the path).
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +43,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OID_INT8 = 20;
 const OID_DATE = 1082;
 const OID_INTERVAL = 1186;
+
+// Longer than the 8s outbound send timeout in mailer.ts / fetch below, so a
+// live attempt is never reclaimed while it is still running. A crashed run's
+// row becomes reclaimable after this window.
+const CLAIM_LEASE_SECONDS = 600;
 
 function toSql(run) {
   const sql = async (strings, ...values) => {
@@ -214,34 +222,64 @@ function keyOf(reminder) {
 }
 
 async function claimDelivery(sql, userId, reminder, channel) {
+  const claimToken = randomUUID();
   const rows = await sql`
     insert into reminder_deliveries
-      (user_id, contest_slug, phase_key, target_date, channel, delivered)
+      (user_id, contest_slug, phase_key, target_date, channel, delivered, error, claim_token, claimed_at)
     values
-      (${userId}, ${reminder.slug}, ${reminder.phase}, ${reminder.date}::date, ${channel}, ${false})
-    on conflict (user_id, contest_slug, phase_key, target_date, channel) do nothing
+      (${userId}, ${reminder.slug}, ${reminder.phase}, ${reminder.date}::date, ${channel},
+       ${false}, ${null}, ${claimToken}, now())
+    on conflict (user_id, contest_slug, phase_key, target_date, channel) do update
+    set delivered = false,
+        error = null,
+        claim_token = excluded.claim_token,
+        claimed_at = now()
+    where reminder_deliveries.delivered = false
+      and (
+        reminder_deliveries.error is not null
+        or coalesce(reminder_deliveries.claimed_at, reminder_deliveries.created_at)
+           < now() - (${CLAIM_LEASE_SECONDS}::int * interval '1 second')
+      )
     returning id
   `;
-  return rows[0] ? Number(rows[0].id) : null;
+  return rows[0] ? { id: Number(rows[0].id), claimToken } : null;
 }
 
-async function finishDelivery(sql, ids, delivered, error) {
-  if (ids.length === 0) return;
-  const errorText = error ? String(error).slice(0, 300) : null;
-  for (const id of ids) {
-    await sql`
+async function finishDelivery(sql, claims, delivered, error) {
+  if (claims.length === 0) return 0;
+  const errorText = delivered ? null : error ? String(error).slice(0, 300) : "failed";
+  let written = 0;
+  for (const claim of claims) {
+    const rows = await sql`
       update reminder_deliveries
-      set delivered = ${delivered}, error = ${errorText}
-      where id = ${id}
+      set delivered = ${delivered},
+          error = ${errorText},
+          claim_token = null
+      where id = ${claim.id}
+        and claim_token = ${claim.claimToken}
+        and delivered = false
+      returning id
     `;
+    written += rows.length;
   }
+  return written;
 }
 
 async function existingDeliveryKeys(sql, userId, channel) {
   const rows = await sql`
     select contest_slug, phase_key, target_date::text as target_date
     from reminder_deliveries
-    where user_id = ${userId} and channel = ${channel}
+    where user_id = ${userId}
+      and channel = ${channel}
+      and (
+        delivered = true
+        or (
+          delivered = false
+          and error is null
+          and coalesce(claimed_at, created_at)
+              >= now() - (${CLAIM_LEASE_SECONDS}::int * interval '1 second')
+        )
+      )
   `;
   return new Set(rows.map((row) => `${row.contest_slug}|${row.phase_key}|${row.target_date}`));
 }
@@ -356,16 +394,17 @@ export async function dispatchReminders(options) {
       }
 
       // Claim atomically before sending. A concurrent run that loses the race
-      // gets no id and sends nothing.
+      // gets no claim and sends nothing. Failed rows and expired in-flight
+      // leases are reclaimed; delivered rows stay terminal.
       const claimed = [];
       for (const reminder of pending) {
-        const id = await claimDelivery(sql, user.user_id, reminder, channel);
-        if (id !== null) claimed.push({ reminder, id });
+        const claim = await claimDelivery(sql, user.user_id, reminder, channel);
+        if (claim !== null) claimed.push({ reminder, ...claim });
         else stats.skippedDuplicates += 1;
       }
       if (claimed.length === 0) continue;
 
-      const ids = claimed.map((item) => item.id);
+      const claims = claimed.map((item) => ({ id: item.id, claimToken: item.claimToken }));
       const claimedReminders = claimed.map((item) => item.reminder);
       let request;
       try {
@@ -380,12 +419,12 @@ export async function dispatchReminders(options) {
         });
       } catch (err) {
         const reason = err instanceof ReminderChannelError ? err.code : "invalid-config";
-        await finishDelivery(sql, ids, false, reason);
+        await finishDelivery(sql, claims, false, reason);
         stats.failed += claimedReminders.length;
         continue;
       }
       if (!request) {
-        await finishDelivery(sql, ids, false, "empty");
+        await finishDelivery(sql, claims, false, "empty");
         continue;
       }
 
@@ -393,7 +432,7 @@ export async function dispatchReminders(options) {
         try {
           const result = await sendMailImpl(request.mail);
           const ok = Boolean(result?.delivered);
-          await finishDelivery(sql, ids, ok, ok ? null : result?.reason ?? "failed");
+          await finishDelivery(sql, claims, ok, ok ? null : result?.reason ?? "failed");
           if (ok) {
             stats.sent += claimedReminders.length;
             stats.messagesSent += 1;
@@ -401,7 +440,7 @@ export async function dispatchReminders(options) {
             stats.failed += claimedReminders.length;
           }
         } catch (err) {
-          await finishDelivery(sql, ids, false, err instanceof Error ? err.name : "send-error");
+          await finishDelivery(sql, claims, false, err instanceof Error ? err.name : "send-error");
           stats.failed += claimedReminders.length;
         }
         continue;
@@ -410,7 +449,7 @@ export async function dispatchReminders(options) {
       // Re-check strictly before fetch (claim-to-send window included).
       const check = validateReminderWebhook(request.request.url);
       if (!check.ok) {
-        await finishDelivery(sql, ids, false, "rejected-webhook");
+        await finishDelivery(sql, claims, false, "rejected-webhook");
         stats.rejected += claimedReminders.length;
         continue;
       }
@@ -424,7 +463,7 @@ export async function dispatchReminders(options) {
         });
         const status = typeof response?.status === "number" ? response.status : 0;
         const ok = Boolean(response?.ok);
-        await finishDelivery(sql, ids, ok, ok ? null : `http_${status}`);
+        await finishDelivery(sql, claims, ok, ok ? null : `http_${status}`);
         if (ok) {
           stats.sent += claimedReminders.length;
           stats.messagesSent += 1;
@@ -435,7 +474,7 @@ export async function dispatchReminders(options) {
         // Store only a stable class, never a raw error string that might embed
         // the target URL (Telegram bot URLs carry their token in the path).
         const reason = err instanceof Error && err.name === "TimeoutError" ? "timeout" : "network-error";
-        await finishDelivery(sql, ids, false, reason);
+        await finishDelivery(sql, claims, false, reason);
         stats.failed += claimedReminders.length;
       }
     }
