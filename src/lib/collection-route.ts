@@ -6,6 +6,7 @@ import { collectionJsonLd, seoHead, type SeoHead } from "@/lib/seo";
 import { seoOriginLoader } from "@/lib/seo-loader";
 import { buildTopicIndex, type TopicIndex } from "@/lib/topics";
 import { dictionary, type Dict } from "@/i18n/dictionary";
+import { loadPublicDataOrThrow } from "@/lib/catalog-load";
 
 export type CollectionLoaderData = {
   result: CollectionResult;
@@ -15,7 +16,7 @@ export type CollectionLoaderData = {
 
 export async function loadCollection(id: CollectionId): Promise<CollectionLoaderData> {
   const [contests, originData] = await Promise.all([
-    listPublicContests().catch(() => []),
+    loadPublicDataOrThrow(() => listPublicContests()),
     seoOriginLoader(),
   ]);
   const today = todayISO();
@@ -42,24 +43,41 @@ export function collectionHead(
   id: CollectionId,
   lang: Lang,
   loaderData: Partial<CollectionLoaderData> | undefined,
+  status?: string,
 ): SeoHead {
   const path = COLLECTION_PATHS[id];
   const dict = dictionary[lang];
-  const contests = loaderData?.result?.contests ?? [];
+  if (!loaderData?.result || status === "error") {
+    const unavailable = status === "error";
+    return seoHead({
+      page: "notFound",
+      lang,
+      path,
+      origin: loaderData?.origin,
+      ...(unavailable
+        ? {
+            title: `${dict.catalogUnavailableTitle} · ${dict.siteName}`,
+            description: dict.catalogUnavailableBody,
+          }
+        : {}),
+      noindex: true,
+    });
+  }
+  const contests = loaderData.result.contests;
   const empty = contests.length === 0;
   const label = collectionLabel(id, dict);
   return seoHead({
     page: id,
     lang,
     path,
-    origin: loaderData?.origin,
+    origin: loaderData.origin,
     robots: empty ? "noindex, follow" : "index, follow",
     jsonLd: collectionJsonLd({
       page: id,
       lang,
       path,
       contests,
-      origin: loaderData?.origin,
+      origin: loaderData.origin,
       breadcrumbs: [
         { name: dict.navHome, path: "/" },
         { name: label, path },

@@ -29,6 +29,8 @@ import type { PublicSource } from "@/lib/sources";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { dictionary } from "@/i18n/dictionary";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 export const Route = createFileRoute("/contest/$slug")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
@@ -37,6 +39,8 @@ export const Route = createFileRoute("/contest/$slug")({
   // `head()` has no React context, so this loader is what makes a per-contest
   // title and JSON-LD possible. The body reads the same row, so the visible
   // timeline and the JSON-LD dates cannot diverge.
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async ({
     params,
   }): Promise<{
@@ -46,10 +50,9 @@ export const Route = createFileRoute("/contest/$slug")({
     teamPosts: PublicTeamPost[];
     origin: string;
   }> => {
-    const contest = await publicContestBySlug({ data: params.slug }).catch(() => null);
-    // Hidden, ended and missing contests all resolve to no public row. Throwing
-    // `notFound` gives the route a real 404 instead of a 200 page that happens
-    // to say "not found", and keeps ended contest content out of SSR/JSON-LD.
+    // A database/read failure must propagate to the safe 5xx error boundary;
+    // only a real missing/hidden/ended row resolves to null and becomes 404.
+    const contest = await loadPublicDataOrThrow(() => publicContestBySlug({ data: params.slug }));
     if (!contest) throw notFound();
     // The registry, not `contest.official_url` plus `extra_links`. Falling back to
     // the old flat list when the registry is empty would hide exactly the records
@@ -78,6 +81,17 @@ export const Route = createFileRoute("/contest/$slug")({
     const rootOrigin = (matches[0]?.loaderData as { origin?: string } | undefined)?.origin;
     const origin = loaderData?.origin ?? rootOrigin;
     const path = `/contest/${params.slug}`;
+    if (match.status === "error") {
+      return seoHead({
+        page: "notFound",
+        lang,
+        path,
+        origin,
+        title: `${dictionary[lang].catalogUnavailableTitle} · ${brand}`,
+        description: dictionary[lang].catalogUnavailableBody,
+        noindex: true,
+      });
+    }
     if (!contest) {
       return seoHead({ page: "notFound", lang, path, origin, noindex: true });
     }

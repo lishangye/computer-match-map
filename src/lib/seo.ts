@@ -212,6 +212,13 @@ type EventCandidate = {
   note_en?: string;
 };
 
+function clockMinutes(value: string | undefined): number | null {
+  if (!value || !CLOCK.test(value)) return null;
+  const [hours, minutes] = value.split(":").map(Number);
+  if (hours === undefined || minutes === undefined) return null;
+  return hours * 60 + minutes;
+}
+
 /**
  * Decide whether a season phase is a real, dated contest occurrence.
  *
@@ -219,7 +226,8 @@ type EventCandidate = {
  * become one; malformed/inverted dates are dropped. A `regional` node spanning
  * more than a week is a multi-site season window (the record says dates differ
  * by site), not one weekend activity, so it stays visible in the UI without
- * being misrepresented as a standalone Event.
+ * being misrepresented as a standalone Event. Same-day clock times that run
+ * backwards (for example 14:00 → 09:00) are not a valid occurrence.
  */
 export function isDatedContestPhase(contest: Pick<Contest, "periodic">, phase: EventCandidate): boolean {
   if (contest.periodic) return false;
@@ -230,7 +238,35 @@ export function isDatedContestPhase(contest: Pick<Contest, "periodic">, phase: E
     const span = daysInclusive(phase.start, phase.end);
     if (!Number.isFinite(span) || span > 7) return false;
   }
+  if (phase.start === phase.end) {
+    const startMinutes = clockMinutes(phase.start_time);
+    const endMinutes = clockMinutes(phase.end_time);
+    if (startMinutes !== null && endMinutes !== null && endMinutes < startMinutes) return false;
+  }
   return true;
+}
+
+type EventDateRange = { startDate: string; endDate?: string };
+
+/**
+ * Build schema.org start/end values without inventing missing clock times.
+ * A date-only `endDate` would sort before an explicit same-day start time, so
+ * it is omitted in that ambiguous case; a valid end time on a later day or the
+ * same day is kept inclusive.
+ */
+function eventDateRange(phase: EventCandidate): EventDateRange | null {
+  const startMinutes = clockMinutes(phase.start_time);
+  const endMinutes = clockMinutes(phase.end_time);
+  if (phase.start === phase.end) {
+    if (startMinutes !== null && endMinutes !== null && endMinutes < startMinutes) return null;
+    if (startMinutes !== null && endMinutes === null) {
+      return { startDate: schemaDay(phase.start, phase.start_time) };
+    }
+  }
+  return {
+    startDate: schemaDay(phase.start, phase.start_time),
+    endDate: schemaDay(phase.end, phase.end_time),
+  };
 }
 
 function languageTag(lang: Lang): string {
@@ -239,10 +275,6 @@ function languageTag(lang: Lang): string {
 
 function localizedName(contest: Contest, lang: Lang): string {
   return lang === "zh" ? contest.name_zh : contest.name_en;
-}
-
-function localizedShort(contest: Contest, lang: Lang): string {
-  return lang === "zh" ? contest.short_zh || contest.name_zh : contest.short_en || contest.name_en;
 }
 
 export type BreadcrumbItem = { name: string; path: string };
@@ -411,51 +443,64 @@ export function collectionJsonLd({
 }
 
 /**
- * JSON-LD graph for a contest page: the page itself, an optional BreadcrumbList,
- * and one Event per real dated competition phase.
+ * JSON-LD graph for a contest page: WebPage + BreadcrumbList plus one Event
+ * only when the page has a unique, applicable, currently relevant occurrence.
  *
- * Each event uses the language-specific canonical page URL so the structured
- * data agrees with the page's canonical, hreflang and internal links. We do not
- * claim a price, free entry, a venue address or rich-result eligibility the
- * catalog does not contain. Registration/workshop nodes, periodic series and
- * undated phases stay out of the Event list.
+ * Google's Event structured-data guidance expects one event per page URL, so
+ * multi-round/multi-site series and pages whose only Event phase already ended
+ * keep the visible schedule and page semantics without emitting an Event or
+ * sharing one URL across multiple independent Events. No non-standard or
+ * finished status value is emitted. We do not claim a
+ * price, free entry, venue address, location, virtual URL or rich-result
+ * eligibility the catalog does not contain.
  */
 export function contestJsonLd(contest: Contest, lang: Lang, today: string, origin?: string): unknown {
   const page = canonicalUrl(`/contest/${contest.slug}`, lang, origin);
   const name = (zh: string, en: string) => (lang === "zh" ? zh : en);
   const fullName = localizedName(contest, lang);
-  const shortName = localizedShort(contest, lang);
   const breadcrumbId = `${page}#breadcrumb`;
   const listUrl = canonicalUrl("/contest", lang, origin);
 
-  const eventPhases = [...contest.season]
+  const datedPhases = [...contest.season]
     .filter((phase) => isDatedContestPhase(contest, phase))
-    .sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase));
+    .sort(
+      (a, b) =>
+        a.start.localeCompare(b.start) ||
+        (a.start_time ?? "").localeCompare(b.start_time ?? "") ||
+        a.end.localeCompare(b.end) ||
+        (a.end_time ?? "").localeCompare(b.end_time ?? "") ||
+        a.phase.localeCompare(b.phase),
+    );
 
-  const events = eventPhases.map((phase, index) => {
-    const phaseLabel = dictionary[lang].phase[phase.phase] ?? phase.phase;
-    return {
-      "@type": "Event",
-      "@id": `${page}#${phase.phase}-${phase.start}-${index}`,
-      name: `${shortName} · ${phaseLabel}`,
-      startDate: schemaDay(phase.start, phase.start_time),
-      // schema.org endDate is inclusive, same convention as the season data.
-      // A clock time is attached as Asia/Shanghai; a date-only phase stays a date.
-      endDate: schemaDay(phase.end, phase.end_time),
-      description:
-        name(phase.note_zh ?? "", phase.note_en ?? "") || name(contest.summary_zh, contest.summary_en),
-      url: page,
-      eventStatus:
-        phase.end < today
-          ? "https://schema.org/EventCompleted"
-          : "https://schema.org/EventScheduled",
-      eventAttendanceMode: ATTENDANCE[contest.format.venue],
-      organizer: {
-        "@type": "Organization",
-        name: name(contest.organizer_zh || contest.organizer_en, contest.organizer_en || contest.organizer_zh),
-      },
-    };
-  });
+  // A page is eligible for a single Event only when there is exactly one real
+  // dated contest phase and it has not already finished.
+  const uniquePhase = datedPhases.length === 1 && datedPhases[0]!.end >= today ? datedPhases[0]! : null;
+  const range = uniquePhase ? eventDateRange(uniquePhase) : null;
+  const events: Record<string, unknown>[] =
+    uniquePhase && range
+      ? [
+          {
+            "@type": "Event",
+            "@id": `${page}#event-${uniquePhase.phase}-${uniquePhase.start}`,
+            name: `${fullName} · ${dictionary[lang].phase[uniquePhase.phase] ?? uniquePhase.phase}`,
+            startDate: range.startDate,
+            ...(range.endDate ? { endDate: range.endDate } : {}),
+            description:
+              name(uniquePhase.note_zh ?? "", uniquePhase.note_en ?? "") ||
+              name(contest.summary_zh, contest.summary_en),
+            url: page,
+            eventStatus: "https://schema.org/EventScheduled",
+            eventAttendanceMode: ATTENDANCE[contest.format.venue],
+            organizer: {
+              "@type": "Organization",
+              name: name(
+                contest.organizer_zh || contest.organizer_en,
+                contest.organizer_en || contest.organizer_zh,
+              ),
+            },
+          },
+        ]
+      : [];
 
   const graph: unknown[] = [
     {

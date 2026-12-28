@@ -16,6 +16,8 @@ import {
 } from "@/lib/topics";
 import { useI18n } from "@/lib/i18n";
 import { dictionary } from "@/i18n/dictionary";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 function yearHeading(year: number, title: string, lang: Lang): string {
   return lang === "zh" ? `${year} 年${title}` : `${year} ${title}`;
@@ -25,13 +27,15 @@ export const Route = createFileRoute("/year/$year")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "zh" ? "zh" : undefined,
   }),
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async ({
     params,
   }): Promise<{ topic: YearTopic; topicIndex: TopicIndex; origin: string }> => {
     const year = parseYearParam(params.year);
     if (year === null) throw notFound();
     const [contests, originData] = await Promise.all([
-      listPublicContests().catch(() => []),
+      loadPublicDataOrThrow(() => listPublicContests()),
       seoOriginLoader(),
     ]);
     const today = todayISO();
@@ -46,10 +50,21 @@ export const Route = createFileRoute("/year/$year")({
     const origin = loaderData?.origin ?? rootOrigin;
     const parsed = parseYearParam(params.year);
     const path = parsed === null ? `/year/${params.year}` : yearTopicPath(parsed);
+    const dict = dictionary[lang];
+    if (match.status === "error") {
+      return seoHead({
+        page: "notFound",
+        lang,
+        path,
+        origin,
+        title: `${dict.catalogUnavailableTitle} · ${dict.siteName}`,
+        description: dict.catalogUnavailableBody,
+        noindex: true,
+      });
+    }
     if (!loaderData || parsed === null) {
       return seoHead({ page: "notFound", lang, path, origin, noindex: true });
     }
-    const dict = dictionary[lang];
     const heading = yearHeading(loaderData.topic.year, dict.topicYearTitle, lang);
     const title = `${heading} · ${dict.siteName}`;
     const description = `${loaderData.topic.year} · ${dict.topicYearIntro}`;

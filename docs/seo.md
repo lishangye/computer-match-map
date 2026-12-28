@@ -46,14 +46,24 @@ Structured data uses the page's language-specific canonical URLs everywhere:
 - Directory `/contest`, calendar `/calendar`, the five editorial collections
   and the new category/year topics: `CollectionPage` + `ItemList` +
   `BreadcrumbList`.
-- Contest detail `/contest/:slug`: `WebPage` + `Event` + `BreadcrumbList`.
-  Only real, dated competition phases (`prelim`, `regional`, `final`,
-  `contest`) with valid ISO dates become `Event`s. Registration and workshop
-  nodes, periodic series, undated/invalid phases and multi-month regional
-  season windows are not misrepresented as single activities. No location,
+- Contest detail `/contest/:slug`: `WebPage` + `BreadcrumbList`, plus **one
+  `Event` only when the page has exactly one unique, applicable, currently
+  relevant dated contest phase**. Multi-round or multi-site series (two or more
+  dated `prelim`/`regional`/`final`/`contest` phases, e.g. Lanqiao or ICPC
+  regional series) keep the visible schedule, `WebPage` and `BreadcrumbList`
+  but emit no `Event`, because independent events must not share one detail
+  URL. A single dated contest phase that has already ended is also omitted
+  rather than labelled as scheduled; no non-standard status values are emitted
+  (`EventStatusType` only allows `EventScheduled` here, never a fabricated
+  completion value). Registration and workshop nodes, periodic series,
+  undated/invalid phases, multi-month regional season windows and same-day
+  reversed clock times (for example 14:00 → 09:00) are not Event occurrences.
+  A same-day start time without an end time omits `endDate` instead of
+  producing an earlier date-only end. No location, virtual location URL,
   price, free-entry or rich-result claim is invented; `eventAttendanceMode`
-  follows the catalog's real online/onsite/hybrid field and explicit clock
-  times use `+08:00` (Asia/Shanghai).
+  follows the catalog's real online/onsite/hybrid field and valid explicit
+  clock times use `+08:00` (Asia/Shanghai). Visible timelines always keep
+  every real phase regardless of Event eligibility.
 - Other public pages (archive, sources, about, submit, teams) emit
   `WebPage` + `BreadcrumbList`.
 - Visible breadcrumb navigation is shown on the list, detail, collection,
@@ -107,6 +117,29 @@ real contests:
 
 All topic lists use the same public visibility rules as the rest of the site:
 hidden and ended contests are excluded.
+
+## Failure vs true empty / 加载异常与真实空态
+
+Public data reads are classified explicitly instead of turning a transient
+failure into a 404 or an empty `noindex` page:
+
+- **True empty catalog**: an existing collection with no matching contests
+  stays 200 with its honest empty state, is `noindex, follow` and is omitted
+  from `/sitemap.xml`; a data-driven category/year topic with no real contests
+  returns 404; the sitemap still returns 200 with only the valid static pages.
+- **Data-source failure**: `loadPublicDataOrThrow()` wraps public readers on the
+  category/year topics, the five collections, contest directory, calendar,
+  archive, sources, teams and contest detail. A failure is logged server-side
+  and reaches the safe `PublicDataErrorComponent` route boundary: the HTML
+  routes return a retryable **500** (TanStack Start's route-error status) with
+  `Cache-Control: no-store, max-age=0` and `Retry-After: 60`, showing localized
+  English/Chinese "temporarily unavailable" copy and never the underlying SQL,
+  hostname, stack or connection error. `/sitemap.xml` returns **503 Service
+  Unavailable** with the same no-store/retry headers and a generic plain-text
+  body. Invalid route parameters and invalid slugs are still validated before
+  the data read and remain 404 even during an outage.
+- The global default error boundary also no longer renders arbitrary
+  `error.message` text, so unexpected SSR errors cannot leak internals.
 
 ## Sitemap, robots and noindex / 站点地图、robots 与 noindex
 
@@ -167,6 +200,8 @@ npm run seo:verify-build       # home verification meta survives build output
 NITRO_PRESET=node-server npm run build
 
 # Against a running local server (no DATABASE_URL → isolated PGLite):
+# The seo-failure group spawns the built .output/server/index.mjs on a free
+# localhost port with an unreachable test DATABASE_URL; build node-server first.
 npm run e2e                    # Playwright + HTTP regression suite
 ```
 
@@ -196,14 +231,27 @@ The `seo` E2E group verifies, without production writes:
 6. Invalid, hidden and ended detail pages return 404/noindex with no leaked
    content or JSON-LD; private/admin/auth pages are noindex and robots.txt is
    still present.
-7. Real browser checks: language toggle updates URL + head, client-side
+7. Detail Event semantics in EN/ZH: multi-round/multi-site and an ended sole
+   phase emit `WebPage` + `BreadcrumbList` without `Event`; a single active
+   final emits exactly one `EventScheduled` Event whose URL is the page URL;
+   no `EventCompleted`, location, offer or price fields; a temporary Agent API
+   probe verifies same-day reversed clock times emit no Event. The probe is
+   deleted in the same assertion.
+8. Real browser checks: language toggle updates URL + head, client-side
    navigation keeps exactly one title/description/canonical/OG/Twitter/JSON-LD
    and removes home-only verification from other pages, plus desktop and 390px
    mobile overflow checks on directory/topic/detail pages.
+9. The isolated `seo-failure` group spawns the built node-server on a free
+   localhost port with an unreachable `DATABASE_URL` (never production data),
+   then verifies category/year/collection/directory/calendar/archive/sources/
+   teams/detail HTML returns a 5xx with `no-store`, `Retry-After`, localized
+   generic copy and no internal markers; `/sitemap.xml` returns 503 with a
+   generic body; invalid params still 404 and `/robots.txt` still 200. The
+   child process is terminated in `finally`.
 
-Unit coverage lives in `src/lib/seo.test.ts`, `src/lib/site.test.ts`,
-`src/lib/sitemap.test.ts`, `src/lib/topics.test.ts` and the existing
-dictionary parity tests.
+Unit coverage lives in `src/lib/seo.test.ts`, `src/lib/catalog-load.test.ts`,
+`src/lib/site.test.ts`, `src/lib/sitemap.test.ts`, `src/lib/topics.test.ts` and
+the existing dictionary parity tests.
 
 ## Build artefact check / 产物检查
 
@@ -235,3 +283,7 @@ change or production write, so rollback is code-only:
   no active AI contests), so some collection/topic pages are legitimately empty
   or omitted locally and become populated from real data on the deployed
   database without code changes.
+- Event structured data intentionally omits address/virtual-location/offer
+  fields because the catalog has no verified venue or streaming URL; pages may
+  therefore not be eligible for Google Event rich results even when one valid
+  Event is emitted. This is preferable to fabricating location or price data.

@@ -16,18 +16,22 @@ import {
 } from "@/lib/topics";
 import { useI18n } from "@/lib/i18n";
 import { dictionary } from "@/i18n/dictionary";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 export const Route = createFileRoute("/category/$category")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "zh" ? "zh" : undefined,
   }),
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async ({
     params,
   }): Promise<{ topic: CategoryTopic; topicIndex: TopicIndex; origin: string }> => {
     const category = categoryTopicForPath(params.category);
     if (!category) throw notFound();
     const [contests, originData] = await Promise.all([
-      listPublicContests().catch(() => []),
+      loadPublicDataOrThrow(() => listPublicContests()),
       seoOriginLoader(),
     ]);
     const today = todayISO();
@@ -42,10 +46,21 @@ export const Route = createFileRoute("/category/$category")({
     const rootOrigin = (matches[0]?.loaderData as { origin?: string } | undefined)?.origin;
     const origin = loaderData?.origin ?? rootOrigin;
     const path = category ? categoryTopicPath(category) : `/category/${params.category}`;
+    const dict = dictionary[lang];
+    if (match.status === "error") {
+      return seoHead({
+        page: "notFound",
+        lang,
+        path,
+        origin,
+        title: `${dict.catalogUnavailableTitle} · ${dict.siteName}`,
+        description: dict.catalogUnavailableBody,
+        noindex: true,
+      });
+    }
     if (!loaderData || !category) {
       return seoHead({ page: "notFound", lang, path, origin, noindex: true });
     }
-    const dict = dictionary[lang];
     const copy = dict.categoryTopics[category];
     const title = `${copy.title} · ${dict.siteName}`;
     return seoHead({

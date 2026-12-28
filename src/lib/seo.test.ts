@@ -18,8 +18,8 @@ import { dictionary } from "../i18n/dictionary.ts";
 /**
  * `seo.ts` produces the tags a crawler reads before any JavaScript runs.
  * These tests pin self-referencing bilingual canonicals, the full alternate
- * set, OG/Twitter cards, safe JSON-LD and the rule that registration/workshop
- * nodes, periodic series and undated phases never become fake Events.
+ * set, OG/Twitter cards, safe JSON-LD, the single-unique-Event rule, valid
+ * EventStatusType values and same-day clock ordering.
  */
 
 const ORIGIN = "https://atlas.example";
@@ -201,75 +201,94 @@ test("no scripts block is emitted when there is no JSON-LD", () => {
 
 const noip = contests.find((c) => c.slug === "noip")!;
 const csp = contests.find((c) => c.slug === "csp")!;
+const noipContestPhase = noip.season.find((phase) => phase.phase === "contest")!;
 
-test("contestJsonLd keeps an explicit clock on the Shanghai offset", () => {
-  const contestPhase = noip.season.find((phase) => phase.phase === "contest")!;
-  const timed = {
-    ...noip,
-    season: [{ ...contestPhase, start_time: "09:00", end_time: "14:00" }],
+function singleContest(phaseOverrides: Partial<typeof noipContestPhase> = {}, base = noip) {
+  return {
+    ...base,
+    periodic: base.periodic,
+    season: [{ ...noipContestPhase, ...phaseOverrides }],
   };
-  const graph = contestJsonLd(timed, "zh", "2026-11-08") as {
-    "@graph": { endDate?: string; startDate?: string }[];
-  };
-  const events = graph["@graph"].filter((node) => node.startDate);
-  assert.equal(events.length, 1);
-  assert.equal(events[0]?.endDate, `${contestPhase.end}T14:00:00+08:00`);
-  assert.equal(events[0]?.startDate, `${contestPhase.start}T09:00:00+08:00`);
+}
+
+function eventNodes(graph: unknown): Record<string, unknown>[] {
+  const nodes = ((graph as { "@graph"?: Record<string, unknown>[] })["@graph"] ?? []);
+  return nodes.filter((node) => node["@type"] === "Event");
+}
+
+test("contestJsonLd emits one Event for a single active dated contest phase", () => {
+  const active = singleContest();
+  for (const lang of ["zh", "en"] as const) {
+    const graph = contestJsonLd(active, lang, "2026-06-01", ORIGIN) as {
+      "@graph": Record<string, unknown>[];
+    };
+    assert.equal(graph["@graph"].filter((node) => node["@type"] === "WebPage").length, 1);
+    assert.equal(graph["@graph"].filter((node) => node["@type"] === "BreadcrumbList").length, 1);
+    const events = eventNodes(graph);
+    assert.equal(events.length, 1, `${lang}: one Event`);
+    const event = events[0]!;
+    const page = lang === "zh" ? `${ORIGIN}/contest/${noip.slug}?lang=zh` : `${ORIGIN}/contest/${noip.slug}`;
+    assert.equal(event.url, page);
+    assert.equal(event.eventStatus, "https://schema.org/EventScheduled");
+    assert.ok(String(event.name).includes(lang === "zh" ? noip.name_zh : noip.name_en));
+  }
 });
 
-test("contestJsonLd emits a WebPage, Events for contest phases and a BreadcrumbList", () => {
-  const graph = contestJsonLd(noip, "zh", "2026-10-01") as { "@graph": { "@type": string }[] };
-  assert.equal(graph["@graph"][0]?.["@type"], "WebPage");
-  assert.equal(graph["@graph"].filter((n) => n["@type"] === "WebPage").length, 1);
-  assert.equal(graph["@graph"].filter((n) => n["@type"] === "Event").length, 1);
-  assert.equal(graph["@graph"].filter((n) => n["@type"] === "BreadcrumbList").length, 1);
-});
-
-test("registration and workshop nodes never become Event objects", () => {
-  // CSP has registration + prelim + final; only the two contest rounds are Events.
+test("multi-round contests keep WebPage/BreadcrumbList and emit no shared-URL Events", () => {
+  // CSP has registration + prelim + final; with both contest rounds upcoming
+  // there are two independent dated contest phases on one detail URL.
   const graph = contestJsonLd(csp, "en", "2026-09-01", ORIGIN) as {
-    "@graph": { "@type": string; name?: string; startDate?: string }[];
+    "@graph": { "@type": string; url?: string }[];
   };
-  const events = graph["@graph"].filter((node) => node["@type"] === "Event");
-  assert.equal(events.length, 2);
-  assert.ok(events.every((event) => !/registration/i.test(event.name ?? "")));
-  assert.ok(events.some((event) => event.startDate === "2026-09-19"));
-  assert.ok(events.some((event) => event.startDate === "2026-10-31"));
+  assert.equal(eventNodes(graph).length, 0);
+  assert.deepEqual(
+    graph["@graph"].map((node) => node["@type"]),
+    ["WebPage", "BreadcrumbList"],
+  );
+  assert.equal(graph["@graph"][0]?.url, `${ORIGIN}/contest/${csp.slug}`);
 
+  const zh = contestJsonLd(csp, "zh", "2026-09-01", ORIGIN) as { "@graph": { "@type": string }[] };
+  assert.equal(eventNodes(zh).length, 0);
+});
+
+test("an ended Event phase is omitted rather than labelled EventScheduled/EventCompleted", () => {
+  // noip's only contest phase finished in November; on 2026-12-28 the page must not
+  // present a finished phase as an upcoming event or use an invalid status.
+  for (const lang of ["zh", "en"] as const) {
+    const graph = contestJsonLd(noip, lang, "2026-12-28", ORIGIN);
+    assert.equal(eventNodes(graph).length, 0, `${lang}: ended phase must not be Event`);
+    assert.ok(!JSON.stringify(graph).includes("EventCompleted"));
+    assert.ok(eventNodes(graph).every((node) => node.eventStatus !== "https://schema.org/EventScheduled"));
+  }
+  // A still-public multi-stage contest whose only dated contest phase ended
+  // (future registration keeps it active) also gets no Event.
+  const cccc = contests.find((contest) => contest.slug === "cccc")!;
+  assert.equal(eventNodes(contestJsonLd(cccc, "en", "2026-12-28", ORIGIN)).length, 0);
+});
+
+test("registration/workshop/periodic/malformed phases never become Events", () => {
   const workshop = {
     ...noip,
     season: [
-      { ...noip.season[0]!, phase: "workshop" as const, start: "2026-08-01", end: "2026-08-03" },
-      { ...noip.season[0]!, phase: "registration" as const, start: "2026-09-01", end: "2026-09-10" },
+      { ...noipContestPhase, phase: "workshop" as const, start: "2026-08-01", end: "2026-08-03" },
+      { ...noipContestPhase, phase: "registration" as const, start: "2026-09-01", end: "2026-09-10" },
     ],
   };
-  const workshopGraph = contestJsonLd(workshop, "en", "2026-10-01", ORIGIN) as {
-    "@graph": { "@type": string }[];
-  };
-  assert.equal(workshopGraph["@graph"].filter((node) => node["@type"] === "Event").length, 0);
-});
+  assert.equal(eventNodes(contestJsonLd(workshop, "en", "2026-06-01", ORIGIN)).length, 0);
 
-test("periodic, undated and malformed phases are not emitted as Events", () => {
-  const periodic = {
-    ...noip,
-    periodic: true,
-    season: [{ ...noip.season[0]!, start: "2026-07-18", end: "2026-07-24" }],
-  };
-  const periodicGraph = contestJsonLd(periodic, "en", "2026-10-01", ORIGIN) as { "@graph": { "@type": string }[] };
-  assert.equal(periodicGraph["@graph"].filter((node) => node["@type"] === "Event").length, 0);
+  const periodic = singleContest({ start: "2026-07-18", end: "2026-07-24" }, { ...noip, periodic: true });
+  assert.equal(eventNodes(contestJsonLd(periodic, "en", "2026-06-01", ORIGIN)).length, 0);
 
   const malformed = {
     ...noip,
     season: [
-      { ...noip.season[0]!, start: "2026-02-30", end: "2026-03-01" },
-      { ...noip.season[0]!, start: "2026-07-24", end: "2026-07-18" },
+      { ...noipContestPhase, start: "2026-02-30", end: "2026-03-01" },
+      { ...noipContestPhase, start: "2026-07-24", end: "2026-07-18" },
     ],
   };
-  const malformedGraph = contestJsonLd(malformed, "en", "2026-10-01", ORIGIN) as { "@graph": { "@type": string }[] };
-  assert.equal(malformedGraph["@graph"].filter((node) => node["@type"] === "Event").length, 0);
+  assert.equal(eventNodes(contestJsonLd(malformed, "en", "2026-06-01", ORIGIN)).length, 0);
 
-  const periodicPhase = isDatedContestPhase(periodic, noip.season[0]!);
-  assert.equal(periodicPhase, false);
+  assert.equal(isDatedContestPhase(periodic, noipContestPhase), false);
   assert.equal(
     isDatedContestPhase({ periodic: false }, { phase: "regional", start: "2026-10-17", end: "2026-12-20" }),
     false,
@@ -281,16 +300,75 @@ test("periodic, undated and malformed phases are not emitted as Events", () => {
   );
 });
 
+test("same-day reversed clock times are rejected; valid same-day clocks keep the Shanghai offset", () => {
+  const reversed = singleContest({
+    start: "2026-08-01",
+    end: "2026-08-01",
+    start_time: "14:00",
+    end_time: "09:00",
+  });
+  for (const lang of ["zh", "en"] as const) {
+    const graph = contestJsonLd(reversed, lang, "2026-07-01", ORIGIN);
+    assert.equal(eventNodes(graph).length, 0, `${lang}: same-day reverse clock must not be an Event`);
+  }
+  assert.equal(
+    isDatedContestPhase({ periodic: false }, { phase: "contest", start: "2026-08-01", end: "2026-08-01", start_time: "14:00", end_time: "09:00" }),
+    false,
+  );
+
+  const valid = singleContest({
+    start: "2026-08-01",
+    end: "2026-08-01",
+    start_time: "09:00",
+    end_time: "14:00",
+  });
+  const graph = contestJsonLd(valid, "zh", "2026-07-01", ORIGIN);
+  const event = eventNodes(graph)[0]!;
+  assert.equal(event.startDate, "2026-08-01T09:00:00+08:00");
+  assert.equal(event.endDate, "2026-08-01T14:00:00+08:00");
+
+  // A same-day start time with no end time must not produce a date-only
+  // endDate that sorts before the start instant.
+  const openEnded = singleContest({
+    start: "2026-08-01",
+    end: "2026-08-01",
+    start_time: "09:00",
+    end_time: undefined,
+  });
+  const openEvent = eventNodes(contestJsonLd(openEnded, "en", "2026-07-01", ORIGIN))[0]!;
+  assert.equal(openEvent.startDate, "2026-08-01T09:00:00+08:00");
+  assert.equal("endDate" in openEvent, false);
+});
+
+test("event start/end dates preserve explicit clocks and never invent missing times", () => {
+  const timed = singleContest({
+    start: "2026-08-01",
+    end: "2026-08-03",
+    start_time: "09:00",
+    end_time: "14:00",
+  });
+  const events = eventNodes(contestJsonLd(timed, "zh", "2026-07-01", ORIGIN));
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.startDate, "2026-08-01T09:00:00+08:00");
+  assert.equal(events[0]?.endDate, "2026-08-03T14:00:00+08:00");
+
+  const dateOnly = singleContest({ start: "2026-08-01", end: "2026-08-02" });
+  const dateEvents = eventNodes(contestJsonLd(dateOnly, "en", "2026-07-01", ORIGIN));
+  assert.equal(dateEvents[0]?.startDate, "2026-08-01");
+  assert.equal(dateEvents[0]?.endDate, "2026-08-02");
+});
+
 test("contest JSON-LD does not invent price, free entry, venue or rich-result claims", () => {
-  const json = JSON.stringify(contestJsonLd(noip, "zh", "2026-10-01", ORIGIN));
-  for (const forbidden of ["isAccessibleForFree", "offers", "price", "location", "AggregateRating", "review"]) {
+  const json = JSON.stringify(contestJsonLd(singleContest(), "zh", "2026-06-01", ORIGIN));
+  for (const forbidden of ["isAccessibleForFree", "offers", "price", "location", "AggregateRating", "review", "EventCompleted"]) {
     assert.ok(!json.includes(forbidden), `unexpected invented field: ${forbidden}`);
   }
 });
 
 test("contestJsonLd uses the language-specific URL consistently", () => {
-  const zh = JSON.stringify(contestJsonLd(noip, "zh", "2026-10-01", ORIGIN));
-  const en = JSON.stringify(contestJsonLd(noip, "en", "2026-10-01", ORIGIN));
+  const active = singleContest();
+  const zh = JSON.stringify(contestJsonLd(active, "zh", "2026-06-01", ORIGIN));
+  const en = JSON.stringify(contestJsonLd(active, "en", "2026-06-01", ORIGIN));
   assert.ok(zh.includes(`${ORIGIN}/contest/${noip.slug}?lang=zh`));
   assert.ok(!zh.includes(`"url":"${ORIGIN}/contest/${noip.slug}"`));
   assert.ok(en.includes(`${ORIGIN}/contest/${noip.slug}`));
@@ -300,7 +378,7 @@ test("contestJsonLd uses the language-specific URL consistently", () => {
 });
 
 test("contestJsonLd falls back to the loud invalid host, never a plausible one", () => {
-  const graph = contestJsonLd(noip, "zh", "2026-10-01") as {
+  const graph = contestJsonLd(singleContest(), "zh", "2026-06-01") as {
     "@graph": { "@id"?: string; url?: string }[];
   };
   const hosts = new Set<string>();
@@ -317,8 +395,8 @@ test("contestJsonLd falls back to the loud invalid host, never a plausible one",
   assert.deepEqual([...hosts], ["https://contest-atlas.invalid"], [...hosts].join(", "));
 });
 
-test("contestJsonLd uses the provided origin for the page, events, breadcrumbs and isPartOf", () => {
-  const graph = contestJsonLd(noip, "en", "2026-10-01", ORIGIN) as {
+test("contestJsonLd uses the provided origin for the page, event, breadcrumbs and isPartOf", () => {
+  const graph = contestJsonLd(singleContest(), "en", "2026-06-01", ORIGIN) as {
     "@graph": {
       "@type": string;
       "@id"?: string;
@@ -332,7 +410,9 @@ test("contestJsonLd uses the provided origin for the page, events, breadcrumbs a
   assert.equal(nodes[0]?.["@id"], pageUrl);
   assert.equal(nodes[0]?.url, pageUrl);
   assert.equal(nodes[0]?.isPartOf?.["@id"], `${ORIGIN}/contest`);
-  assert.equal(nodes.filter((node) => node["@type"] === "Event").length, 1);
+  const events = nodes.filter((node) => node["@type"] === "Event");
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.url, pageUrl);
   for (const node of nodes) {
     if (node.url) assert.ok(node.url.startsWith(`${ORIGIN}/`), `off-origin url: ${node.url}`);
     if (node["@id"]) assert.ok(node["@id"].startsWith(`${ORIGIN}/`), `off-origin @id: ${node["@id"]}`);
@@ -341,7 +421,7 @@ test("contestJsonLd uses the provided origin for the page, events, breadcrumbs a
 });
 
 test("JSON-LD @ids are unique and anchored to the page", () => {
-  const graph = contestJsonLd(noip, "zh", "2026-10-01") as { "@graph": { "@id"?: string }[] };
+  const graph = contestJsonLd(singleContest(), "zh", "2026-06-01") as { "@graph": { "@id"?: string }[] };
   const ids = graph["@graph"].map((n) => n["@id"]!).filter(Boolean);
   assert.equal(new Set(ids).size, ids.length, "duplicate @id");
   const page = graph["@graph"][0]!["@id"];
@@ -353,7 +433,7 @@ test("JSON-LD is serialisable and escapes every script-closing or HTML-sensitive
     page: "contest",
     lang: "zh",
     path: "/contest/noip",
-    jsonLd: contestJsonLd(noip, "zh", "2026-10-01"),
+    jsonLd: contestJsonLd(singleContest(), "zh", "2026-06-01"),
     origin: ORIGIN,
   });
   const script = head.scripts![0]!;
@@ -367,12 +447,12 @@ test("JSON-LD is serialisable and escapes every script-closing or HTML-sensitive
 });
 
 test("a description containing </script> is escaped, not emitted raw", () => {
-  const hostile = { ...noip, summary_zh: "介绍</script><script>alert(1)</script>" };
+  const hostile = { ...singleContest(), summary_zh: "介绍</script><script>alert(1)</script>" };
   const head = seoHead({
     page: "contest",
     lang: "zh",
     path: "/contest/x",
-    jsonLd: contestJsonLd(hostile, "zh", "2026-10-01"),
+    jsonLd: contestJsonLd(hostile, "zh", "2026-06-01"),
     origin: ORIGIN,
   });
   const children = head.scripts![0]!.children;
@@ -384,7 +464,7 @@ test("a description containing </script> is escaped, not emitted raw", () => {
 
 test("contestJsonLd survives a contest with an empty season", () => {
   const bare = { ...noip, season: [] };
-  const graph = contestJsonLd(bare, "en", "2026-10-01") as { "@graph": { "@type": string }[] };
+  const graph = contestJsonLd(bare, "en", "2026-06-01") as { "@graph": { "@type": string }[] };
   assert.equal(graph["@graph"].filter((node) => node["@type"] === "Event").length, 0);
   assert.equal(graph["@graph"].filter((node) => node["@type"] === "WebPage").length, 1);
 });

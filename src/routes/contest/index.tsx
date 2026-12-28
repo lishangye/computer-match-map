@@ -13,6 +13,8 @@ import { langSearch } from "@/lib/site";
 import { availableCategoryTopics, availableYearTopics } from "@/lib/topics";
 import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 function positiveInt(value: unknown): number | undefined {
   if (typeof value !== "number" && typeof value !== "string") return undefined;
@@ -47,9 +49,11 @@ function readQuery(search: Record<string, unknown>): ContestQuery {
 
 export const Route = createFileRoute("/contest/")({
   validateSearch: (search: Record<string, unknown>): ContestQuery => readQuery(search),
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async (): Promise<{ contests: Awaited<ReturnType<typeof listPublicContests>>; origin: string }> => {
     const [contests, originData] = await Promise.all([
-      listPublicContests().catch(() => []),
+      loadPublicDataOrThrow(() => listPublicContests()),
       seoOriginLoader(),
     ]);
     return { contests, ...originData };
@@ -62,17 +66,19 @@ export const Route = createFileRoute("/contest/")({
       lang,
       path: "/contest",
       origin,
-      jsonLd: collectionJsonLd({
-        page: "contest",
-        lang,
-        path: "/contest",
-        contests: loaderData?.contests ?? [],
-        origin,
-        breadcrumbs: [
-          { name: lang === "zh" ? "首页" : "Home", path: "/" },
-          { name: lang === "zh" ? "赛事" : "Contests", path: "/contest" },
-        ],
-      }),
+      jsonLd: loaderData
+        ? collectionJsonLd({
+            page: "contest",
+            lang,
+            path: "/contest",
+            contests: loaderData.contests,
+            origin,
+            breadcrumbs: [
+              { name: lang === "zh" ? "首页" : "Home", path: "/" },
+              { name: lang === "zh" ? "赛事" : "Contests", path: "/contest" },
+            ],
+          })
+        : undefined,
     });
   },
   component: ContestListPage,

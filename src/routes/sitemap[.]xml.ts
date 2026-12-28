@@ -4,6 +4,7 @@ import { listAll, listPublic, toPublicContest } from "@/lib/contests-store.serve
 import { todayISO } from "@/lib/contest";
 import { requestOrigin } from "@/lib/site.server";
 import { buildSitemapXml, sitemapPages, sitemapUrls } from "@/lib/sitemap";
+import { publicDataUnavailableResponse } from "@/lib/catalog-load";
 
 /**
  * `sitemap.xml` — one `<url>` entry per language for every canonical,
@@ -18,21 +19,29 @@ export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
-        const today = todayISO();
-        const [publicRows, allRows] = await Promise.all([listPublic({ today }), listAll({ includeHidden: false })]);
-        const contests = publicRows.map(toPublicContest);
-        const archive = archiveContests(allRows, today).map(toPublicContest);
-        const origin = requestOrigin();
-        const pages = sitemapPages(contests, today, archive);
-        const body = buildSitemapXml(sitemapUrls(pages, origin));
+        try {
+          const today = todayISO();
+          const [publicRows, allRows] = await Promise.all([
+            listPublic({ today }),
+            listAll({ includeHidden: false }),
+          ]);
+          const contests = publicRows.map(toPublicContest);
+          const archive = archiveContests(allRows, today).map(toPublicContest);
+          const origin = requestOrigin();
+          const pages = sitemapPages(contests, today, archive);
+          const body = buildSitemapXml(sitemapUrls(pages, origin));
 
-        return new Response(body, {
-          headers: {
-            "content-type": "application/xml; charset=utf-8",
-            "cache-control": "public, max-age=3600",
-            "x-site-origin": origin,
-          },
-        });
+          return new Response(body, {
+            headers: {
+              "content-type": "application/xml; charset=utf-8",
+              "cache-control": "public, max-age=3600",
+              "x-site-origin": origin,
+            },
+          });
+        } catch (error) {
+          console.error("[sitemap] public catalog read failed", error);
+          return publicDataUnavailableResponse();
+        }
       },
     },
   },

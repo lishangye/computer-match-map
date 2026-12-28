@@ -23,7 +23,8 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `src/data/contests.test.ts` | 种子赛事库完整性：slug 唯一且可路由、枚举合法、双语字段非空、日期真实且有序、重叠窗口必须有备注解释、`periodic` 与 `season` 互斥、官网 URL 形态 |
 | `src/i18n/dictionary.test.ts` | 中英叶子路径全等、嵌套 `seo`/`phase` 覆盖、无空串、插值 token 白名单、SEO 标题都带站名 |
 | `src/lib/site.test.ts` | canonical/hreflang 构造、剥 query、**无法被构造路径带离本站**、`SLUG_RE` 拒绝可逃逸路由的输入 |
-| `src/lib/seo.ts` → `seo.test.ts` | 每页唯一 title/description/robots、OG/Twitter 与有效预览图、按语言自指 canonical + zh-CN/en/x-default、查询参数规范化、JSON-LD 安全转义、Event 只收真实有日期比赛阶段（排除报名/工作坊/周期/非法日期）、WebSite/CollectionPage/ItemList/BreadcrumbList |
+| `src/lib/seo.ts` → `seo.test.ts` | 每页唯一 title/description/robots、OG/Twitter 与有效预览图、按语言自指 canonical + zh-CN/en/x-default、查询参数规范化、JSON-LD 安全转义、WebSite/CollectionPage/ItemList/BreadcrumbList；双语 Event 语义：仅唯一未结束且时间有效的真实比赛阶段输出单个 Event（同 URL 不重复），多轮/多站点/报名/工作坊/周期/过期/非法日期/同日倒序时间不输出 Event，不出现 EventCompleted、位置、价格或优惠字段 |
+| `src/lib/catalog-load.ts` → `catalog-load.test.ts` | 公开数据读取异常包装为安全 503 语义错误（不泄漏底层错误）、真实空数组保留、错误响应头 no-store/retry-after、禁用缓存与内部信息；中英文错误文案完整且互异 |
 | `src/lib/topics.ts` → `topics.test.ts` | 分类/年度专题只由公开未结束数据生成、排除隐藏/结束/周期/无日期赛事、不生成重复 AI 分类、年份只来自真实数据、空专题返回 null |
 | `src/lib/auth/mailer.test.ts` | token 默认脱敏（仅显式 opt-in 才落日志）、未配置/失败/成功三种投递语义、**永不抛异常** |
 | `scripts/auth-config.test.mjs` | 生产 fail-closed 鉴权配置、`BETTER_AUTH_URL` / `trustedOrigins` 规范化，以及 Better Auth 1.7 `trustedProxyHeaders` 反代头解析 |
@@ -71,11 +72,11 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 | `ATLAS_E2E_BASE` | 默认 `http://127.0.0.1:8080` |
 | `ATLAS_E2E_EXECUTABLE_PATH` | 可选：指定 Playwright 使用的浏览器可执行文件（未设置时优先系统 Chrome，缺失则回退到 Playwright Chromium） |
 
-### 二十三条套件
+### 二十五个套件
 
-按运行顺序共 23 个 `suite*`，`tests/e2e/run.mjs` 中 `ROUTES` 为 12 条路由：
+按运行顺序共 25 个 `suite*`，`tests/e2e/run.mjs` 中 `ROUTES` 为 12 条路由：
 
-`routes render`（12 路由 × 2 视口）、`language default and toggle`、`seo head and Chinese/English SSR`（抓 SSR 原文，覆盖全部 sitemap loc 的 200/canonical/hreflang/JSON-LD/内链、专题可发现性、空专题与隐藏/过期详情、真实浏览器语言切换/客户端导航 head 去重/桌面与 390px 移动端）、`ics feed`、`ended contests hidden publicly`、`mail status`、`agent api`、`rate limiting`、`community comments & teams`、`signed in`（含 `search`）、`password reset`、`admin console`、`auth security`、`ui copy audit`、`contest submissions`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`package A`、`package B`、`package C`、`agent personal api`。
+`routes render`（12 路由 × 2 视口）、`language default and toggle`、`seo head and Chinese/English SSR`（抓 SSR 原文，覆盖全部 sitemap loc 的 200/canonical/hreflang/JSON-LD/内链、专题可发现性、空专题与隐藏/过期详情、多轮/单场/已结束/时钟倒序 Event 语义、真实浏览器语言切换/客户端导航 head 去重/桌面与 390px 移动端）、`seo failure semantics`（在空闲端口启动使用不可达 DATABASE_URL 的隔离 node-server 子进程，验证分类/年度/集合/目录/年历/归档/来源/组队/详情返回 5xx + no-store + Retry-After + 本地化安全错误页且不泄漏内部信息，sitemap 返回 503，无效参数仍 404）、`ics feed`、`ended contests hidden publicly`、`mail status`、`agent api`、`rate limiting`、`community comments & teams`、`signed in`（含 `search`）、`password reset`、`admin console`、`auth security`、`ui copy audit`、`contest submissions`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`package A`、`star invite`、`package B`、`package C`、`agent personal api`。
 
 管理后台套件覆盖：页面不出现明文引导密码、收藏卡片指向收藏页、公告**可编辑**（且英文正文可见可校对）、列表总数是真实值、审计日志按 `action` 前缀筛选并导出 CSV（带 BOM）、批量操作拒绝空改动、赛段编辑器拒绝假日期并**点名行号**、热度排序预览、备份 JSON 不含账号与会话数据。
 

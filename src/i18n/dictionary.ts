@@ -691,6 +691,10 @@ export type Dict = {
   // ── SEO topic pages & navigation ───────────────────────────────────────
   breadcrumb: string;
   timezoneNote: string;
+  catalogUnavailableTitle: string;
+  catalogUnavailableBody: string;
+  catalogUnavailableRetry: string;
+  catalogUnavailableHome: string;
   topicGuideTitle: string;
   topicGuideAudience: string;
   topicGuideDates: string;
@@ -1428,6 +1432,10 @@ export const dictionary: Record<Lang, Dict> = {
 
     breadcrumb: "面包屑导航",
     timezoneNote: "日期按 Asia/Shanghai（UTC+8）日历；标注的时间如无特别说明也按此时区，最终以官网通知为准。",
+    catalogUnavailableTitle: "赛事数据暂时不可用",
+    catalogUnavailableBody: "刚才读取公开赛事数据失败，页面没有缓存这次错误。请稍后重试；如果持续出现，请稍后再打开本站。",
+    catalogUnavailableRetry: "重新加载",
+    catalogUnavailableHome: "返回首页",
     topicGuideTitle: "怎么用这个专题",
     topicGuideAudience: "适合谁",
     topicGuideDates: "日期怎么看",
@@ -2333,6 +2341,10 @@ export const dictionary: Record<Lang, Dict> = {
 
     breadcrumb: "Breadcrumb",
     timezoneNote: "Dates follow the Asia/Shanghai (UTC+8) calendar; clock times use that timezone unless stated otherwise. The official notice is final.",
+    catalogUnavailableTitle: "Contest data is temporarily unavailable",
+    catalogUnavailableBody: "Reading the public contest data failed just now, and this error was not cached. Please retry shortly; if it keeps happening, come back in a little while.",
+    catalogUnavailableRetry: "Reload",
+    catalogUnavailableHome: "Back to home",
     topicGuideTitle: "How to use this topic",
     topicGuideAudience: "Who it is for",
     topicGuideDates: "How to read the dates",

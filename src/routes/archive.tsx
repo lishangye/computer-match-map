@@ -11,6 +11,8 @@ import { langSearch } from "@/lib/site";
 import { useI18n } from "@/lib/i18n";
 import { Breadcrumbs } from "@/components/breadcrumb";
 import { dictionary } from "@/i18n/dictionary";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 function readSearch(search: Record<string, unknown>): {
   lang?: Lang;
@@ -27,12 +29,14 @@ function readSearch(search: Record<string, unknown>): {
 
 export const Route = createFileRoute("/archive")({
   validateSearch: readSearch,
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async (): Promise<{ contests: Contest[]; origin: string }> => {
-    try {
-      return { contests: await listArchiveContests(), ...(await seoOriginLoader()) };
-    } catch {
-      return { contests: [], ...(await seoOriginLoader()) };
-    }
+    const [contests, originData] = await Promise.all([
+      loadPublicDataOrThrow(() => listArchiveContests()),
+      seoOriginLoader(),
+    ]);
+    return { contests, ...originData };
   },
   head: ({ match, loaderData }) => {
     const lang = langOf(match.search);

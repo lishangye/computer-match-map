@@ -13,14 +13,18 @@ import { seoOriginLoader } from "@/lib/seo-loader";
 import { langSearch } from "@/lib/site";
 import { availableYearTopics } from "@/lib/topics";
 import { cn } from "@/lib/cn";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 export const Route = createFileRoute("/calendar")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "zh" ? "zh" : undefined,
   }),
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async (): Promise<{ contests: Contest[]; origin: string }> => {
     const [contests, originData] = await Promise.all([
-      listPublicContests().catch(() => []),
+      loadPublicDataOrThrow(() => listPublicContests()),
       seoOriginLoader(),
     ]);
     return { contests, ...originData };
@@ -34,17 +38,19 @@ export const Route = createFileRoute("/calendar")({
       lang,
       path: "/calendar",
       origin,
-      jsonLd: collectionJsonLd({
-        page: "calendar",
-        lang,
-        path: "/calendar",
-        contests: loaderData?.contests ?? [],
-        origin,
-        breadcrumbs: [
-          { name: dict.home, path: "/" },
-          { name: dict.calendar, path: "/calendar" },
-        ],
-      }),
+      jsonLd: loaderData
+        ? collectionJsonLd({
+            page: "calendar",
+            lang,
+            path: "/calendar",
+            contests: loaderData.contests,
+            origin,
+            breadcrumbs: [
+              { name: dict.home, path: "/" },
+              { name: dict.calendar, path: "/calendar" },
+            ],
+          })
+        : undefined,
     });
   },
   component: CalendarPage,

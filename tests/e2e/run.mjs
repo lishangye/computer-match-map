@@ -33,7 +33,10 @@
  *   ATLAS_E2E_EXECUTABLE_PATH  explicit browser binary for Playwright (optional).
  */
 
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -652,21 +655,24 @@ async function suiteSeo(browser) {
         if (path === "/") {
           record("seo", `home (${lang}) JSON-LD has WebSite`, types.includes("WebSite"), types.join(","));
         } else if (path === "/contest/lanqiao") {
+          // Lanqiao has two independent dated contest rounds (prelim + final):
+          // a multi-round page keeps WebPage/BreadcrumbList but emits no Event
+          // sharing one detail URL, and never emits the invalid EventCompleted.
           record(
             "seo",
-            `detail (${lang}) JSON-LD has WebPage, Event and BreadcrumbList`,
-            types.includes("WebPage") && types.includes("Event") && types.includes("BreadcrumbList"),
+            `multi-round detail (${lang}) JSON-LD has WebPage + BreadcrumbList and no Event`,
+            types.includes("WebPage") &&
+              types.includes("BreadcrumbList") &&
+              !types.includes("Event") &&
+              !JSON.stringify(ldBlocks[0].parsed).includes("EventCompleted"),
             types.join(","),
           );
-          const events = graph.filter((node) => node["@type"] === "Event");
           record(
             "seo",
-            `detail (${lang}) Events do not invent registration/location/free-entry claims`,
-            events.length > 0 &&
-              !events.some((event) => /registration/i.test(event.name ?? "")) &&
-              !JSON.stringify(ldBlocks[0].parsed).includes("isAccessibleForFree") &&
-              !JSON.stringify(ldBlocks[0].parsed).includes('"location"'),
-            `events=${events.length}`,
+            `detail (${lang}) JSON-LD does not invent registration/location/free-entry claims`,
+            !JSON.stringify(ldBlocks[0].parsed).includes("isAccessibleForFree") &&
+              !JSON.stringify(ldBlocks[0].parsed).includes('"location"') &&
+              !JSON.stringify(ldBlocks[0].parsed).includes('"offers"'),
           );
         } else if (["/contest", "/calendar", "/closing-soon", "/cash-prizes", "/online", "/open-to-all"].includes(path)) {
           record(
@@ -677,6 +683,61 @@ async function suiteSeo(browser) {
           );
         }
       }
+    }
+  }
+
+  // --- Event structured-data semantics across detail shapes (EN + ZH) ---
+  const detailCases = [
+    {
+      path: "/contest/lanqiao",
+      expectedEvents: 0,
+      label: "multi-round contest (prelim + final)",
+    },
+    {
+      path: "/contest/icpc-asia-east",
+      expectedEvents: 0,
+      label: "multi-site regional series",
+    },
+    {
+      path: "/contest/icpc-ec-final",
+      expectedEvents: 1,
+      label: "single active dated final",
+    },
+    {
+      path: "/contest/cccc",
+      expectedEvents: 0,
+      label: "public page whose only dated contest phase already ended",
+    },
+  ];
+  for (const item of detailCases) {
+    for (const lang of ["en", "zh"]) {
+      const pageUrl = lang === "zh" ? `${BASE}${item.path}?lang=zh` : `${BASE}${item.path}`;
+      const res = await fetch(pageUrl);
+      const html = await res.text();
+      const blocks = parseJsonLdBlocks(html);
+      const graph = blocks[0]?.parsed?.["@graph"] ?? [];
+      const types = graph.map((node) => node["@type"]);
+      const events = graph.filter((node) => node["@type"] === "Event");
+      const forbidden = JSON.stringify(blocks[0]?.parsed ?? {}).includes("EventCompleted");
+      const eventUrlOk = events.every((event) => event.url === pageUrl);
+      record(
+        "seo",
+        `${item.path} (${lang}) ${item.label} emits ${item.expectedEvents} Event(s) with valid status/URL semantics`,
+        res.status === 200 &&
+          blocks.length === 1 &&
+          blocks.every((block) => block.parsed !== null) &&
+          types.includes("WebPage") &&
+          types.includes("BreadcrumbList") &&
+          events.length === item.expectedEvents &&
+          !forbidden &&
+          eventUrlOk &&
+          events.every((event) => event.eventStatus === "https://schema.org/EventScheduled") &&
+          events.every((event) => !/registration/i.test(event.name ?? "")) &&
+          !JSON.stringify(blocks[0]?.parsed ?? {}).includes("isAccessibleForFree") &&
+          !JSON.stringify(blocks[0]?.parsed ?? {}).includes('"location"') &&
+          !JSON.stringify(blocks[0]?.parsed ?? {}).includes('"offers"'),
+        `status=${res.status} types=${types.join(",")} events=${events.length}`,
+      );
     }
   }
 
@@ -1100,6 +1161,99 @@ async function suiteSeo(browser) {
     }
   } else {
     skip("seo", "hidden contest SEO probe", "ATLAS_E2E_TOKEN not set");
+  }
+
+  // --- isolated SSR probe: same-day reversed clock times must not emit an Event ---
+  if (TOKEN) {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const slug = `e2e-seo-clock-reverse-${Date.now()}`;
+    let created = false;
+    try {
+      const createRes = await fetch(`${BASE}/api/agent/v1/contests`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug,
+          name_zh: "时钟倒序探针",
+          name_en: "E2E Reversed Clock Probe",
+          short_zh: "时钟倒序",
+          short_en: "Clock Probe",
+          category: "algorithm",
+          audience: "open",
+          format: { team: "individual", venue: "online" },
+          organizer_zh: "自动化",
+          organizer_en: "Automation",
+          summary_zh: "用于验证同日倒序时间不输出 Event。",
+          summary_en: "Same-day reversed clock probe for Event JSON-LD.",
+          rules_zh: "",
+          rules_en: "",
+          focus_zh: "",
+          focus_en: "",
+          awards_zh: "",
+          awards_en: "",
+          weight_zh: "",
+          weight_en: "",
+          official_url: "https://example.com/seo-clock",
+          extra_links: [],
+          sites_zh: [],
+          sites_en: [],
+          season: [
+            {
+              year: Number(today.slice(0, 4)),
+              phase: "contest",
+              start: today,
+              end: today,
+              start_time: "14:00",
+              end_time: "09:00",
+              note_zh: "同日倒序时间。",
+              note_en: "Same-day reversed clock.",
+            },
+          ],
+          periodic: false,
+          featured: false,
+          popularity: 90,
+          tags: ["e2e-seo"],
+        }),
+      });
+      created = createRes.status === 201;
+      for (const lang of ["en", "zh"]) {
+        const url = lang === "zh" ? `${BASE}/contest/${slug}?lang=zh` : `${BASE}/contest/${slug}`;
+        const res = await fetch(url);
+        const html = await res.text();
+        const blocks = parseJsonLdBlocks(html);
+        const graph = blocks[0]?.parsed?.["@graph"] ?? [];
+        const types = graph.map((node) => node["@type"]);
+        const events = graph.filter((node) => node["@type"] === "Event");
+        record(
+          "seo",
+          `same-day reversed clock detail (${lang}) stays WebPage + BreadcrumbList without Event`,
+          created &&
+            res.status === 200 &&
+            types.includes("WebPage") &&
+            types.includes("BreadcrumbList") &&
+            events.length === 0 &&
+            !JSON.stringify(blocks[0]?.parsed ?? {}).includes("EventCompleted") &&
+            !JSON.stringify(blocks[0]?.parsed ?? {}).includes(today),
+          `created=${created} status=${res.status} types=${types.join(",")} events=${events.length}`,
+        );
+      }
+    } catch (err) {
+      record("seo", "same-day reversed clock SSR probe", false, err.message.slice(0, 140));
+    } finally {
+      if (created) {
+        await fetch(`${BASE}/api/agent/v1/contests/${slug}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${TOKEN}` },
+        }).catch(() => {});
+      }
+    }
+  } else {
+    skip("seo", "same-day reversed clock SSR probe", "ATLAS_E2E_TOKEN not set");
   }
 
   // --- real browser: language switching, client navigation head dedup, 390/desktop ---
@@ -5531,6 +5685,157 @@ async function suiteStarInvite(browser) {
   }
 }
 
+function freePort() {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      server.close(() => resolvePort(port));
+    });
+  });
+}
+
+async function suiteSeoFailure() {
+  group("seo failure semantics (isolated unreachable data source)");
+  const root = resolve(HERE, "../..");
+  const entry = resolve(root, ".output/server/index.mjs");
+  if (!existsSync(entry)) {
+    skip("seo-failure", "isolated SSR failure server", "built node-server output missing; run NITRO_PRESET=node-server npm run build first");
+    return;
+  }
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const logs = [];
+  const child = spawn(process.execPath, [entry], {
+    cwd: root,
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      DATABASE_URL: "postgresql://invalid:invalid@127.0.0.1:1/nope?connect_timeout=1",
+      ATLAS_PUBLIC_ORIGIN: base,
+      BETTER_AUTH_URL: base,
+      BETTER_AUTH_SECRET: "ci-e2e-not-a-real-secret-00000000000000000000000000000000",
+      VITE_AUTH_ENABLED: "true",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const capture = (chunk) => {
+    if (logs.join("").length < 4000) logs.push(String(chunk).slice(0, 2000));
+  };
+  child.stdout?.on("data", capture);
+  child.stderr?.on("data", capture);
+  try {
+    let ready = false;
+    for (let i = 0; i < 40; i += 1) {
+      const res = await fetch(`${base}/robots.txt`).catch(() => null);
+      if (res?.status === 200) {
+        ready = true;
+        break;
+      }
+      await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    }
+    record("seo-failure", "isolated failure server starts without touching real data", ready, ready ? base : logs.join("").slice(0, 160));
+    if (!ready) return;
+
+    const internalMarkers = [
+      "ECONNREFUSED",
+      "127.0.0.1:1",
+      "postgresql://",
+      "password=",
+      "seedOnce",
+      "at least one",
+      "atlas-seo-bilingual",
+    ];
+    const errorRoutes = [
+      "/category/algorithm",
+      "/category/oi",
+      "/year/2026",
+      "/ai",
+      "/closing-soon",
+      "/online",
+      "/contest",
+      "/calendar",
+      "/archive",
+      "/sources",
+      "/teams",
+      "/contest/lanqiao",
+    ];
+    for (const path of errorRoutes) {
+      const res = await fetch(`${base}${path}`);
+      const body = await res.text();
+      const cache = res.headers.get("cache-control") ?? "";
+      const retryAfter = res.headers.get("retry-after") ?? "";
+      const leaked = internalMarkers.filter((marker) => body.includes(marker));
+      record(
+        "seo-failure",
+        `${path} returns retryable 5xx, no-store, generic localized boundary and no internals`,
+        res.status >= 500 &&
+          res.status < 600 &&
+          cache.includes("no-store") &&
+          retryAfter.length > 0 &&
+          body.includes('data-testid="public-data-unavailable"') &&
+          body.includes("Contest data is temporarily unavailable") &&
+          !body.includes("Page not found") &&
+          leaked.length === 0 &&
+          !body.includes('"@type":"Event"') &&
+          !body.includes("EventCompleted"),
+        `status=${res.status} cache=${cache} retry=${retryAfter} leaked=${leaked.join(",") || "none"}`,
+      );
+    }
+
+    const zhRes = await fetch(`${base}/year/2026?lang=zh`);
+    const zhBody = await zhRes.text();
+    record(
+      "seo-failure",
+      "Chinese failure boundary renders the Chinese unavailable copy and no internals",
+      zhRes.status >= 500 &&
+        zhRes.status < 600 &&
+        /<html[^>]*lang="zh-CN"/i.test(zhBody) &&
+        zhBody.includes("赛事数据暂时不可用") &&
+        !zhBody.includes("页面不存在") &&
+        (zhRes.headers.get("cache-control") ?? "").includes("no-store") &&
+        (zhRes.headers.get("retry-after") ?? "").length > 0 &&
+        internalMarkers.every((marker) => !zhBody.includes(marker)),
+      `status=${zhRes.status} cache=${zhRes.headers.get("cache-control") ?? ""}`,
+    );
+
+    const sitemapRes = await fetch(`${base}/sitemap.xml`);
+    const sitemapBody = await sitemapRes.text();
+    record(
+      "seo-failure",
+      "sitemap failure returns 503 with no-store, retry-after and a generic body",
+      sitemapRes.status === 503 &&
+        (sitemapRes.headers.get("cache-control") ?? "").includes("no-store") &&
+        (sitemapRes.headers.get("retry-after") ?? "").length > 0 &&
+        sitemapBody.includes("temporarily unavailable") &&
+        internalMarkers.every((marker) => !sitemapBody.includes(marker)),
+      `status=${sitemapRes.status} cache=${sitemapRes.headers.get("cache-control") ?? ""} body=${sitemapBody.trim().slice(0, 80)}`,
+    );
+
+    // Parameter validation and non-data routes still return their normal result
+    // even while the database is unavailable.
+    for (const path of ["/category/not-real", "/category/ai", "/year/abc", "/year/1999"]) {
+      const res = await fetch(`${base}${path}`);
+      record("seo-failure", `invalid route param ${path} still returns 404 during data failure`, res.status === 404, `status=${res.status}`);
+    }
+    const robotsRes = await fetch(`${base}/robots.txt`);
+    record("seo-failure", "robots.txt stays 200 during data failure", robotsRes.status === 200, `status=${robotsRes.status}`);
+  } catch (err) {
+    record("seo-failure", "isolated failure suite", false, err.message.slice(0, 160));
+  } finally {
+    child.kill("SIGTERM");
+    await Promise.race([
+      new Promise((resolveExit) => child.once("exit", resolveExit)),
+      new Promise((resolveTimeout) => setTimeout(resolveTimeout, 3000)),
+    ]);
+    if (child.exitCode === null) child.kill("SIGKILL");
+  }
+}
+
 const started = Date.now();
 await mkdir(SHOTS, { recursive: true });
 // Clear prior exports so a round-trip cannot pass on a stale file.
@@ -5559,6 +5864,7 @@ try {
   await suiteRoutes(browser);
   await suiteLanguage(browser);
   await suiteSeo(browser);
+  await suiteSeoFailure();
   await suiteIcs();
   await suitePublicVisibility();
   await suiteMailStatus();

@@ -2,7 +2,6 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import type { Lang } from "@/data/types";
 import {
-  emptyPublicSourcesDashboard,
   type PublicSourcesDashboard,
   type PublicSourceContestSummary,
   type PublicDashboardSource,
@@ -17,6 +16,8 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Breadcrumbs } from "@/components/breadcrumb";
 import { dictionary } from "@/i18n/dictionary";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 const SOURCE_STATES: readonly SourceState[] = ["fresh", "stale", "unchecked", "broken"];
 
@@ -24,13 +25,14 @@ export const Route = createFileRoute("/sources")({
   validateSearch: (search: Record<string, unknown>): { lang?: Lang } => ({
     lang: search.lang === "zh" ? "zh" : undefined,
   }),
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async (): Promise<{ dashboard: PublicSourcesDashboard; origin: string }> => {
-    const originData = await seoOriginLoader();
-    try {
-      return { dashboard: await getPublicSourcesDashboard(), ...originData };
-    } catch {
-      return { dashboard: emptyPublicSourcesDashboard(), ...originData };
-    }
+    const [dashboard, originData] = await Promise.all([
+      loadPublicDataOrThrow(() => getPublicSourcesDashboard()),
+      seoOriginLoader(),
+    ]);
+    return { dashboard, ...originData };
   },
   head: ({ match, loaderData }) => {
     const lang = langOf(match.search);

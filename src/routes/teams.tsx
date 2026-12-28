@@ -25,6 +25,8 @@ import { dictionary } from "@/i18n/dictionary";
 import { useI18n } from "@/lib/i18n";
 import { TeamPostCard } from "@/components/team-post-card";
 import { MyTeamsDashboardPanel } from "@/components/my-teams-dashboard";
+import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
+import { PublicDataErrorComponent } from "@/lib/error-component";
 
 type TeamsSearch = {
   lang?: Lang;
@@ -51,9 +53,13 @@ export const Route = createFileRoute("/teams")({
     status: search.status === "all" ? "all" : search.status === "open" ? "open" : undefined,
     tab: search.tab === "mine" ? "mine" : undefined,
   }),
+  errorComponent: PublicDataErrorComponent,
+  headers: catalogErrorHeaders,
   loader: async (): Promise<{ contests: Contest[]; origin: string }> => {
-    const originData = await seoOriginLoader();
-    const contests = await listPublicContests().catch(() => []);
+    const [contests, originData] = await Promise.all([
+      loadPublicDataOrThrow(() => listPublicContests()),
+      seoOriginLoader(),
+    ]);
     return { contests, ...originData };
   },
   head: ({ match, loaderData }) => {
