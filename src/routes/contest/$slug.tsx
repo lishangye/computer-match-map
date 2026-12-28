@@ -1,5 +1,4 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import type { MouseEvent } from "react";
 import type { Contest, Lang } from "@/data/types";
 import { ContestCard } from "@/components/contest-card";
 import { ContestNote } from "@/components/contest-note";
@@ -13,7 +12,8 @@ import { ContestTeamSection } from "@/components/contest-team-section";
 import { ContestCommentsSection } from "@/components/contest-comments-section";
 import { contestIcsEvents, downloadIcs, formatPhaseWhen, isEnded, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
 import { buildContestGoogleEventUrl, feedPath } from "@/lib/calendar-links";
-import { downloadIcsLink } from "@/lib/calendar-download";
+import { useIcsDownloadLink } from "@/lib/use-ics-download";
+import { IcsDownloadFeedback } from "@/components/ics-download-feedback";
 import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { formatPrizeUsd } from "@/lib/prize";
 import { contestForDetail } from "@/lib/catalog-source";
@@ -109,6 +109,12 @@ function ContestDetail() {
   const { catalog, catalogReady, hiddenSlugs } = useAtlas();
   const heroStar = useStarInvite();
   const timelineStar = useStarInvite();
+  const contestIcsHref = feedPath(lang, { slug });
+  const contestIcs = useIcsDownloadLink({
+    href: contestIcsHref,
+    fallbackFilename: `${slug}.ics`,
+    onSuccess: heroStar.notify,
+  });
   // The loader row is the database record (the same one JSON-LD uses). The
   // catalog is that store once the root loader succeeded. Neither path paints
   // the seed file over a row the server already read.
@@ -146,31 +152,12 @@ function ContestDetail() {
     phaseLabel: (phase) => t.phase[phase] ?? phase,
     today,
   });
-  const contestIcsHref = feedPath(lang, { slug: contest.slug });
-
   const exportAll = () => {
     const ok = downloadIcs(
       `${contest.slug}.ics`,
       contestIcsEvents(contest, lang, (phase) => t.phase[phase] ?? phase),
     );
     if (ok) timelineStar.notify();
-  };
-
-  const onContestIcs = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
-      return;
-    }
-    event.preventDefault();
-    void downloadIcsLink(contestIcsHref, `${contest.slug}.ics`).then((ok) => {
-      if (ok) heroStar.notify();
-    });
   };
 
   return (
@@ -222,9 +209,14 @@ function ContestDetail() {
           <a
             href={contestIcsHref}
             download
-            onClick={onContestIcs}
+            onClick={contestIcs.onClick}
+            aria-busy={contestIcs.pending || undefined}
+            aria-disabled={contestIcs.pending}
             data-testid="contest-apple-outlook-ics"
-            className="inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm font-medium text-fg"
+            className={
+              "inline-flex h-11 items-center rounded-lg border border-fg/15 px-4 text-sm font-medium text-fg" +
+              (contestIcs.pending ? " opacity-60" : "")
+            }
           >
             {t.appleOutlookIcs}
           </a>
@@ -240,6 +232,7 @@ function ContestDetail() {
             </a>
           ))}
         </div>
+        <IcsDownloadFeedback failed={contestIcs.failed} onRetry={contestIcs.retry} className="mt-2" />
         <StarInvite invite={heroStar} className="mt-3" />
       </div>
 

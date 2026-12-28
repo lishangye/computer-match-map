@@ -1,8 +1,9 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, Copy } from "lucide-react";
 import { buildFeedLinks } from "@/lib/calendar-links";
-import { downloadIcsLink, isSameOriginUrl } from "@/lib/calendar-download";
+import { useIcsDownloadLink } from "@/lib/use-ics-download";
+import { IcsDownloadFeedback } from "@/components/ics-download-feedback";
 import { StarInvite, useStarInvite } from "@/components/star-invite";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -50,6 +51,7 @@ export function SubscribeBar({ origin = "", className }: Props) {
   const { lang, t } = useI18n();
   const [clientOrigin, setClientOrigin] = useState("");
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const star = useStarInvite();
 
   useEffect(() => {
@@ -62,31 +64,23 @@ export function SubscribeBar({ origin = "", className }: Props) {
     lang,
     name: t.siteName,
   });
+  const icsDownload = useIcsDownloadLink({
+    href: links.ics,
+    fallbackFilename: `atlas-${lang}.ics`,
+    onSuccess: star.notify,
+  });
 
   const onCopy = () => {
+    setCopyFailed(false);
     void copyText(links.ics).then((ok) => {
-      if (!ok) return;
+      if (!ok) {
+        setCopyFailed(true);
+        return;
+      }
       setCopied(true);
+      setCopyFailed(false);
       star.notify();
       window.setTimeout(() => setCopied(false), 2000);
-    });
-  };
-
-  const onDownloadIcs = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey ||
-      !isSameOriginUrl(links.ics)
-    ) {
-      return;
-    }
-    event.preventDefault();
-    void downloadIcsLink(links.ics, `atlas-${lang}.ics`).then((ok) => {
-      if (ok) star.notify();
     });
   };
 
@@ -139,9 +133,11 @@ export function SubscribeBar({ origin = "", className }: Props) {
         <a
           href={links.ics}
           download
-          onClick={onDownloadIcs}
+          onClick={icsDownload.onClick}
+          aria-busy={icsDownload.pending || undefined}
+          aria-disabled={icsDownload.pending}
           data-testid="subscribe-ics"
-          className={action}
+          className={cn(action, icsDownload.pending && "opacity-60")}
         >
           {t.downloadIcs}
         </a>
@@ -155,6 +151,16 @@ export function SubscribeBar({ origin = "", className }: Props) {
           {copied ? t.calendarCopied : t.calendarCopyLink}
         </button>
       </div>
+      <IcsDownloadFeedback
+        failed={icsDownload.failed}
+        onRetry={icsDownload.retry}
+        className="mt-2"
+      />
+      {copyFailed ? (
+        <p role="alert" data-testid="subscribe-copy-error" className="mt-2 text-sm text-accent">
+          {t.calendarCopyFailed}
+        </p>
+      ) : null}
       <StarInvite invite={star} className="mt-3" />
     </section>
   );

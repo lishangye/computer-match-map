@@ -34,13 +34,8 @@ export function SavedExportBar({ className }: Props) {
   const phaseLabel = (phase: PhaseKey) => t.phase[phase] ?? phase;
 
   const exportJson = () => {
-    const ok = downloadText(
-      exportFilename("json", lang),
-      "application/json",
-      buildSavedJson(slugs, catalog, lang),
-    );
+    downloadText(exportFilename("json", lang), "application/json", buildSavedJson(slugs, catalog, lang));
     setNotice(null);
-    if (ok) star.notify();
   };
 
   const exportIcs = () => {

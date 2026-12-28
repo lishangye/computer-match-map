@@ -4316,6 +4316,7 @@ async function suiteStarInvite(browser) {
   for (const lang of ["en", "zh"]) {
     const copiedLabel = lang === "en" ? "Copied" : "已复制";
     const copyLabel = lang === "en" ? "Copy link" : "复制链接";
+    const copyErrorLabel = lang === "en" ? "Copy failed. Please try again." : "复制失败，请重试。";
 
     // ---- success + repeated clicks + dismiss persists ---------------------
     const context = await makeContext({ clipboard: "ok" });
@@ -4395,14 +4396,17 @@ async function suiteStarInvite(browser) {
       const copy = failPage.locator('[data-testid="subscribe-copy"]');
       await copy.waitFor({ timeout: 15000 });
       await copy.click();
-      await failPage.waitForTimeout(700);
+      const copyError = failPage.locator('[data-testid="subscribe-copy-error"]');
+      await copyError.waitFor({ state: "visible", timeout: 5000 });
+      await failPage.waitForTimeout(300);
       record(
         "star invite",
-        `clipboard failure shows no invite or copied state (${lang})`,
+        `clipboard failure shows no invite or copied state, with retry feedback (${lang})`,
         (await failPage.locator('[data-testid="star-invite"]').count()) === 0 &&
           (await copy.innerText()).trim() === copyLabel &&
+          (await copyError.innerText()).trim() === copyErrorLabel &&
           (await failPage.evaluate(() => window.localStorage.getItem("atlas-star-invite-dismissed"))) === null,
-        `copy=${(await copy.innerText()).trim()}`,
+        `copy=${(await copy.innerText()).trim()} error=${(await copyError.innerText()).trim()}`,
       );
     } catch (err) {
       record("star invite", `failure copy flow (${lang})`, false, err.message.slice(0, 160));
@@ -4465,17 +4469,84 @@ async function suiteStarInvite(browser) {
       downloaded = true;
     });
     await icsFailPage.locator('[data-testid="subscribe-ics"]').click();
-    await icsFailPage.waitForTimeout(700);
+    const failure = icsFailPage.locator('[data-testid="ics-download-error"]');
+    await failure.waitFor({ state: "visible", timeout: 5000 });
+    await icsFailPage.waitForTimeout(300);
+    const failureText = (await failure.innerText()).replace(/\s+/g, " ");
     record(
       "star invite",
-      "failed .ics response shows no invite and triggers no download",
-      !downloaded && (await icsFailPage.locator('[data-testid="star-invite"]').count()) === 0,
-      `downloaded=${downloaded}`,
+      "failed .ics response shows retry feedback, no invite and no download",
+      !downloaded &&
+        (await icsFailPage.locator('[data-testid="star-invite"]').count()) === 0 &&
+        failureText.includes("Calendar download failed. Please try again.") &&
+        (await icsFailPage.locator('[data-testid="ics-download-retry"]').count()) === 1,
+      `downloaded=${downloaded} error=${failureText.slice(0, 90)}`,
     );
   } catch (err) {
     record("star invite", ".ics failure flow", false, err.message.slice(0, 160));
   } finally {
     await icsFailContext.close();
+  }
+
+  const nonCalendarContext = await makeContext();
+  const nonCalendarPage = await nonCalendarContext.newPage();
+  try {
+    let calls = 0;
+    await nonCalendarContext.route("**/api/ics**", async (route) => {
+      calls += 1;
+      if (calls === 1) {
+        await route.fulfill({ status: 200, contentType: "text/html", body: "<html>not a calendar</html>" });
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await route.continue();
+    });
+    await nonCalendarPage.goto(`${BASE}/?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(nonCalendarPage);
+    let downloads = 0;
+    nonCalendarPage.on("download", () => {
+      downloads += 1;
+    });
+    await nonCalendarPage.locator('[data-testid="subscribe-ics"]').click();
+    const failure = nonCalendarPage.locator('[data-testid="ics-download-error"]');
+    await failure.waitFor({ state: "visible", timeout: 5000 });
+    const failureText = (await failure.innerText()).replace(/\s+/g, " ");
+    record(
+      "star invite",
+      "non-calendar response shows bilingual retry feedback without Star or download",
+      failureText.includes("日历下载失败，请重试。") &&
+        (await nonCalendarPage.locator('[data-testid="ics-download-retry"]').count()) === 1 &&
+        (await nonCalendarPage.locator('[data-testid="star-invite"]').count()) === 0 &&
+        downloads === 0 &&
+        calls === 1,
+      `calls=${calls} downloads=${downloads} error=${failureText.slice(0, 90)}`,
+    );
+
+    const downloadPromise = nonCalendarPage.waitForEvent("download", { timeout: 12000 });
+    await nonCalendarPage.evaluate(() => {
+      const retry = document.querySelector('[data-testid="ics-download-retry"]');
+      const link = document.querySelector('[data-testid="subscribe-ics"]');
+      if (retry instanceof HTMLElement) retry.click();
+      if (retry instanceof HTMLElement) retry.click();
+      if (link instanceof HTMLElement) link.click();
+    });
+    const retried = await downloadPromise;
+    await nonCalendarPage.waitForTimeout(400);
+    const invite = nonCalendarPage.locator('[data-testid="star-invite"]');
+    record(
+      "star invite",
+      "retry succeeds once without duplicate downloads and shows one invite",
+      retried.suggestedFilename().endsWith(".ics") &&
+        calls === 2 &&
+        downloads === 1 &&
+        (await nonCalendarPage.locator('[data-testid="ics-download-error"]').count()) === 0 &&
+        (await invite.count()) === 1,
+      `calls=${calls} downloads=${downloads} file=${retried.suggestedFilename()}`,
+    );
+  } catch (err) {
+    record("star invite", "non-calendar retry flow", false, err.message.slice(0, 160));
+  } finally {
+    await nonCalendarContext.close();
   }
 
   const externalContext = await makeContext();
@@ -4511,24 +4582,54 @@ async function suiteStarInvite(browser) {
     await exportPage.waitForTimeout(400);
     await exportPage.goto(`${BASE}/saved?lang=zh`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(exportPage);
-    const [dl] = await Promise.all([
+    const invite = exportPage.locator('[data-testid="star-invite"]');
+
+    const [json] = await Promise.all([
+      exportPage.waitForEvent("download", { timeout: 15000 }),
+      exportPage.locator('[data-testid="saved-export-json"]').click(),
+    ]);
+    await exportPage.waitForTimeout(400);
+    record(
+      "star invite",
+      "fresh saved-list JSON export succeeds without a Star invite",
+      json.suggestedFilename().endsWith(".json") && (await invite.count()) === 0,
+      `file=${json.suggestedFilename()} invite=${await invite.count()}`,
+    );
+
+    const [ics] = await Promise.all([
       exportPage.waitForEvent("download", { timeout: 15000 }),
       exportPage.locator('[data-testid="saved-download-ics"]').click(),
     ]);
+    await invite.waitFor({ state: "visible", timeout: 8000 });
     record(
       "star invite",
-      "saved-list .ics export shows the invite",
-      dl.suggestedFilename().endsWith(".ics") &&
-        (await exportPage.locator('[data-testid="star-invite"]').count()) === 1,
-      dl.suggestedFilename(),
+      "saved-list .ics export after JSON shows exactly one invite",
+      ics.suggestedFilename().endsWith(".ics") && (await invite.count()) === 1,
+      `file=${ics.suggestedFilename()} invite=${await invite.count()}`,
     );
-    await exportPage.locator('[data-testid="star-invite-dismiss"]').click();
-    await exportPage.locator('[data-testid="saved-export-json"]').click();
+
+    await Promise.all([
+      exportPage.waitForEvent("download", { timeout: 15000 }),
+      exportPage.locator('[data-testid="saved-download-ics"]').click(),
+    ]);
     await exportPage.waitForTimeout(300);
     record(
       "star invite",
-      "saved-list JSON export also respects a dismissed invite",
-      (await exportPage.locator('[data-testid="star-invite"]').count()) === 0,
+      "repeated saved-list .ics export still shows one invite row",
+      (await invite.count()) === 1,
+    );
+
+    await exportPage.locator('[data-testid="star-invite-dismiss"]').click();
+    await exportPage.waitForTimeout(150);
+    await Promise.all([
+      exportPage.waitForEvent("download", { timeout: 15000 }),
+      exportPage.locator('[data-testid="saved-export-json"]').click(),
+    ]);
+    await exportPage.waitForTimeout(300);
+    record(
+      "star invite",
+      "dismissed invite stays hidden after saved-list JSON export",
+      (await invite.count()) === 0,
     );
   } catch (err) {
     record("star invite", "saved export success flow", false, err.message.slice(0, 160));
@@ -4553,10 +4654,11 @@ async function suiteStarInvite(browser) {
       };
     });
     await exportFailPage.locator('[data-testid="saved-download-ics"]').click();
+    await exportFailPage.locator('[data-testid="saved-export-json"]').click();
     await exportFailPage.waitForTimeout(500);
     record(
       "star invite",
-      "failed export generation shows no invite",
+      "failed .ics and JSON export generation shows no invite",
       (await exportFailPage.locator('[data-testid="star-invite"]').count()) === 0,
     );
   } catch (err) {
