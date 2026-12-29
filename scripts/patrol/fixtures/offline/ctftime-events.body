@@ -1,0 +1,18 @@
+[
+  {
+    "id": 3511,
+    "title": "THE FINAL EXPLOIT CTF 2026- QUALIFIERS",
+    "ctftime_url": "https://ctftime.org/event/3511/",
+    "start": "2026-12-29T12:00:00+00:00",
+    "finish": "2026-12-31T12:00:00+00:00",
+    "format": "Jeopardy"
+  },
+  {
+    "id": 9999,
+    "title": "Offline Fixture CTF",
+    "ctftime_url": "https://ctftime.org/event/9999/",
+    "start": "2027-01-10T00:00:00+00:00",
+    "finish": "2027-01-11T00:00:00+00:00",
+    "format": "Jeopardy"
+  }
+]
