@@ -225,6 +225,9 @@ What the script does, in order:
    nonzero before creating staging/copying/migrating/switching.
 2. Acquires the shared advisory lock `releases/.release.lock` with `flock -n`;
    a concurrent deploy or rollback is refused before verification/migration.
+   Service restart/stop child commands are invoked with the lock descriptor
+   closed (`9>&-`) so a systemctl wrapper or long-lived service process can
+   never inherit and hold the lock after the script exits.
 3. Reads `DATABASE_URL`/`PORT` from `--env-file` with the safe parser above.
 4. Rejects a real-directory, broken, outside-`releases` or nested `current`
    target before verifying/migrating. Absent `current` is allowed only for the

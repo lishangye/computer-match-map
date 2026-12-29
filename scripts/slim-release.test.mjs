@@ -668,6 +668,72 @@ esac
     }
   });
 
+  it("closes the release lock fd for service restart/stop children", () => {
+    const bin = makeFakeBin({
+      systemctl: `#!/usr/bin/env bash
+# Deliberately keep all inherited fds and start a long-lived child, like a
+# service wrapper that launches the app in the background.
+( sleep 30 ) >/dev/null 2>&1 &
+echo $! > "$FAKE_SYSTEMCTL_CHILD_PID"
+exit 0
+`,
+    });
+    const work = mkdtempSync(join(tmpdir(), "atlas-lock-fd-"));
+    const releases = join(work, "releases");
+    mkdirSync(releases);
+    const lockFile = join(releases, ".release.lock");
+    try {
+      for (const action of ["restart", "stop"]) {
+        const pidFile = join(work, `${action}.pid`);
+        const script = `
+set -euo pipefail
+. ${JSON.stringify(COMMON)}
+RELEASE_PREFIX=test
+release_acquire_lock ${JSON.stringify(releases)}
+RELEASE_SYSTEMCTL_CMD=(systemctl)
+SERVICE=svc
+release_${action}_service
+if flock -n ${JSON.stringify(lockFile)} true; then
+  echo parent-lock-released
+else
+  echo parent-lock-held
+fi
+`;
+        const result = spawnSync("bash", ["-c", script], {
+          cwd: ROOT,
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            FAKE_SYSTEMCTL_CHILD_PID: pidFile,
+          },
+          encoding: "utf8",
+        });
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout, /parent-lock-held/);
+        const childPid = Number(readFileSync(pidFile, "utf8").trim());
+        assert.ok(childPid > 0);
+        try {
+          assert.equal(
+            existsSync(`/proc/${childPid}/fd/9`),
+            false,
+            `${action} child must not inherit the release lock fd`,
+          );
+          const afterExit = spawnSync("flock", ["-n", lockFile, "true"], { encoding: "utf8" });
+          assert.equal(afterExit.status, 0, "lock must be released after the parent script exits");
+        } finally {
+          try {
+            process.kill(childPid, "SIGKILL");
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it("requires the real health route envelope, not just status:ok anywhere", async () => {
     const port = await new Promise((resolvePort, reject) => {
       const probe = createNetServer();

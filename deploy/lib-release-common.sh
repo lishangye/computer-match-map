@@ -245,11 +245,14 @@ release_atomic_link() {
 }
 
 release_restart_service() {
-  "${RELEASE_SYSTEMCTL_CMD[@]}" restart "$SERVICE"
+  # Close the release-lock fd (9) only in the systemctl child. A wrapper or
+  # service launcher must never inherit the flock descriptor and keep the
+  # lock held after this script exits; the parent shell keeps fd 9 open.
+  "${RELEASE_SYSTEMCTL_CMD[@]}" restart "$SERVICE" 9>&-
 }
 
 release_stop_service() {
-  "${RELEASE_SYSTEMCTL_CMD[@]}" stop "$SERVICE" >/dev/null 2>&1 || true
+  "${RELEASE_SYSTEMCTL_CMD[@]}" stop "$SERVICE" >/dev/null 2>&1 9>&- || true
 }
 
 # Health check against the real /api/agent/v1/health envelope:
