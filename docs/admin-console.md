@@ -222,6 +222,8 @@ This is the intake half of a capability the site lacked outright: a reader who s
 
 `/admin-console/community` is the post-moderation surface for contest comments and the team-up board. Comments and team posts publish immediately; this screen handles the report queue (resolve / dismiss with audit), hides or pins comments, and hides or unhides team posts. It is linked from the console navigation as “社区 Community”.
 
+Each report row resolves its target summary and hidden flag directly from the report's target id rather than from the 100-row comment/team-post lists, so an older target still shows its context (even when hidden). A deleted target renders without a summary or hidden state instead of breaking the list.
+
 The users page shows a locked badge for accounts currently locked out by `auth_login_guards` and offers one-click unlock (`consoleUnlockAuthGuard`, recorded as `admin.auth_guard_unlock`). The sessions page lists the locked / failing guard buckets (email, IP, signup, reset) with an unlock button, plus recent auth failure/lockout audit events. Unlocking deletes the bucket, clearing its failure count and lockout.
 
 ## Mail is not configured, and the operator should be told
