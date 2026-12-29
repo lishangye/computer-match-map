@@ -41,6 +41,13 @@ export type SeasonPhase = {
    */
   start_time?: string;
   end_time?: string;
+  /**
+   * Optional persistent upstream contest/phase identifier (for example
+   * `abc492` or an official round/event id). Calendar UIDs prefer this over
+   * dates or array positions so reschedules and reordering keep the same
+   * event in subscribers' calendars.
+   */
+  event_id?: string;
 };
 
 export type ExtraLink = {

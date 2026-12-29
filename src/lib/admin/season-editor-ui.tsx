@@ -172,7 +172,17 @@ export function SeasonEditor({
               />
             </div>
           </div>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <label className="block text-xs text-slate-400">
+              来源编号（可选）
+              <input
+                value={row.eventId ?? ""}
+                placeholder="例如 ahc077"
+                aria-label={`赛段 ${index + 1} 来源编号`}
+                onChange={(e) => update(index, { eventId: e.target.value })}
+                className={`${input} mt-1`}
+              />
+            </label>
             <label className="block text-xs text-slate-400">
               阶段备注（中）
               <input

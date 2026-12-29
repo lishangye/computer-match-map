@@ -43,6 +43,14 @@ const PHASE_SET = new Set(PHASE_KEYS);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HTTP_RE = /^https?:\/\//i;
+function isValidEventId(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 200) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  return true;
+}
 
 const OID_INT8 = 20;
 const OID_DATE = 1082;
@@ -234,6 +242,13 @@ function validateSeason(raw) {
       if (!TIME_RE.test(value)) throw new Error(`season[${index}].${key} must be HH:mm`);
       out[key] = value;
     }
+    if (phase.event_id !== undefined && phase.event_id !== null && text(phase.event_id)) {
+      const value = text(phase.event_id);
+      if (!isValidEventId(value)) {
+        throw new Error(`season[${index}].event_id must be 1-200 printable characters`);
+      }
+      out.event_id = value;
+    }
     return out;
   });
 }
@@ -370,6 +385,8 @@ export function canonicalizeContest(raw, fallbackSlug = "") {
           };
           if (TIME_RE.test(text(phase.start_time))) out.start_time = text(phase.start_time);
           if (TIME_RE.test(text(phase.end_time))) out.end_time = text(phase.end_time);
+          const eventId = text(phase.event_id);
+          if (isValidEventId(eventId)) out.event_id = eventId;
           return out;
         })
         .filter((phase) => isValidDate(phase.start) && isValidDate(phase.end) && phase.end >= phase.start)

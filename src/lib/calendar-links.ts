@@ -1,7 +1,7 @@
 // Relative imports, not `@/`: this module is exercised by `node --test` via
 // `calendar-links.test.ts`, and bare node cannot resolve the path alias.
 import type { Contest, Lang, PhaseKey } from "../data/types.ts";
-import { addDays, nextActionablePhase } from "./contest.ts";
+import { icsTimingFor, nextActionablePhase } from "./contest.ts";
 
 /**
  * Calendar subscription and one-off event links.
@@ -98,15 +98,20 @@ export function buildContestGoogleEventUrl(opts: {
 }): string | null {
   const phase = nextActionablePhase(opts.contest, opts.today);
   if (!phase) return null;
+  const timing = icsTimingFor(phase);
+  if (!timing) return null;
   const name = opts.lang === "zh" ? opts.contest.name_zh : opts.contest.name_en;
   const short = opts.lang === "zh" ? opts.contest.short_zh : opts.contest.short_en;
   const label = opts.phaseLabel(phase.phase);
   const note = opts.lang === "zh" ? phase.note_zh : phase.note_en;
   const details = [note, opts.contest.official_url].filter(Boolean).join("\n");
+  const dates = timing.kind === "timed"
+    ? `${timing.start}/${timing.end}`
+    : `${compactDate(timing.start)}/${compactDate(timing.endExclusive)}`;
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: `${short || name} · ${label}`,
-    dates: `${compactDate(phase.start)}/${compactDate(addDays(phase.end, 1))}`,
+    dates,
     details,
     location: opts.contest.official_url,
   });

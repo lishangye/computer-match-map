@@ -18,7 +18,7 @@
  * named the field after the page section. It is not a second stored schedule.
  */
 import type { PhaseKey, SeasonPhase } from "../data/types.ts";
-import { isIsoDate, isPhaseKey } from "./admin/season-editor.ts";
+import { isIsoDate, isPhaseKey, isValidEventId } from "./admin/season-editor.ts";
 
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -123,6 +123,14 @@ function readClock(raw: Record<string, unknown>, keys: string[], index: number, 
   return undefined;
 }
 
+function readEventId(raw: Record<string, unknown>, index: number, strict: boolean): string | undefined {
+  const value = firstString(raw, ["event_id", "eventId"]);
+  if (!value) return undefined;
+  if (isValidEventId(value)) return value;
+  if (strict) throw new SeasonInputError(index, "event_id must be 1–200 printable characters");
+  return undefined;
+}
+
 function phaseFrom(raw: Record<string, unknown>, index: number, strict: boolean): SeasonPhase | null {
   const startRaw = firstString(raw, ["start", "start_date", "from", "date"]);
   const endRaw = firstString(raw, ["end", "end_date", "to", "deadline"]) ?? startRaw;
@@ -162,6 +170,8 @@ function phaseFrom(raw: Record<string, unknown>, index: number, strict: boolean)
   };
   if (startTime) phaseOut.start_time = startTime;
   if (endTime) phaseOut.end_time = endTime;
+  const eventId = readEventId(raw, index, strict);
+  if (eventId) phaseOut.event_id = eventId;
   return phaseOut;
 }
 

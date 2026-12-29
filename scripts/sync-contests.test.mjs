@@ -331,4 +331,42 @@ describe("sync-contests export/import", () => {
     `;
     assert.equal(after[0].has_prize, false);
   });
+
+  it("preserves event_id on import validation and export canonicalization", async () => {
+    const dir = await freshDir("event-id");
+    const doc = sampleDoc("event-id-demo", {
+      season: [
+        {
+          year: 2027,
+          phase: "contest",
+          start: "2027-01-09",
+          end: "2027-01-09",
+          start_time: "14:00",
+          end_time: "18:00",
+          event_id: "ahc077",
+          note_zh: "",
+          note_en: "",
+        },
+      ],
+    });
+    const validated = validateContestDocument(doc, "event-id-demo");
+    assert.equal(validated.season[0].event_id, "ahc077");
+    assert.throws(
+      () =>
+        validateContestDocument(
+          sampleDoc("event-id-bad", {
+            season: [{ ...doc.season[0], event_id: "bad\nid" }],
+          }),
+          "event-id-bad",
+        ),
+      /event_id/,
+    );
+    await writeFile(join(dir, "event-id-demo.json"), JSON.stringify(doc), "utf8");
+    const imported = await importContests({ sql: db.sql, dir });
+    assert.equal(imported.created, 1);
+    const out = await freshDir("event-id-export");
+    await exportContests({ sql: db.sql, outDir: out, catalog: [doc] });
+    const exported = JSON.parse(await readFile(join(out, "event-id-demo.json"), "utf8"));
+    assert.equal(exported.season[0].event_id, "ahc077");
+  });
 });

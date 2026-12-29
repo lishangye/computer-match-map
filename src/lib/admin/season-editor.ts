@@ -25,6 +25,8 @@ export type SeasonRow = {
   /** Optional `HH:mm` in Asia/Shanghai. Empty means the phase is date-only. */
   startTime: string;
   endTime: string;
+  /** Optional persistent upstream contest/phase id used for stable calendar UIDs. */
+  eventId?: string;
   noteZh: string;
   noteEn: string;
 };
@@ -53,6 +55,16 @@ export function isPhaseKey(value: string): value is PhaseKey {
   return (PHASE_KEYS as readonly string[]).includes(value);
 }
 
+/** Upstream ids are opaque, but must be non-empty, bounded and free of control chars. */
+export function isValidEventId(value: string): boolean {
+  if (value.length === 0 || value.length > 200) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  return true;
+}
+
 /**
  * Flatten stored phases into editable rows, earliest first.
  *
@@ -67,6 +79,7 @@ export function seasonToRows(season: SeasonPhase[] | null | undefined): SeasonRo
     end: String(phase.end ?? ""),
     startTime: phase.start_time ?? "",
     endTime: phase.end_time ?? "",
+    eventId: phase.event_id ?? "",
     noteZh: phase.note_zh ?? "",
     noteEn: phase.note_en ?? "",
   }));
@@ -109,6 +122,7 @@ export function rowsToSeason(rows: SeasonRow[]): SeasonPhase[] {
     // Skipping it is friendlier than failing the whole save on an empty form.
     const startTime = row.startTime?.trim() ?? "";
     const endTime = row.endTime?.trim() ?? "";
+    const eventId = row.eventId?.trim() ?? "";
     if (
       !row.year &&
       !row.phase &&
@@ -116,6 +130,7 @@ export function rowsToSeason(rows: SeasonRow[]): SeasonPhase[] {
       !row.end &&
       !startTime &&
       !endTime &&
+      !eventId &&
       !row.noteZh &&
       !row.noteEn
     ) {
@@ -144,6 +159,9 @@ export function rowsToSeason(rows: SeasonRow[]): SeasonPhase[] {
     if (endTime && !isClock(endTime)) {
       throw new SeasonRowError(index, "结束时刻", "必须是 HH:mm（北京时间），或留空");
     }
+    if (eventId && !isValidEventId(eventId)) {
+      throw new SeasonRowError(index, "来源编号", "必须是不超过 200 个字符的单行文本，或留空");
+    }
     const phase: SeasonPhase = {
       year,
       phase: row.phase as PhaseKey,
@@ -156,6 +174,7 @@ export function rowsToSeason(rows: SeasonRow[]): SeasonPhase[] {
     // sentence in the note is not consulted.
     if (startTime) phase.start_time = startTime;
     if (endTime) phase.end_time = endTime;
+    if (eventId) phase.event_id = eventId;
     out.push(phase);
   });
   return out.sort((a, b) => a.start.localeCompare(b.start) || a.year - b.year);
@@ -214,6 +233,7 @@ export const emptySeasonRow = (): SeasonRow => ({
   end: "",
   startTime: "",
   endTime: "",
+  eventId: "",
   noteZh: "",
   noteEn: "",
 });
