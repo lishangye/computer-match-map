@@ -638,7 +638,7 @@ async function main() {
   const oldFavs = await fetchHttp(`${base}/api/agent/v1/favorites`, {
     headers: { authorization: `Bearer ${boundToken}` },
   });
-  assert(oldFavs.json?.items?.includes("drill-fictitious-2030"), "old favorites read failed");
+  assert(oldFavs.json?.data?.items?.includes("drill-fictitious-2030"), "old favorites read failed");
   const oldDry = run(
     process.execPath,
     [join(oldPkg, "scripts", "dispatch-reminders.mjs"), "--dry-run", "--today", "2030-01-05", "--lang", "en"],
@@ -740,7 +740,8 @@ async function main() {
     headers: { authorization: `Bearer ${boundToken}` },
   });
   assert(
-    oldFavsAfter.json?.items?.includes("drill-fictitious-2030") && oldFavsAfter.json?.items?.includes("noi"),
+    oldFavsAfter.json?.data?.items?.includes("drill-fictitious-2030") &&
+      oldFavsAfter.json?.data?.items?.includes("noi"),
     "old release must read favorites written by new release",
   );
   const oldFavAdd2 = await fetchHttp(`${base}/api/agent/v1/favorites`, {
@@ -768,7 +769,7 @@ async function main() {
   const newFavs2 = await fetchHttp(`${base}/api/agent/v1/favorites`, {
     headers: { authorization: `Bearer ${boundToken}` },
   });
-  assert(newFavs2.json?.items?.includes("csp"), "new-2 must read favorite written by old release");
+  assert(newFavs2.json?.data?.items?.includes("csp"), "new-2 must read favorite written by old release");
   const newDry2 = run(
     process.execPath,
     [join(newPkg, "scripts", "dispatch-reminders.mjs"), "--dry-run", "--today", "2030-01-05", "--lang", "en"],
