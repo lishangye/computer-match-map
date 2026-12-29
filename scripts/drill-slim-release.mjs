@@ -749,7 +749,10 @@ async function main() {
     allowFail: true,
   });
   assert(failedMigrate.status !== 0, "deploy with failing migration must fail");
-  assert(/migration failed|post-migration verification failed/i.test(failedMigrate.stdout + failedMigrate.stderr), "migration failure should be reported");
+  assert(
+    /migration failed|post-migration verification failed/i.test(failedMigrate.stdout + failedMigrate.stderr),
+    `migration failure should be reported; status=${failedMigrate.status}; stdout=${failedMigrate.stdout}; stderr=${failedMigrate.stderr}`,
+  );
   assert(activeTarget() === oldTarget, "failed migration must leave current on old release");
   assert(await healthOk(base), "old server must remain healthy after failed migration");
   assert((await migrationNames()).length === 12, "failed migration must roll back transaction");
