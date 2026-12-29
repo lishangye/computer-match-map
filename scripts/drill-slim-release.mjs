@@ -418,7 +418,8 @@ import { realpathSync } from "node:fs";
 const current = process.env.STUB_CURRENT;
 const good = process.env.STUB_GOOD;
 const alwaysFail = process.env.STUB_ALWAYS_FAIL === "1";
-createServer((req, res) => {
+const appPort = process.env.STUB_APP_PORT;
+createServer(async (req, res) => {
   if (req.url !== "/health") {
     res.writeHead(404, { "content-type": "application/json" });
     res.end(JSON.stringify({ status: "not-found" }));
@@ -426,11 +427,22 @@ createServer((req, res) => {
   }
   let target = "";
   try { target = realpathSync(current); } catch {}
-  const ok = !alwaysFail && target === good;
-  res.writeHead(ok ? 200 : 503, { "content-type": "application/json" });
-  res.end(JSON.stringify(ok
-    ? { ok: true, data: { status: "ok", service: "contest-atlas-agent", version: "1", endpoints: [] } }
-    : { ok: false, error: { code: "unhealthy", message: "not healthy" } }));
+  if (alwaysFail || target !== good) {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: false, error: { code: "unhealthy", message: "not healthy" } }));
+    return;
+  }
+  try {
+    const upstream = await fetch(\`http://127.0.0.1:\${appPort}/api/agent/v1/health\`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    const body = await upstream.text();
+    res.writeHead(upstream.status, { "content-type": "application/json" });
+    res.end(body);
+  } catch {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: false, error: { code: "unhealthy", message: "server not ready" } }));
+  }
 }).listen(Number(process.env.STUB_PORT), "127.0.0.1");
 `,
   );
@@ -441,6 +453,7 @@ createServer((req, res) => {
       STUB_GOOD: realpathSync(goodTarget),
       STUB_ALWAYS_FAIL: alwaysFail ? "1" : "0",
       STUB_PORT: String(stubPort),
+      STUB_APP_PORT: String(appPort),
     },
     stdio: "ignore",
   });
