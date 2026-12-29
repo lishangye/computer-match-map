@@ -318,6 +318,29 @@ describe("calendar identity regressions", () => {
     assert.equal(contestIcsUids(colonLeft)[0], "event:a%3Ab:c%3Ad@contest-atlas");
   });
 
+  it("sorts conflict winners by fixed UTF-16 code units, independent of host locale", () => {
+    // `localeCompare` in zh-CN and en-US orders Chinese vs Latin differently;
+    // the fixed UTF-16 order must always put ASCII "ABC" before "中方".
+    const cjk = phase("2027-01-09", "2027-01-09", { note_zh: "中方", note_en: "中文" });
+    const ascii = phase("2027-01-09", "2027-01-09", { note_zh: "ABC", note_en: "abc" });
+    for (const season of [[cjk, ascii], [ascii, cjk]]) {
+      const events = contestIcsEvents(contest("mix", season), "zh", label);
+      const byNote = new Map(events.map((event) => [event.description, event.uid]));
+      assert.equal(byNote.get("ABC"), "mix-2027-01-09-contest@contest-atlas");
+      assert.match(byNote.get("中方") ?? "", /^phase:mix:contest:/);
+    }
+    // Canonically equivalent Unicode must not compare equal and fall back to
+    // array position: U+0065 U+0301 sorts before U+00E9 by UTF-16 code units.
+    const decomposed = phase("2027-01-09", "2027-01-09", { note_zh: "e\u0301", note_en: "decomposed" });
+    const composed = phase("2027-01-09", "2027-01-09", { note_zh: "\u00e9", note_en: "composed" });
+    for (const season of [[decomposed, composed], [composed, decomposed]]) {
+      const events = contestIcsEvents(contest("uni", season), "zh", label);
+      const byNote = new Map(events.map((event) => [event.description, event.uid]));
+      assert.equal(byNote.get("e\u0301"), "uni-2027-01-09-contest@contest-atlas");
+      assert.match(byNote.get("\u00e9") ?? "", /^phase:uni:contest:/);
+    }
+  });
+
   it("keeps a single legacy UID per conflict group across reordering", () => {
     for (const c of [atcoder, ctf]) {
       const base = contestIcsUids(c);
@@ -454,6 +477,16 @@ describe("timezone and event timing", () => {
     const timed = contest("g", [phase("2027-01-09", "2027-01-09", { start_time: "20:00", end_time: "21:40" })]);
     const timedUrl = new URL(buildContestGoogleEventUrl({ contest: timed, lang: "en", phaseLabel: label, today: "2027-01-01" })!);
     assert.equal(timedUrl.searchParams.get("dates"), "20270109T120000Z/20270109T134000Z");
+    const deadline = contest("g", [phase("2027-01-09", "2027-01-09", { end_time: "12:59" })]);
+    const deadlineEn = new URL(buildContestGoogleEventUrl({ contest: deadline, lang: "en", phaseLabel: label, today: "2027-01-01" })!);
+    assert.equal(deadlineEn.searchParams.get("text"), "g · contest · Deadline");
+    assert.equal(deadlineEn.searchParams.get("dates"), "20270109T045900Z/20270109T045900Z");
+    const deadlineZh = new URL(buildContestGoogleEventUrl({ contest: deadline, lang: "zh", phaseLabel: label, today: "2027-01-01" })!);
+    assert.equal(deadlineZh.searchParams.get("text"), "g · contest · 截止");
+    const starts = contest("g", [phase("2027-01-09", "2027-01-09", { start_time: "08:00" })]);
+    const startsEn = new URL(buildContestGoogleEventUrl({ contest: starts, lang: "en", phaseLabel: label, today: "2027-01-01" })!);
+    assert.equal(startsEn.searchParams.get("text"), "g · contest · Starts");
+    assert.equal(startsEn.searchParams.get("dates"), "20270109T000000Z/20270109T000000Z");
   });
 });
 

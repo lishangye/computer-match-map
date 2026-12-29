@@ -103,6 +103,12 @@ export function buildContestGoogleEventUrl(opts: {
   const name = opts.lang === "zh" ? opts.contest.name_zh : opts.contest.name_en;
   const short = opts.lang === "zh" ? opts.contest.short_zh : opts.contest.short_en;
   const label = opts.phaseLabel(phase.phase);
+  const marker =
+    timing.kind === "instant" && timing.side !== "equal"
+      ? timing.side === "end"
+        ? opts.lang === "zh" ? " · 截止" : " · Deadline"
+        : opts.lang === "zh" ? " · 开始" : " · Starts"
+      : "";
   const note = opts.lang === "zh" ? phase.note_zh : phase.note_en;
   const details = [note, opts.contest.official_url].filter(Boolean).join("\n");
   const dates = timing.kind === "timed"
@@ -112,7 +118,7 @@ export function buildContestGoogleEventUrl(opts: {
       : `${compactDate(timing.start)}/${compactDate(timing.endExclusive)}`;
   const params = new URLSearchParams({
     action: "TEMPLATE",
-    text: `${short || name} · ${label}`,
+    text: `${short || name} · ${label}${marker}`,
     dates,
     details,
     location: opts.contest.official_url,

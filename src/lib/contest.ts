@@ -642,13 +642,18 @@ function phaseCanonicalKey(phase: SeasonPhase): string {
   ].join("\u0001");
 }
 
+/** Locale-independent UTF-16 code-unit order (same result on en-US and zh-CN hosts). */
+function compareUtf16(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function compareByStableKey(
   a: { phase: SeasonPhase; index: number },
   b: { phase: SeasonPhase; index: number },
 ): number {
-  const fp = phaseFingerprint(a.phase).localeCompare(phaseFingerprint(b.phase));
+  const fp = compareUtf16(phaseFingerprint(a.phase), phaseFingerprint(b.phase));
   if (fp !== 0) return fp;
-  const key = phaseCanonicalKey(a.phase).localeCompare(phaseCanonicalKey(b.phase));
+  const key = compareUtf16(phaseCanonicalKey(a.phase), phaseCanonicalKey(b.phase));
   if (key !== 0) return key;
   return a.index - b.index;
 }
