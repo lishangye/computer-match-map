@@ -110,6 +110,10 @@ build the standalone Node server instead by setting `NITRO_PRESET=node-server`.
 Everything else (Postgres, Better Auth 1.7 email/password, Admin Console) is
 the same as the Vercel setup above.
 
+For the minimal standalone release package (no server-side `npm install`),
+manifest/hash verification, non-root systemd layout, atomic deploy/rollback and
+local backup/restore drill, see [slim-release.md](./slim-release.md).
+
 ### Build and run
 
 ```bash
