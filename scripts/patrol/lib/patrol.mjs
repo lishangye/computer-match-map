@@ -18,16 +18,22 @@ import { createFixtureFetcher, fixtureKey, mapLimit, safeFetch } from "./fetch.m
 import { validateUrlSyntax } from "./security.mjs";
 import {
   canonicalUrl,
+  dateToDayIndex,
   digestValue,
+  extractUrls,
   isValidSlug,
   parseIsoInstant,
   parseStrictDate,
   parseStrictTime,
   sha256,
+  shanghaiDayIndex,
+  shanghaiDayStartMs,
   slugifyTitle,
   stableStringify,
   toIso,
+  trustedPlatformEventId,
   truncateEvidence,
+  validateEventId,
 } from "./util.mjs";
 
 export const REPORT_SCHEMA_VERSION = 1;
@@ -189,10 +195,11 @@ export function sanitizeInput(raw) {
           }
           let eventId = null;
           if (rawSeason.event_id !== undefined && rawSeason.event_id !== null) {
-            eventId = cleanString(rawSeason.event_id, 120);
-            if (!eventId || !/^[A-Za-z0-9._:-]+$/.test(eventId)) {
-              errors.push({ field: `${sp}.event_id`, error: "invalid_event_id" });
-              eventId = null;
+            const checked = validateEventId(rawSeason.event_id);
+            if (!checked.ok) {
+              errors.push({ field: `${sp}.event_id`, error: checked.error });
+            } else {
+              eventId = checked.value;
             }
           }
           let year = null;
@@ -205,7 +212,8 @@ export function sanitizeInput(raw) {
           } else if (start) {
             year = Number(start.slice(0, 4));
           }
-          const noteZh = rawSeason.note_zh === undefined ? "" : cleanString(rawSeason.note_zh, 500) || "";
+          const noteZh = rawSeason.note_zh === undefined ? "" : cleanString(rawSeason.note_zh, 2000) || "";
+          const noteEn = rawSeason.note_en === undefined ? "" : cleanString(rawSeason.note_en, 2000) || "";
           season.push({
             year,
             phase,
@@ -214,6 +222,7 @@ export function sanitizeInput(raw) {
             start_time: startTime,
             end_time: endTime,
             note_zh: noteZh,
+            note_en: noteEn,
             event_id: eventId,
           });
         });
@@ -272,6 +281,44 @@ function sourcePriority(source, contests, nowMs) {
   return high ? "high" : "normal";
 }
 
+function officialCadenceForContest(contest, nowMs) {
+  const today = shanghaiDayIndex(nowMs);
+  const dateDays = [];
+  for (const season of contest.season || []) {
+    for (const value of [season.start, season.end]) {
+      const day = value ? dateToDayIndex(value) : null;
+      if (day !== null) dateDays.push(day);
+    }
+  }
+  if (contest.periodic || !contest.season || contest.season.length === 0 || dateDays.length === 0) {
+    return { cadence: "daily", days: 1, reason: "periodic_or_no_dates" };
+  }
+  let minAbs = Infinity;
+  for (const day of dateDays) minAbs = Math.min(minAbs, Math.abs(day - today));
+  if (minAbs <= 7) {
+    return { cadence: "daily", days: 1, reason: "within_7_days_of_start_or_end" };
+  }
+  if (minAbs <= 30) {
+    return { cadence: "every_2_days", days: 2, reason: "within_8_to_30_days" };
+  }
+  return { cadence: "weekly", days: 7, reason: "beyond_30_days_weekly_fallback" };
+}
+
+function sourceCadence(source, contests, nowMs) {
+  if (source.kind === "official") {
+    const slugs = source.slugs || [source.slug];
+    const relevant = contests.filter((contest) => slugs.includes(contest.slug));
+    if (relevant.length === 0) return { cadence: "daily", days: 1, reason: "periodic_or_no_dates" };
+    let best = null;
+    for (const contest of relevant) {
+      const cadence = officialCadenceForContest(contest, nowMs);
+      if (!best || cadence.days < best.days) best = cadence;
+    }
+    return best;
+  }
+  return null;
+}
+
 function planSources({ sources, contests, state, nowMs, ttlHours, force, maxSources }) {
   const skipped = [];
   const candidates = [];
@@ -287,13 +334,35 @@ function planSources({ sources, contests, state, nowMs, ttlHours, force, maxSour
       invalidation_reason: invalidation.reason || null,
     });
     const priority = sourcePriority(source, contests, nowMs);
-    const ttl = (source.kind === "official" ? ttlHours * 3 : ttlHours) * HOUR_MS;
+    if (source.unsupportedReason) {
+      skipped.push({
+        kind: "source",
+        source_id: source.id,
+        url: source.url,
+        priority,
+        reason: source.unsupportedReason,
+        manual_review: true,
+        slugs: source.slugs || [source.slug],
+      });
+      continue;
+    }
+    const cadence = sourceCadence(source, contests, nowMs);
+    const wholeDaysTtl = Number.isInteger(ttlHours) && ttlHours >= 24 && ttlHours % 24 === 0
+      ? ttlHours / 24
+      : null;
+    const cadenceDays = cadence ? cadence.days : wholeDaysTtl;
+    const cadenceLabel = cadence
+      ? cadence.cadence
+      : wholeDaysTtl
+        ? (wholeDaysTtl === 1 ? "daily" : `every_${wholeDaysTtl}_days`)
+        : null;
     if (entry?.stopped_until && Date.parse(entry.stopped_until) > nowMs) {
       skipped.push({
         kind: "source",
         source_id: source.id,
         url: source.url,
         priority,
+        cadence: cadenceLabel,
         reason: entry.last_error?.status ? `stopped_http_${entry.last_error.status}` : "stopped",
         retry_at: entry.stopped_until,
       });
@@ -305,6 +374,7 @@ function planSources({ sources, contests, state, nowMs, ttlHours, force, maxSour
         source_id: source.id,
         url: source.url,
         priority,
+        cadence: cadenceLabel,
         reason: "backoff",
         retry_at: entry.backoff_until,
         failures: entry.failures || 1,
@@ -313,21 +383,48 @@ function planSources({ sources, contests, state, nowMs, ttlHours, force, maxSour
       continue;
     }
     const fetchedMs = entry?.fetchedAt ? Date.parse(entry.fetchedAt) : NaN;
-    if (!force && Number.isFinite(fetchedMs) && nowMs - fetchedMs < ttl) {
-      skipped.push({
-        kind: "source",
-        source_id: source.id,
-        url: source.url,
-        priority,
-        reason: "fresh",
-        next_due_at: toIso(fetchedMs + ttl),
-      });
-      continue;
+    if (!force && Number.isFinite(fetchedMs)) {
+      if (cadenceDays) {
+        const fetchedDay = shanghaiDayIndex(fetchedMs);
+        const nowDay = shanghaiDayIndex(nowMs);
+        if (nowDay - fetchedDay < cadenceDays) {
+          skipped.push({
+            kind: "source",
+            source_id: source.id,
+            url: source.url,
+            priority,
+            cadence: cadenceLabel,
+            cadence_reason: cadence?.reason || null,
+            reason: "fresh",
+            next_due_at: toIso(shanghaiDayStartMs(fetchedDay + cadenceDays)),
+          });
+          continue;
+        }
+      } else if (ttlHours > 0 && nowMs - fetchedMs < ttlHours * HOUR_MS) {
+        skipped.push({
+          kind: "source",
+          source_id: source.id,
+          url: source.url,
+          priority,
+          cadence: cadenceLabel,
+          reason: "fresh",
+          next_due_at: toIso(fetchedMs + ttlHours * HOUR_MS),
+        });
+        continue;
+      }
     }
     let reason = "expired";
     if (force) reason = "force";
     else if (!Number.isFinite(fetchedMs)) reason = entry ? "missing_fetched_at" : "first_run";
-    candidates.push({ source, entry, priority, reason, invalidated: invalidation.invalidated });
+    candidates.push({
+      source,
+      entry,
+      priority,
+      reason,
+      cadence: cadenceLabel,
+      cadence_reason: cadence?.reason || null,
+      invalidated: invalidation.invalidated,
+    });
   }
   candidates.sort((a, b) => {
     if (a.priority !== b.priority) return a.priority === "high" ? -1 : 1;
@@ -343,6 +440,7 @@ function planSources({ sources, contests, state, nowMs, ttlHours, force, maxSour
         source_id: candidate.source.id,
         url: candidate.source.url,
         priority: candidate.priority,
+        cadence: candidate.cadence,
         reason: "max_sources",
       });
     }
@@ -456,98 +554,86 @@ function seasonDateSet(contest) {
   return set;
 }
 
-function diffSeason(contest, event) {
-  const proposedSeason = event.fields.season;
-  if (!proposedSeason) return { diffs: [], targetIndex: null, heuristic: false };
-  const diffs = [];
+function resolveSeasonTarget(contest, event, explicitIndex) {
+  if (!event.fields.season) return { index: null, ambiguous: true, reason: "missing_season_fields" };
+  if (Number.isInteger(explicitIndex) && contest.season[explicitIndex]) {
+    return { index: explicitIndex, reason: "explicit_event_id_or_link" };
+  }
   const byEventId = contest.season
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => item.event_id && item.event_id === event.event_id);
-  let target = byEventId.length > 0 ? byEventId[0] : null;
-  let heuristic = false;
-  if (!target) {
-    const samePhase = contest.season
-      .map((item, index) => ({ item, index }))
-      .filter(({ item }) => item.phase === proposedSeason.phase);
-    if (samePhase.length === 1) {
-      target = samePhase[0];
-    } else {
-      const sameDates = contest.season
-        .map((item, index) => ({ item, index }))
-        .filter(
-          ({ item }) =>
-            (!proposedSeason.start || item.start === proposedSeason.start) &&
-            (!proposedSeason.end || item.end === proposedSeason.end),
-        );
-      if (sameDates.length > 0) {
-        target = sameDates[0];
-      } else {
-        heuristic = true;
-      }
+  if (byEventId.length === 1) return { index: byEventId[0].index, reason: "season_event_id" };
+  if (byEventId.length > 1) return { index: null, ambiguous: true, reason: "multiple_seasons_same_event_id" };
+  if (contest.season.length === 1) return { index: 0, reason: "single_season_contest" };
+  if (contest.periodic) {
+    return { index: null, ambiguous: true, reason: "periodic_platform_multi_season_no_native_match" };
+  }
+  const proposed = event.fields.season;
+  const samePhase = contest.season
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item.phase === proposed.phase);
+  if (samePhase.length === 1) return { index: samePhase[0].index, reason: "unique_phase" };
+  const sameDates = contest.season
+    .map((item, index) => ({ item, index }))
+    .filter(
+      ({ item }) =>
+        (!proposed.start || item.start === proposed.start) &&
+        (!proposed.end || item.end === proposed.end) &&
+        (proposed.date_confidence === "date_only" ||
+          ((!proposed.start_time || item.start_time === proposed.start_time) &&
+            (!proposed.end_time || item.end_time === proposed.end_time))),
+    );
+  if (sameDates.length === 1) return { index: sameDates[0].index, reason: "unique_dates" };
+  return { index: null, ambiguous: true, reason: "no_unique_season_target" };
+}
+
+function diffSeason(contest, event, explicitIndex = null) {
+  const proposedSeason = event.fields.season;
+  if (!proposedSeason) return { diffs: [], targetIndex: null, heuristic: false, ambiguous: true, reason: "missing_season" };
+  const target = resolveSeasonTarget(contest, event, explicitIndex);
+  if (target.index === null) {
+    return { diffs: [], targetIndex: null, heuristic: true, ambiguous: true, reason: target.reason };
+  }
+  const diffs = [];
+  const season = contest.season[target.index];
+  for (const field of ["start", "end"]) {
+    const proposed = proposedSeason[field];
+    if (proposed && season[field] !== proposed) {
+      diffs.push({
+        path: `season[${target.index}].${field}`,
+        current: season[field],
+        proposed,
+      });
     }
   }
-  const compareFields = ["start", "end"];
-  const timeFields = ["start_time", "end_time"];
-  if (target) {
-    const season = target.item;
-    for (const field of compareFields) {
+  if (proposedSeason.date_confidence !== "date_only") {
+    for (const field of ["start_time", "end_time"]) {
       const proposed = proposedSeason[field];
-      if (proposed && season[field] !== proposed) {
+      if (proposed && (season[field] || null) !== proposed) {
         diffs.push({
           path: `season[${target.index}].${field}`,
-          current: season[field],
+          current: season[field] || null,
           proposed,
         });
       }
     }
-    if (proposedSeason.date_confidence !== "date_only") {
-      for (const field of timeFields) {
-        const proposed = proposedSeason[field];
-        if (proposed && (season[field] || null) !== proposed) {
-          diffs.push({
-            path: `season[${target.index}].${field}`,
-            current: season[field] || null,
-            proposed,
-          });
-        }
-      }
-    }
-  } else {
-    const proposedDate = proposedSeason.start || proposedSeason.end;
-    if (proposedDate && !seasonDateSet(contest).has(proposedDate)) {
-      heuristic = true;
-      diffs.push({
-        path: "season[new]",
-        current: contest.season.map((item) => ({
-          phase: item.phase,
-          start: item.start,
-          end: item.end,
-        })),
-        proposed: {
-          phase: proposedSeason.phase,
-          start: proposedSeason.start,
-          end: proposedSeason.end,
-          start_time: proposedSeason.start_time || null,
-          end_time: proposedSeason.end_time || null,
-          event_id: event.event_id,
-        },
-        note: "no matching season/event_id in catalog record",
-      });
-    }
   }
-  return { diffs, targetIndex: target ? target.index : null, heuristic };
+  return { diffs, targetIndex: target.index, heuristic: false, ambiguous: false, reason: target.reason };
 }
 
-function diffEventAgainstContest(contest, event) {
+function diffEventAgainstContest(contest, event, explicitIndex = null) {
   const diffs = [];
-  const seasonDiff = diffSeason(contest, event);
+  const seasonDiff = diffSeason(contest, event, explicitIndex);
+  if (seasonDiff.ambiguous) {
+    return { diffs, heuristic: true, ambiguous: true, reason: seasonDiff.reason, targetIndex: null };
+  }
   diffs.push(...seasonDiff.diffs);
   let heuristic = seasonDiff.heuristic;
   const proposedUrl = event.url || event.fields.official_url;
-  if (proposedUrl && contest.official_url && proposedUrl !== contest.official_url) {
+  if (!contest.official_url && proposedUrl) {
     diffs.push({
       path: "official_url",
-      current: contest.official_url,
+      current: null,
       proposed: proposedUrl,
     });
   }
@@ -560,27 +646,58 @@ function diffEventAgainstContest(contest, event) {
     }
   }
   if (event.warnings?.length) heuristic = true;
-  return { diffs, heuristic };
+  return { diffs, heuristic, ambiguous: false, reason: seasonDiff.reason, targetIndex: seasonDiff.targetIndex };
 }
 
 function formatDiffCurrent(diff) {
   return diff.current === undefined ? null : diff.current;
 }
 
-function newCandidateFromEvent(event, contestSlugSet, nowIso, pendingEntry) {
-  let slug = slugifyTitle(event.title, event.event_id);
-  while (contestSlugSet.has(slug)) slug = slugifyTitle(`${event.title}-${event.event_id}`, event.event_id);
-  const season = event.fields.season
-    ? {
-        phase: event.fields.season.phase,
-        start: event.fields.season.start || null,
-        end: event.fields.season.end || null,
-        start_time: event.fields.season.start_time || null,
-        end_time: event.fields.season.end_time || null,
-        event_id: event.event_id,
-        date_confidence: event.fields.season.date_confidence || "unknown",
+function eventSeasonProposal(event) {
+  const season = event.fields.season || {};
+  return {
+    phase: season.phase || "contest",
+    start: season.start || null,
+    end: season.end || null,
+    start_time: season.start_time || null,
+    end_time: season.end_time || null,
+    event_id: event.event_id,
+    date_confidence: season.date_confidence || "unknown",
+  };
+}
+
+function newCandidateSlug(title, eventId, usedSlugs) {
+  const base = slugifyTitle(title, eventId);
+  let slug = base;
+  if (usedSlugs.has(slug)) {
+    const maxAttempts = usedSlugs.size + 2;
+    let found = false;
+    for (let counter = 1; counter <= maxAttempts; counter += 1) {
+      const candidate = `${base}-${counter}`;
+      if (!usedSlugs.has(candidate)) {
+        slug = candidate;
+        found = true;
+        break;
       }
-    : null;
+    }
+    if (!found) {
+      for (let counter = 1; counter <= 1000; counter += 1) {
+        const candidate = slugifyTitle(`${title}-${counter}`, `${eventId}:${counter}`);
+        if (!usedSlugs.has(candidate)) {
+          slug = candidate;
+          break;
+        }
+      }
+    }
+  }
+  if (usedSlugs.has(slug)) return null;
+  usedSlugs.add(slug);
+  return slug;
+}
+
+function newCandidateFromEvent(event, usedSlugs, nowIso, pendingEntry) {
+  const slug = newCandidateSlug(event.title, event.event_id, usedSlugs);
+  const season = event.fields.season ? eventSeasonProposal(event) : null;
   const proposed = {
     slug,
     name_zh: event.title,
@@ -718,6 +835,99 @@ function classifyOfficialContest({ source, slug, entry, outcome, contests, nowMs
   };
 }
 
+function findPlatformAggregates(contests, event) {
+  const prefix = String(event.event_id || "").split(":")[0];
+  let hostRule = null;
+  let pathAllowed = null;
+  if (prefix === "atcoder") {
+    hostRule = "atcoder.jp";
+    pathAllowed = (path) => path === "/" || path === "/contests";
+  } else if (prefix === "ctftime") {
+    hostRule = "ctftime.org";
+    pathAllowed = (path) => path === "/" || path === "/events";
+  } else {
+    return [];
+  }
+  return contests.filter((contest) => {
+    if (!contest.periodic || !contest.official_url) return false;
+    try {
+      const url = new URL(contest.official_url);
+      const host = url.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+      const path = (url.pathname || "/").replace(/\/+$/, "") || "/";
+      if (host !== hostRule || !pathAllowed(path)) return false;
+      if (prefix === "atcoder") return true;
+      return contest.official_url.includes("ctftime.org");
+    } catch {
+      return false;
+    }
+  });
+}
+
+function buildMatchIndexes(contests) {
+  const contestUrlIndex = new Map();
+  const seasonUrlIndex = new Map();
+  const eventIndex = new Map();
+  const add = (map, key, value) => {
+    if (!key) return;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(value);
+  };
+  for (const contest of contests) {
+    for (const url of [contest.official_url, ...contest.extra_links].filter(Boolean)) {
+      add(contestUrlIndex, url, { slug: contest.slug, seasonIndex: null });
+      const trusted = trustedPlatformEventId(url);
+      if (trusted) add(eventIndex, trusted, { slug: contest.slug, seasonIndex: null });
+    }
+    contest.season.forEach((season, seasonIndex) => {
+      if (season.event_id) {
+        add(eventIndex, season.event_id, { slug: contest.slug, seasonIndex });
+      }
+      const noteUrls = [
+        ...extractUrls(season.note_zh || ""),
+        ...extractUrls(season.note_en || ""),
+      ];
+      for (const url of noteUrls) {
+        add(seasonUrlIndex, url, { slug: contest.slug, seasonIndex });
+        const trusted = trustedPlatformEventId(url);
+        if (trusted) add(eventIndex, trusted, { slug: contest.slug, seasonIndex });
+      }
+    });
+  }
+  return { contestUrlIndex, seasonUrlIndex, eventIndex };
+}
+
+function eventMatchCandidates(event, indexes) {
+  const out = [];
+  const seen = new Set();
+  const addList = (items, via) => {
+    for (const item of items || []) {
+      const key = `${item.slug}|${item.seasonIndex}|${via}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ...item, via });
+    }
+  };
+  addList(indexes.eventIndex.get(event.event_id), "event_id");
+  for (const rawUrl of [event.url, event.fields.official_url].filter(Boolean)) {
+    const canonical = canonicalUrl(rawUrl) || rawUrl;
+    addList(indexes.seasonUrlIndex.get(canonical), "season_link");
+    const trusted = trustedPlatformEventId(canonical);
+    if (trusted) addList(indexes.eventIndex.get(trusted), "trusted_link");
+    addList(indexes.contestUrlIndex.get(canonical), "contest_url");
+  }
+  return out;
+}
+
+function eventDateSignature(event) {
+  const s = event.fields.season || {};
+  return stableStringify({
+    start: s.start || null,
+    end: s.end || null,
+    start_time: s.start_time || null,
+    end_time: s.end_time || null,
+  });
+}
+
 function classifySnapshot({
   contests,
   sourceEntries,
@@ -730,21 +940,7 @@ function classifySnapshot({
 }) {
   const nowIso = toIso(nowMs);
   const contestBySlug = new Map(contests.map((contest) => [contest.slug, contest]));
-  const urlIndex = new Map();
-  const eventIndex = new Map();
-  for (const contest of contests) {
-    const urls = [contest.official_url, ...contest.extra_links].filter(Boolean);
-    for (const url of urls) {
-      if (!urlIndex.has(url)) urlIndex.set(url, []);
-      urlIndex.get(url).push(contest.slug);
-    }
-    contest.season.forEach((season) => {
-      if (season.event_id) {
-        if (!eventIndex.has(season.event_id)) eventIndex.set(season.event_id, []);
-        eventIndex.get(season.event_id).push(contest.slug);
-      }
-    });
-  }
+  const indexes = buildMatchIndexes(contests);
 
   const eventMap = new Map();
   for (const [sourceId, outcome] of outcomes.entries()) {
@@ -752,7 +948,10 @@ function classifySnapshot({
     const entry = sourceEntries[sourceId] || null;
     if (source.kind === "official") continue;
     const usable =
-      outcome.status === "ok" || outcome.status === "not_modified" || outcome.status === "skipped" || outcome.status === "blocked";
+      outcome.status === "ok" ||
+      outcome.status === "not_modified" ||
+      outcome.status === "skipped" ||
+      outcome.status === "blocked";
     if (!usable) continue;
     if (outcome.status === "ok" || outcome.status === "not_modified") {
       for (const item of outcome.uncertain || []) {
@@ -767,7 +966,7 @@ function classifySnapshot({
           source_time: item.source_time || null,
           kept_snapshot: Boolean(item.event_id && entry?.snapshot?.observations?.[item.event_id]),
           no_deletion: true,
-          needs_ai_review: item.reason === "uncertain_time",
+          needs_ai_review: item.reason === "uncertain_time" || item.reason === "invalid_event_id",
         });
       }
       for (const skipped of outcome.skipped_items || []) {
@@ -798,111 +997,140 @@ function classifySnapshot({
     events.set(eventId, mergeEventObservations(eventId, items));
   }
 
-  const matches = new Map();
+  const resolved = new Map();
   for (const [eventId, event] of events.entries()) {
-    const slugs = new Set();
-    if (eventIndex.has(eventId)) {
-      for (const slug of eventIndex.get(eventId)) slugs.add(slug);
+    const candidates = eventMatchCandidates(event, indexes);
+    const slugs = [...new Set(candidates.map((item) => item.slug))].sort();
+    if (slugs.length === 0) {
+      resolved.set(eventId, { matched: false });
+      continue;
     }
-    const urlCandidates = [event.url, event.fields.official_url].filter(Boolean);
-    for (const url of urlCandidates) {
-      if (urlIndex.has(url)) {
-        for (const slug of urlIndex.get(url)) slugs.add(slug);
-      }
+    if (slugs.length > 1) {
+      resolved.set(eventId, { matched: true, ambiguousSlugs: slugs });
+      continue;
     }
-    matches.set(eventId, [...slugs]);
-  }
-
-  const slugTargetGroups = new Map();
-  for (const [eventId, slugs] of matches.entries()) {
-    if (slugs.length !== 1) continue;
     const slug = slugs[0];
+    const seasonIndices = [
+      ...new Set(
+        candidates
+          .filter((item) => item.slug === slug && Number.isInteger(item.seasonIndex))
+          .map((item) => item.seasonIndex),
+      ),
+    ].sort((a, b) => a - b);
+    if (seasonIndices.length > 1) {
+      resolved.set(eventId, { matched: true, slug, ambiguousSeason: true, seasonIndices });
+      continue;
+    }
+    const explicitIndex = seasonIndices.length === 1 ? seasonIndices[0] : null;
     const contest = contestBySlug.get(slug);
-    const event = events.get(eventId);
-    const proposed = event.fields.season;
-    let targetKey = "unmatched";
-    if (proposed) {
-      const byId = contest.season.findIndex((item) => item.event_id && item.event_id === eventId);
-      if (byId >= 0) targetKey = `season:${byId}`;
-      else {
-        const byPhase = contest.season
-          .map((item, index) => ({ item, index }))
-          .filter(({ item }) => item.phase === proposed.phase);
-        if (byPhase.length === 1) targetKey = `season:${byPhase[0].index}`;
-        else targetKey = `phase:${proposed.phase}`;
-      }
-    }
-    const groupKey = `${slug}\u0000${targetKey}`;
-    if (!slugTargetGroups.has(groupKey)) slugTargetGroups.set(groupKey, { slug, events: [] });
-    slugTargetGroups.get(groupKey).events.push(event);
+    const target = resolveSeasonTarget(contest, event, explicitIndex);
+    resolved.set(eventId, {
+      matched: true,
+      slug,
+      targetIndex: target.index,
+      explicitIndex,
+      ambiguousSeason: target.index === null,
+      seasonReason: target.reason,
+      via: candidates.map((item) => item.via),
+    });
   }
-  const slugCrossConflicts = new Map();
-  for (const group of slugTargetGroups.values()) {
+
+  const crossGroups = new Map();
+  for (const [eventId, match] of resolved.entries()) {
+    if (!match.matched || !match.slug || !Number.isInteger(match.targetIndex)) continue;
+    const key = `${match.slug}\u0000${match.targetIndex}`;
+    if (!crossGroups.has(key)) crossGroups.set(key, { slug: match.slug, targetIndex: match.targetIndex, events: [] });
+    crossGroups.get(key).events.push(events.get(eventId));
+  }
+  const crossConflictEventIds = new Set();
+  for (const group of crossGroups.values()) {
     if (group.events.length <= 1) continue;
-    const signatures = new Set(
-      group.events.map((event) => {
-        const s = event.fields.season || {};
-        return stableStringify({
-          start: s.start || null,
-          end: s.end || null,
-          start_time: s.start_time || null,
-          end_time: s.end_time || null,
-          url: event.url || null,
-        });
-      }),
-    );
-    if (signatures.size > 1) {
-      if (!slugCrossConflicts.has(group.slug)) slugCrossConflicts.set(group.slug, []);
-      slugCrossConflicts.get(group.slug).push(...group.events);
-    }
-  }
-
-  const contestSlugSet = new Set(contests.map((contest) => contest.slug));
-
-  for (const slug of slugCrossConflicts.keys()) {
-    const slugEvents = slugCrossConflicts.get(slug);
-    const pendingKey = `conflict:${slug}`;
+    const signatures = new Set(group.events.map(eventDateSignature));
+    if (signatures.size <= 1) continue;
+    for (const event of group.events) crossConflictEventIds.add(event.event_id);
+    const pendingKey = `conflict:${group.slug}:${group.targetIndex}`;
     const pendingEntry = pendingMeta[pendingKey] || {};
     output.conflict.push({
       status: "conflict",
       field: "season",
-      slug,
+      slug: group.slug,
+      season_index: group.targetIndex,
       event_id: null,
       pending_key: pendingKey,
-      source_ids: [...new Set(slugEvents.flatMap((event) => event.source_ids))].sort(),
-      source_time: slugEvents.map((event) => event.source_time).filter(Boolean).sort().at(-1) || null,
+      source_ids: [...new Set(group.events.flatMap((event) => event.source_ids))].sort(),
+      source_time: group.events.map((event) => event.source_time).filter(Boolean).sort().at(-1) || null,
       evidence: truncateEvidence(
-        `Cross-source observations disagree for ${slug}: ` +
-          slugEvents
+        `Cross-source observations disagree for ${group.slug} season[${group.targetIndex}]: ` +
+          group.events
             .map((event) => `${event.event_id}=${event.fields.season?.start || "?"}..${event.fields.season?.end || "?"}`)
             .join("; "),
         220,
       ),
-      proposed_diffs: slugEvents.map((event) => ({
+      proposed_diffs: group.events.map((event) => ({
         source_ids: event.source_ids,
         event_id: event.event_id,
+        season_index: group.targetIndex,
         season: event.fields.season,
-        url: event.url,
       })),
       approval_required: true,
       approval_status: "not_applied",
       needs_ai_review: true,
-      from_retained_snapshot: slugEvents.some((event) => event.from_retained_snapshot),
+      from_retained_snapshot: group.events.some((event) => event.from_retained_snapshot),
       first_seen_at: pendingEntry.firstSeenAt || nowIso,
       last_seen_at: nowIso,
     });
     pendingMeta[pendingKey] = { ...pendingEntry, firstSeenAt: pendingEntry.firstSeenAt || nowIso, lastSeenAt: nowIso };
   }
 
+  const usedSlugs = new Set(contests.map((contest) => contest.slug));
+
+  const pushSuggestion = ({ event, slug, targetSlugs, kind, reason, evidence }) => {
+    const eventId = event.event_id;
+    const pendingKey = `conflict:${eventId}`;
+    const pendingEntry = pendingMeta[pendingKey] || {};
+    const proposal = eventSeasonProposal(event);
+    output.conflict.push({
+      status: "conflict",
+      kind: kind || "append_season_suggestion",
+      field: "season",
+      slug: slug || null,
+      suggested_action: "append_season",
+      suggested_target_slug: targetSlugs.length === 1 ? targetSlugs[0] : null,
+      suggested_target_slugs: targetSlugs,
+      event_id: eventId,
+      pending_key: pendingKey,
+      source_ids: event.source_ids,
+      source_time: event.source_time,
+      evidence: truncateEvidence(evidence || event.evidence, 220),
+      reason,
+      proposed_diffs: [
+        {
+          path: "season.append",
+          current: null,
+          proposed: proposal,
+          note: "manual append suggestion; existing seasons and event IDs are not overwritten",
+        },
+      ],
+      approval_required: true,
+      approval_status: "not_applied",
+      needs_ai_review: true,
+      from_retained_snapshot: event.from_retained_snapshot,
+      source_blocked: event.blocked_only,
+      first_seen_at: pendingEntry.firstSeenAt || nowIso,
+      last_seen_at: nowIso,
+    });
+    pendingMeta[pendingKey] = { ...pendingEntry, firstSeenAt: pendingEntry.firstSeenAt || nowIso, lastSeenAt: nowIso };
+  };
+
   for (const [eventId, event] of events.entries()) {
+    const match = resolved.get(eventId) || { matched: false };
     if (event.conflicts.length > 0) {
-      const slugs = matches.get(eventId) || [];
       const pendingKey = `conflict:${eventId}`;
       const pendingEntry = pendingMeta[pendingKey] || {};
       output.conflict.push({
         status: "conflict",
         field: event.conflicts[0].field,
-        slug: slugs.length === 1 ? slugs[0] : null,
+        slug: match.matched && match.slug ? match.slug : null,
         event_id: eventId,
         pending_key: pendingKey,
         source_ids: event.source_ids,
@@ -926,8 +1154,7 @@ function classifySnapshot({
       pendingMeta[pendingKey] = { ...pendingEntry, firstSeenAt: pendingEntry.firstSeenAt || nowIso, lastSeenAt: nowIso };
       continue;
     }
-    const slugs = matches.get(eventId) || [];
-    if (slugs.length > 1) {
+    if (match.matched && match.ambiguousSlugs) {
       const pendingKey = `conflict:${eventId}`;
       const pendingEntry = pendingMeta[pendingKey] || {};
       output.conflict.push({
@@ -938,8 +1165,11 @@ function classifySnapshot({
         pending_key: pendingKey,
         source_ids: event.source_ids,
         source_time: event.source_time,
-        evidence: truncateEvidence(`${eventId} matches multiple catalog contests: ${slugs.join(", ")}`, 200),
-        proposed_diffs: [{ path: "slug", values: slugs }],
+        evidence: truncateEvidence(
+          `${eventId} matches multiple catalog contests: ${match.ambiguousSlugs.join(", ")}`,
+          200,
+        ),
+        proposed_diffs: [{ path: "slug", values: match.ambiguousSlugs }],
         approval_required: true,
         approval_status: "not_applied",
         needs_ai_review: true,
@@ -950,17 +1180,33 @@ function classifySnapshot({
       pendingMeta[pendingKey] = { ...pendingEntry, firstSeenAt: pendingEntry.firstSeenAt || nowIso, lastSeenAt: nowIso };
       continue;
     }
-    if (slugs.length === 1) {
-      const slug = slugs[0];
-      if (slugCrossConflicts.has(slug)) continue;
+    if (match.matched && match.ambiguousSeason) {
+      if (event.blocked_only && !(pendingMeta[eventId]?.firstSeenAt || pendingMeta[`conflict:${eventId}`]?.firstSeenAt)) continue;
+      const targetSlugs = match.seasonIndices ? [match.slug] : [match.slug];
+      pushSuggestion({
+        event,
+        slug: match.slug,
+        targetSlugs,
+        kind: "append_season_suggestion",
+        reason: match.seasonReason || "no_unique_season_target",
+        evidence:
+          `${eventId} matched ${match.slug} but no unique season target (${match.seasonReason || "ambiguous"}); ` +
+          "manual review should append/reschedule the intended season without overwriting existing IDs",
+      });
+      continue;
+    }
+    if (match.matched && match.slug && Number.isInteger(match.targetIndex)) {
+      if (crossConflictEventIds.has(eventId)) continue;
+      const slug = match.slug;
       const contest = contestBySlug.get(slug);
-      const diff = diffEventAgainstContest(contest, event);
+      const diff = diffEventAgainstContest(contest, event, match.targetIndex);
       if (diff.diffs.length > 0) {
         const pendingKey = eventId;
         const pendingEntry = pendingMeta[pendingKey] || {};
         output.changed.push({
           status: "changed",
           slug,
+          season_index: match.targetIndex,
           event_id: eventId,
           pending_key: pendingKey,
           source_ids: event.source_ids,
@@ -981,37 +1227,215 @@ function classifySnapshot({
           last_seen_at: nowIso,
         });
         pendingMeta[pendingKey] = { ...pendingEntry, firstSeenAt: pendingEntry.firstSeenAt || nowIso, lastSeenAt: nowIso };
-      } else if (!event.blocked_only && output.fromCachedPreview) {
+      } else if (!event.blocked_only) {
         output.unchanged.push({
           status: "unchanged",
           slug,
+          season_index: match.targetIndex,
           event_id: eventId,
           source_ids: event.source_ids,
           source_time: event.source_time,
           evidence: event.evidence,
-          from_cached_preview: true,
-        });
-      } else if (!event.blocked_only && !output.fromCachedPreview) {
-        output.unchanged.push({
-          status: "unchanged",
-          slug,
-          event_id: eventId,
-          source_ids: event.source_ids,
-          source_time: event.source_time,
-          evidence: event.evidence,
+          from_cached_preview: Boolean(output.fromCachedPreview) || undefined,
           from_retained_snapshot: event.from_retained_snapshot,
         });
       }
       continue;
     }
-    // Unmatched observation -> new candidate.
+    if (match.matched) continue;
+
+    const aggregates = findPlatformAggregates(contests, event);
+    if (aggregates.length > 0) {
+      if (event.blocked_only && !(pendingMeta[eventId]?.firstSeenAt || pendingMeta[`conflict:${eventId}`]?.firstSeenAt)) continue;
+      pushSuggestion({
+        event,
+        slug: aggregates.length === 1 ? aggregates[0].slug : null,
+        targetSlugs: aggregates.map((contest) => contest.slug).sort(),
+        kind: "append_season_suggestion",
+        reason: "periodic_platform_without_native_event_id_or_link",
+        evidence:
+          `${eventId} has no native event_id or trusted link match; suggest manual append to periodic platform record ` +
+          `${aggregates.map((contest) => contest.slug).join(", ")} instead of creating a duplicate contest`,
+      });
+      continue;
+    }
+
+    if (event.blocked_only && !pendingMeta[eventId]?.firstSeenAt) continue;
     const pendingKey = eventId;
     const pendingEntry = pendingMeta[pendingKey] || {};
-    const candidate = newCandidateFromEvent(event, contestSlugSet, nowIso, pendingEntry);
+    const candidate = newCandidateFromEvent(event, usedSlugs, nowIso, pendingEntry);
+    if (!candidate) {
+      const conflictKey = `conflict:${eventId}`;
+      const conflictEntry = pendingMeta[conflictKey] || {};
+      output.conflict.push({
+        status: "conflict",
+        field: "slug",
+        slug: null,
+        event_id: eventId,
+        pending_key: conflictKey,
+        source_ids: event.source_ids,
+        source_time: event.source_time,
+        evidence: truncateEvidence(`${eventId} could not allocate a unique candidate slug`, 180),
+        proposed_diffs: [],
+        approval_required: true,
+        approval_status: "not_applied",
+        needs_ai_review: true,
+        first_seen_at: conflictEntry.firstSeenAt || nowIso,
+        last_seen_at: nowIso,
+      });
+      pendingMeta[conflictKey] = { ...conflictEntry, firstSeenAt: conflictEntry.firstSeenAt || nowIso, lastSeenAt: nowIso };
+      continue;
+    }
     candidate.pending_key = pendingKey;
     output.new.push(candidate);
     pendingMeta[pendingKey] = { ...pendingEntry, firstSeenAt: candidate.first_seen_at, lastSeenAt: nowIso };
   }
+}
+
+function selectionScore(entry, contestBySlug, nowMs) {
+  let high = 0;
+  let prize = 0;
+  let dateMs = Number.POSITIVE_INFINITY;
+  const today = shanghaiDayIndex(nowMs);
+  const contest = entry.slug ? contestBySlug.get(entry.slug) : null;
+  if (contest) {
+    if (contestIsUrgentOrPeriodic(contest, nowMs)) high = 1;
+    if (Number.isFinite(contest.prize_usd)) prize = Math.max(prize, contest.prize_usd);
+    for (const season of contest.season) {
+      for (const date of [season.start, season.end]) {
+        const day = dateToDayIndex(date);
+        if (day !== null) {
+          if (Math.abs(day - today) <= 7) high = 1;
+          dateMs = Math.min(dateMs, Date.parse(`${date}T00:00:00Z`));
+        }
+      }
+    }
+  }
+  const proposed = entry.proposed;
+  if (proposed) {
+    if (Number.isFinite(proposed.prize_usd)) prize = Math.max(prize, proposed.prize_usd);
+    for (const season of proposed.season || []) {
+      for (const date of [season.start, season.end]) {
+        const day = dateToDayIndex(date);
+        if (day !== null) {
+          if (Math.abs(day - today) <= 7) high = 1;
+          dateMs = Math.min(dateMs, Date.parse(`${date}T00:00:00Z`));
+        }
+      }
+    }
+  }
+  return {
+    high,
+    isNew: entry.status === "new" ? 1 : 0,
+    prize,
+    dateMs,
+    id: entry.event_id || entry.slug || "",
+  };
+}
+
+function applyObservationCapacity({
+  output,
+  contests,
+  allSources,
+  outcomes,
+  state,
+  priorPendingKeys,
+  maxItems,
+  nowMs,
+  planOnly,
+}) {
+  const contestBySlug = new Map(contests.map((contest) => [contest.slug, contest]));
+  const nonOfficialIds = new Set(
+    allSources
+      .filter((source) => source.kind !== "official" && !source.unsupportedReason)
+      .map((source) => source.id),
+  );
+  const kept = { new: [], unchanged: [] };
+  const groups = new Map();
+  const droppedPending = [];
+  for (const type of ["new", "unchanged"]) {
+    for (const entry of output[type]) {
+      const entrySourceIds = (entry.source_ids || []).filter((id) => nonOfficialIds.has(id)).sort();
+      if (entrySourceIds.length === 0) {
+        kept[type].push(entry);
+        continue;
+      }
+      const healthyIds = entrySourceIds.filter((id) =>
+        ["ok", "not_modified"].includes(outcomes.get(id)?.status),
+      );
+      const priorPending = Boolean(entry.pending_key && priorPendingKeys.has(entry.pending_key));
+      if (healthyIds.length === 0) {
+        if (priorPending) {
+          kept[type].push(entry);
+        }
+        continue;
+      }
+      const sourceId = healthyIds[0];
+      if (!groups.has(sourceId)) groups.set(sourceId, []);
+      groups.get(sourceId).push({ type, entry, priorPending });
+    }
+  }
+  for (const [sourceId, items] of groups.entries()) {
+    const sorted = [...items].sort((a, b) => {
+      const sa = selectionScore(a.entry, contestBySlug, nowMs);
+      const sb = selectionScore(b.entry, contestBySlug, nowMs);
+      if (sa.high !== sb.high) return sb.high - sa.high;
+      if (sa.isNew !== sb.isNew) return sb.isNew - sa.isNew;
+      if (sa.prize !== sb.prize) return sb.prize - sa.prize;
+      if (sa.dateMs !== sb.dateMs) return sa.dateMs - sb.dateMs;
+      return sa.id.localeCompare(sb.id);
+    });
+    const storedEntry = state.sources[sourceId];
+    const cursor = storedEntry?.selection_cursor
+      ? ((Number(storedEntry.selection_cursor) % sorted.length) + sorted.length) % sorted.length
+      : 0;
+    const budget = maxItems;
+    const selectedIndexes = new Set();
+    let nextCursor = 0;
+    if (sorted.length <= budget) {
+      for (let index = 0; index < sorted.length; index += 1) selectedIndexes.add(index);
+      nextCursor = 0;
+    } else {
+      for (let offset = 0; offset < budget; offset += 1) {
+        selectedIndexes.add((cursor + offset) % sorted.length);
+      }
+      nextCursor = (cursor + budget) % sorted.length;
+    }
+    if (!planOnly && storedEntry) {
+      storedEntry.selection_cursor = nextCursor;
+    }
+    const dropped = [];
+    sorted.forEach((item, index) => {
+      if (selectedIndexes.has(index)) {
+        kept[item.type].push(item.entry);
+      } else {
+        dropped.push(item);
+        if (item.priorPending) droppedPending.push(item.entry);
+      }
+    });
+    if (dropped.length > 0) {
+      const droppedPendingCount = dropped.filter((item) => item.priorPending).length;
+      output.skipped.push({
+        kind: "observation",
+        source_id: sourceId,
+        reason: "item_cap",
+        count: dropped.length,
+        total: sorted.length,
+        selected: sorted.length - dropped.length,
+        rotated: true,
+        max_items: budget,
+        pending_deferred: droppedPendingCount,
+        sample_event_ids: dropped
+          .slice(0, 5)
+          .map((item) => item.entry.event_id || item.entry.slug)
+          .filter(Boolean),
+        needs_ai_review: false,
+      });
+    }
+  }
+  output.new = kept.new;
+  output.unchanged = kept.unchanged;
+  return { droppedPending };
 }
 
 function summarize({
@@ -1028,6 +1452,7 @@ function summarize({
     ...output.new,
     ...output.conflict,
     ...output.blocked,
+    ...output.skipped,
   ].filter((item) => item.needs_ai_review).length;
   return {
     sources_total: sources.length,
@@ -1145,6 +1570,8 @@ export async function runPatrol(options = {}) {
         source_id: item.source.id,
         url: item.source.url,
         priority: item.priority,
+        cadence: item.cadence,
+        cadence_reason: item.cadence_reason,
         reason: item.reason,
         invalidated_cache: item.invalidated,
       })),
@@ -1180,6 +1607,8 @@ export async function runPatrol(options = {}) {
           url: item.source.url,
           status: "planned",
           priority: item.priority,
+          cadence: item.cadence,
+          cadence_reason: item.cadence_reason,
           reason: item.reason,
           fetched: false,
           requests: 0,
@@ -1204,6 +1633,8 @@ export async function runPatrol(options = {}) {
           url: item.url,
           status: "skipped",
           reason: item.reason,
+          cadence: item.cadence || null,
+          manual_review: Boolean(item.manual_review),
           retry_at: item.retry_at || null,
           next_due_at: item.next_due_at || null,
           fetched: false,
@@ -1216,9 +1647,16 @@ export async function runPatrol(options = {}) {
       const fetched = await mapLimit(plan.due, concurrency, async (item) => {
         const source = item.source;
         const existingEntry = plan.entries.get(source.id)?.entry || null;
-        const entry = existingEntry ? { ...existingEntry } : null;
+        let entry = existingEntry ? { ...existingEntry } : null;
+        const dynamicUrlChanged = Boolean(
+          source.dynamicUrl && entry && entry.url && entry.url !== source.url,
+        );
+        if (dynamicUrlChanged) {
+          // Rolling API query windows must not reuse validators from a previous URL.
+          entry = { ...entry, url: source.url, etag: null, lastModified: null };
+        }
         const validators =
-          entry && (entry.etag || entry.lastModified)
+          entry && !dynamicUrlChanged && (entry.etag || entry.lastModified)
             ? { etag: entry.etag, lastModified: entry.lastModified }
             : null;
         const requestHeaders = { accept: source.accept || "*/*" };
@@ -1275,6 +1713,7 @@ export async function runPatrol(options = {}) {
                 url: source.url,
                 configVersion: source.configVersion,
               }),
+              url: source.url,
               ...failure,
               checkedAt: nowIso,
               httpStatus: 304,
@@ -1299,6 +1738,7 @@ export async function runPatrol(options = {}) {
           } else {
             nextEntry = {
               ...entry,
+              url: source.url,
               ...clearFailureUpdate(),
               checkedAt: nowIso,
               fetchedAt: nowIso,
@@ -1325,7 +1765,6 @@ export async function runPatrol(options = {}) {
             contest: source.kind === "official"
               ? contests.find((contest) => contest.slug === source.slug)
               : null,
-            maxItems,
           });
           if (!parsed.ok) {
             const failure = computeFailureUpdate(
@@ -1344,6 +1783,7 @@ export async function runPatrol(options = {}) {
                 url: source.url,
                 configVersion: source.configVersion,
               }),
+              url: source.url,
               ...failure,
               checkedAt: nowIso,
               httpStatus: result.status || 200,
@@ -1378,6 +1818,7 @@ export async function runPatrol(options = {}) {
             );
             nextEntry = {
               ...entry,
+              url: source.url,
               ...failure,
               checkedAt: nowIso,
               httpStatus: result.status || 200,
@@ -1471,6 +1912,7 @@ export async function runPatrol(options = {}) {
               pendingFromPrevious: false,
               uncertain: parsed.uncertain || [],
               skipped_items: parsed.skipped_items || [],
+              coverage: parsed.coverage || null,
               requests: sourceRequests,
               retries: sourceRetries,
               bytes: sourceBytes,
@@ -1493,6 +1935,7 @@ export async function runPatrol(options = {}) {
               url: source.url,
               configVersion: source.configVersion,
             }),
+            url: source.url,
             ...failure,
             checkedAt: nowIso,
             httpStatus: result.status || 0,
@@ -1532,6 +1975,9 @@ export async function runPatrol(options = {}) {
           fetched: true,
           mode: outcome.mode || "network",
           status: outcome.status,
+          priority: item.priority,
+          cadence: item.cadence,
+          cadence_reason: item.cadence_reason,
           http_status: outcome.httpStatus,
           requests: outcome.requests || 0,
           retries: outcome.retries || 0,
@@ -1545,7 +1991,20 @@ export async function runPatrol(options = {}) {
           etag: outcome.entry?.etag || null,
           last_modified: outcome.entry?.lastModified || null,
           digest: outcome.entry?.digest || null,
+          coverage: outcome.coverage || null,
+          coverage_complete: outcome.coverage ? outcome.coverage.complete : null,
         });
+        if (outcome.coverage && outcome.coverage.complete === false) {
+          output.skipped.push({
+            kind: "source",
+            source_id: source.id,
+            reason: "source_limit_reached",
+            limit: outcome.coverage.limit,
+            returned: outcome.coverage.returned,
+            uncovered: outcome.coverage.uncovered || "at_least_limit_returned",
+            needs_ai_review: true,
+          });
+        }
         if (outcome.status === "blocked") {
           output.blocked.push({
             status: "blocked",
@@ -1585,6 +2044,8 @@ export async function runPatrol(options = {}) {
           status: "skipped",
           reason: item.reason,
           priority: item.priority,
+          cadence: item.cadence || null,
+          manual_review: Boolean(item.manual_review),
           retry_at: item.retry_at || null,
           next_due_at: item.next_due_at || null,
           requests: 0,
@@ -1617,8 +2078,10 @@ export async function runPatrol(options = {}) {
     }
 
     output.fromCachedPreview = Boolean(planOnly);
+    const priorPending = state.pending && typeof state.pending === "object" ? state.pending : {};
+    const priorPendingKeys = new Set(Object.keys(priorPending));
     const pendingMeta = {};
-    for (const [key, value] of Object.entries(state.pending || {})) {
+    for (const [key, value] of Object.entries(priorPending)) {
       pendingMeta[key] = { ...value };
     }
     // Official sources are classified separately per source.
@@ -1646,16 +2109,57 @@ export async function runPatrol(options = {}) {
       skippedItems: output.skipped,
       pendingMeta,
     });
-
+    const capacity = applyObservationCapacity({
+      output,
+      contests,
+      allSources,
+      outcomes,
+      state,
+      priorPendingKeys,
+      maxItems,
+      nowMs,
+      planOnly,
+    });
+    const pendingReport = [];
+    const seenPending = new Set();
+    const droppedPendingSet = new Set(capacity.droppedPending);
+    for (const entry of [
+      ...output.changed,
+      ...output.conflict,
+      ...output.new,
+      ...capacity.droppedPending,
+    ]) {
+      if (entry.status === "unchanged") continue;
+      const key = entry.pending_key || entry.event_id || (entry.kind === "official" ? `official:${entry.slug}` : null);
+      if (!key || seenPending.has(key)) continue;
+      seenPending.add(key);
+      pendingReport.push({
+        pending_key: key,
+        status: entry.status,
+        kind: entry.kind || "feed",
+        slug: entry.slug || null,
+        event_id: entry.event_id || null,
+        source_ids: entry.source_ids || [],
+        first_seen_at: entry.first_seen_at || null,
+        last_seen_at: entry.last_seen_at || null,
+        evidence: truncateEvidence(entry.evidence || "", 160),
+        in_current_window: !droppedPendingSet.has(entry),
+      });
+    }
     const nextPending = {};
-    for (const entry of [...output.changed, ...output.new, ...output.conflict]) {
+    for (const entry of [
+      ...output.changed,
+      ...output.new,
+      ...output.conflict,
+      ...capacity.droppedPending,
+    ]) {
       const key = entry.pending_key || entry.event_id;
       if (!key) continue;
-      const stored = pendingMeta[key] || {};
+      const stored = pendingMeta[key] || priorPending[key] || {};
       nextPending[key] = {
         ...stored,
-        firstSeenAt: entry.first_seen_at,
-        lastSeenAt: entry.last_seen_at,
+        firstSeenAt: entry.first_seen_at || stored.firstSeenAt,
+        lastSeenAt: entry.last_seen_at || stored.lastSeenAt,
       };
     }
     state.pending = nextPending;
@@ -1697,6 +2201,7 @@ export async function runPatrol(options = {}) {
         max_sources: maxSources,
         max_items_per_source: maxItems,
         ttl_hours: ttlHours,
+        official_cadence: "shanghai_calendar_day_tiers: daily(periodic/no-date/±7d), every_2_days(8-30d), weekly(31d+)",
         retries_per_source: 1,
         backoff_hours: [24, 48, 72],
         stop_on_http_403_429: "72h",
@@ -1705,15 +2210,20 @@ export async function runPatrol(options = {}) {
       },
       input_digest: digestValue(contests),
       input_contests: contests.length,
-      summary: summarize({
-        sources: allSources,
-        sourceStatus,
-        output,
-        httpRequests,
-        retries,
-        bytes,
-        cacheInfo,
-      }),
+      summary: {
+        ...summarize({
+          sources: allSources,
+          sourceStatus,
+          output,
+          httpRequests,
+          retries,
+          bytes,
+          cacheInfo,
+        }),
+        pending: pendingReport.length,
+        pending_rotated: capacity.droppedPending.length,
+        incomplete_sources: sourceStatus.filter((item) => item.coverage_complete === false).length,
+      },
       due: output.due,
       skipped: output.skipped,
       changed: output.changed,
@@ -1721,6 +2231,39 @@ export async function runPatrol(options = {}) {
       conflict: output.conflict,
       blocked: output.blocked,
       unchanged: output.unchanged,
+      pending: pendingReport,
+      manual_verification: {
+        unsupported_http_official_sites: [
+          ...new Set([
+            ...contests
+              .filter((contest) => typeof contest.official_url === "string" && contest.official_url.startsWith("http://"))
+              .map((contest) => contest.slug),
+            ...allSources
+              .filter((source) => source.unsupportedReason === "unsupported_http_official")
+              .flatMap((source) => source.slugs || [source.slug])
+              .filter(Boolean),
+          ]),
+        ].sort(),
+        scope: [
+          "http:// official sites are not fetched; provide https or verify manually",
+          "JS-rendered/anti-bot/login/paywalled/region-restricted pages are blocked, never bypassed",
+          "Non-HTML official resources (PDF/images/video) and sites outside the trusted source registry require manual check",
+          "Uncertain times, parse failures, HTTP 403/429/5xx and empty-response guards keep the last trusted snapshot",
+          "Events without native event_id or unique trusted link match are never force-merged; append-season suggestions require manual review",
+          "Items omitted by item_cap rotation or source_limit_reached remain in cache/pending and need follow-up review",
+        ],
+      },
+      approval_flow: {
+        mode: "proposal_only",
+        applied: false,
+        human_approval_required: true,
+        old_values_included: "proposed_diffs[].current",
+        recheck_before_write: [
+          "review proposed_diffs current/proposed values and source_time evidence",
+          "re-verify changed dates/prizes on the official page or trusted source before applying",
+          "apply through the existing admin approval workflow; this CLI never writes contests or verified_at",
+        ],
+      },
       source_status: sourceStatus,
     };
     return report;

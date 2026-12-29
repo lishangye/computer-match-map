@@ -229,3 +229,82 @@ export function stripTags(html) {
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<[^>]+>/g, " ");
 }
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function shanghaiDayIndex(ms) {
+  return Math.floor((ms + SHANGHAI_OFFSET_MS) / DAY_MS);
+}
+
+export function shanghaiDayStartMs(dayIndex) {
+  return dayIndex * DAY_MS - SHANGHAI_OFFSET_MS;
+}
+
+export function dateToDayIndex(date) {
+  const strict = parseStrictDate(date);
+  if (!strict) return null;
+  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / DAY_MS;
+}
+
+export function validateEventId(value) {
+  if (typeof value !== "string" || value.length === 0) {
+    return { ok: false, error: "invalid_event_id" };
+  }
+  if (value.trim() !== value) return { ok: false, error: "invalid_event_id" };
+  let count = 0;
+  for (const char of value) {
+    const cp = char.codePointAt(0);
+    if (
+      cp <= 0x1f ||
+      (cp >= 0x7f && cp <= 0x9f) ||
+      (cp >= 0xd800 && cp <= 0xdfff) ||
+      (cp >= 0xfdd0 && cp <= 0xfdef) ||
+      (cp & 0xffff) === 0xfffe ||
+      (cp & 0xffff) === 0xffff
+    ) {
+      return { ok: false, error: "invalid_event_id" };
+    }
+    count += 1;
+    if (count > 200) return { ok: false, error: "event_id_too_long" };
+  }
+  if (count < 1) return { ok: false, error: "invalid_event_id" };
+  return { ok: true, value };
+}
+
+export function isValidEventId(value) {
+  return validateEventId(value).ok;
+}
+
+export function trustedPlatformEventId(rawUrl) {
+  if (typeof rawUrl !== "string") return null;
+  let url;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (host === "atcoder.jp") {
+    const match = /^\/contests\/([A-Za-z0-9._-]+)$/.exec(path);
+    if (match && isValidEventId(`atcoder:${match[1]}`)) return `atcoder:${match[1]}`;
+  }
+  if (host === "ctftime.org") {
+    const match = /^\/event\/(\d+)$/.exec(path);
+    if (match && isValidEventId(`ctftime:${match[1]}`)) return `ctftime:${match[1]}`;
+  }
+  return null;
+}
+
+export function extractUrls(text) {
+  if (typeof text !== "string") return [];
+  const matches = text.match(/https?:\/\/[^\s<>"'）)；，。]+/gi) || [];
+  const out = [];
+  for (const raw of matches) {
+    const cleaned = raw.replace(/[.,;:!?]+$/, "");
+    const canonical = canonicalUrl(cleaned);
+    if (canonical) out.push(canonical);
+  }
+  return [...new Set(out)];
+}

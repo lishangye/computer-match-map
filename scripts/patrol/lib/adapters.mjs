@@ -2,6 +2,7 @@ import {
   canonicalUrl,
   decodeHtmlEntities,
   digestValue,
+  isValidEventId,
   parseEnglishDate,
   parseOffsetDateTime,
   parseOffsetToShanghai,
@@ -11,7 +12,7 @@ import {
   truncateEvidence,
 } from "./util.mjs";
 
-export const SOURCE_CONFIG_VERSION = 1;
+export const SOURCE_CONFIG_VERSION = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const TRUSTED_SOURCES = [
@@ -41,12 +42,13 @@ export const TRUSTED_SOURCES = [
     kind: "ctftime",
     configVersion: SOURCE_CONFIG_VERSION,
     dynamicUrl: true,
+    queryLimit: 100,
     accept: "application/json",
     urlFor(nowMs) {
       const dayStart = Math.floor(nowMs / DAY_MS) * DAY_MS;
       const start = Math.floor((dayStart - DAY_MS) / 1000);
       const finish = Math.floor((dayStart + 30 * DAY_MS) / 1000);
-      return `https://ctftime.org/api/v1/events/?limit=5&start=${start}&finish=${finish}`;
+      return `https://ctftime.org/api/v1/events/?limit=100&start=${start}&finish=${finish}`;
     },
   },
 ];
@@ -66,6 +68,7 @@ export function buildSourceList({ nowMs, official = false, contests = [] }) {
         existing.slugs.push(contest.slug);
         continue;
       }
+      const isHttps = contest.official_url.startsWith("https://");
       const source = {
         id: `official:${contest.slug}`,
         url: contest.official_url,
@@ -75,6 +78,7 @@ export function buildSourceList({ nowMs, official = false, contests = [] }) {
         slug: contest.slug,
         slugs: [contest.slug],
         trusted: true,
+        ...(isHttps ? {} : { unsupportedReason: "unsupported_http_official" }),
       };
       seenUrls.set(contest.official_url, source);
       sources.push(source);
@@ -88,7 +92,7 @@ function tagText(block, tag) {
   return match ? decodeHtmlEntities(match[1]).trim() : "";
 }
 
-function parseRssHackathons(body, { sourceId, maxItems }) {
+function parseRssHackathons(body, { sourceId }) {
   const text = Buffer.isBuffer(body) ? body.toString("utf8") : String(body || "");
   if (!/<rss\b/i.test(text) || !/<channel\b/i.test(text)) {
     const looksHtml = /<!doctype html|<html\b/i.test(text);
@@ -119,6 +123,16 @@ function parseRssHackathons(body, { sourceId, maxItems }) {
       continue;
     }
     const eventId = `hackathontracker:${nativeId}`;
+    if (!isValidEventId(eventId)) {
+      uncertain.push({
+        event_id: null,
+        native_id: nativeId,
+        title,
+        reason: "invalid_event_id",
+        evidence: truncateEvidence(`${title} · guid=${nativeId}`, 160),
+      });
+      continue;
+    }
     const link = canonicalUrl(linkRaw);
     const closesMatch = /Closes\s+([A-Za-z]{3,9}\.?\s+\d{1,2},\s*\d{4})/i.exec(description);
     const closes = closesMatch ? parseEnglishDate(closesMatch[1]) : null;
@@ -167,28 +181,17 @@ function parseRssHackathons(body, { sourceId, maxItems }) {
       source_time: sourceTime,
     });
   }
-  const capped = observations.slice(0, maxItems);
-  const cappedUncertain = uncertain.slice(0, maxItems);
-  const skippedItems = [];
-  if (observations.length > maxItems || uncertain.length > maxItems) {
-    const extra = observations.slice(maxItems).concat(uncertain.slice(maxItems));
-    skippedItems.push({
-      reason: "item_cap",
-      count: extra.length,
-      sample_event_ids: extra.slice(0, 5).map((item) => item.event_id).filter(Boolean),
-    });
-  }
   return {
     ok: true,
-    observations: capped,
-    uncertain: cappedUncertain,
-    skipped_items: skippedItems,
+    observations,
+    uncertain,
+    skipped_items: [],
     item_count: itemBlocks.length,
-    digest: digestValue(capped.map((item) => ({ event_id: item.event_id, fields: item.fields, url: item.url }))),
+    digest: digestValue(observations.map((item) => ({ event_id: item.event_id, fields: item.fields, url: item.url }))),
   };
 }
 
-function parseAtCoder(body, { sourceId, maxItems }) {
+function parseAtCoder(body, { sourceId }) {
   const html = Buffer.isBuffer(body) ? body.toString("utf8") : String(body || "");
   const startIndex = html.search(/id=["']contest-table-upcoming["']/i);
   if (startIndex < 0) {
@@ -213,6 +216,16 @@ function parseAtCoder(body, { sourceId, maxItems }) {
     const nativeId = linkMatch[1];
     const title = decodeHtmlEntities(stripTags(linkMatch[2])).replace(/\s+/g, " ").trim();
     const eventId = `atcoder:${nativeId}`;
+    if (!isValidEventId(eventId)) {
+      uncertain.push({
+        event_id: null,
+        native_id: nativeId,
+        title: title || null,
+        reason: "invalid_event_id",
+        evidence: truncateEvidence(`${title} · ${nativeId}`, 160),
+      });
+      continue;
+    }
     const timeMatch = /<time\b[^>]*>([\s\S]*?)<\/time>/i.exec(row);
     const rawTime = timeMatch ? decodeHtmlEntities(stripTags(timeMatch[1])).trim() : "";
     const start = parseOffsetToShanghai(rawTime);
@@ -277,28 +290,17 @@ function parseAtCoder(body, { sourceId, maxItems }) {
       evidence: "AtCoder upcoming table had no parseable rows",
     };
   }
-  const capped = observations.slice(0, maxItems);
-  const cappedUncertain = uncertain.slice(0, maxItems);
-  const skippedItems = [];
-  if (observations.length > maxItems || uncertain.length > maxItems) {
-    const extra = observations.slice(maxItems).concat(uncertain.slice(maxItems));
-    skippedItems.push({
-      reason: "item_cap",
-      count: extra.length,
-      sample_event_ids: extra.slice(0, 5).map((item) => item.event_id).filter(Boolean),
-    });
-  }
   return {
     ok: true,
-    observations: capped,
-    uncertain: cappedUncertain,
-    skipped_items: skippedItems,
+    observations,
+    uncertain,
+    skipped_items: [],
     item_count: rows.length,
-    digest: digestValue(capped.map((item) => ({ event_id: item.event_id, fields: item.fields }))),
+    digest: digestValue(observations.map((item) => ({ event_id: item.event_id, fields: item.fields }))),
   };
 }
 
-function parseCtftime(body, { sourceId, maxItems }) {
+function parseCtftime(body, { sourceId, queryLimit }) {
   const text = Buffer.isBuffer(body) ? body.toString("utf8") : String(body || "");
   let data;
   try {
@@ -330,6 +332,16 @@ function parseCtftime(body, { sourceId, maxItems }) {
       continue;
     }
     const eventId = `ctftime:${id}`;
+    if (!isValidEventId(eventId)) {
+      uncertain.push({
+        event_id: null,
+        native_id: String(id),
+        title,
+        reason: "invalid_event_id",
+        evidence: truncateEvidence(`${title} · id=${id}`, 160),
+      });
+      continue;
+    }
     const start = parseOffsetToShanghai(event.start);
     const end = parseOffsetToShanghai(event.finish);
     if (!start || !end || end.utc < start.utc) {
@@ -370,24 +382,23 @@ function parseCtftime(body, { sourceId, maxItems }) {
       source_time: typeof event.start === "string" ? event.start : null,
     });
   }
-  const capped = observations.slice(0, maxItems);
-  const cappedUncertain = uncertain.slice(0, maxItems);
-  const skippedItems = [];
-  if (observations.length > maxItems || uncertain.length > maxItems) {
-    const extra = observations.slice(maxItems).concat(uncertain.slice(maxItems));
-    skippedItems.push({
-      reason: "item_cap",
-      count: extra.length,
-      sample_event_ids: extra.slice(0, 5).map((item) => item.event_id).filter(Boolean),
-    });
-  }
+  const limit = Number(queryLimit) > 0 ? Number(queryLimit) : null;
+  const coverage = limit
+    ? {
+        limit,
+        returned: data.length,
+        complete: data.length < limit,
+        uncovered: data.length < limit ? null : "at_least_limit_returned",
+      }
+    : null;
   return {
     ok: true,
-    observations: capped,
-    uncertain: cappedUncertain,
-    skipped_items: skippedItems,
+    observations,
+    uncertain,
+    skipped_items: [],
     item_count: data.length,
-    digest: digestValue(capped.map((item) => ({ event_id: item.event_id, fields: item.fields }))),
+    coverage,
+    digest: digestValue(observations.map((item) => ({ event_id: item.event_id, fields: item.fields }))),
   };
 }
 
@@ -473,16 +484,16 @@ function parseOfficial(body, { source, contest, headers }) {
   };
 }
 
-export function parseSourcePayload(source, body, { headers = {}, contest = null, maxItems = 10 } = {}) {
+export function parseSourcePayload(source, body, { headers = {}, contest = null } = {}) {
   try {
     if (source.kind === "hackathon-rss") {
-      return parseRssHackathons(body, { sourceId: source.id, maxItems });
+      return parseRssHackathons(body, { sourceId: source.id });
     }
     if (source.kind === "atcoder") {
-      return parseAtCoder(body, { sourceId: source.id, maxItems });
+      return parseAtCoder(body, { sourceId: source.id });
     }
     if (source.kind === "ctftime") {
-      return parseCtftime(body, { sourceId: source.id, maxItems });
+      return parseCtftime(body, { sourceId: source.id, queryLimit: source.queryLimit });
     }
     if (source.kind === "official") {
       return parseOfficial(body, { source, contest, headers });

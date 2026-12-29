@@ -136,7 +136,7 @@ describe("patrol input validation and sanitization", () => {
     assert.equal(sanitized.length, 1);
     assert.equal(sanitized[0].slug, "demo-contest");
     assert.equal("unknown_field" in sanitized[0], false);
-    assert.equal("note_en" in sanitized[0].season[0], false);
+    assert.equal(sanitized[0].season[0].note_en, "ignored");
 
     const wrapped = sanitizeInput({ contests: [baseInput({ slug: "wrapped" })] });
     assert.equal(wrapped[0].slug, "wrapped");
@@ -397,7 +397,7 @@ describe("patrol timezone, dates and source adapters", () => {
     assert.equal(page.official.source_time, "Mon, 28 Dec 2026 22:00:00 GMT");
 
     const atcoder = TRUSTED_SOURCES.find((item) => item.id === "atcoder-upcoming");
-    const capped = parseSourcePayload(
+    const full = parseSourcePayload(
       atcoder,
       Buffer.from(
         atCoderHtml([
@@ -405,11 +405,10 @@ describe("patrol timezone, dates and source adapters", () => {
           { id: "abc2", time: "2027-01-03 21:00:00+0900" },
         ]),
       ),
-      { maxItems: 1 },
+      {},
     );
-    assert.equal(capped.observations.length, 1);
-    assert.equal(capped.skipped_items[0].reason, "item_cap");
-    assert.equal(capped.skipped_items[0].count, 1);
+    assert.equal(full.observations.length, 2);
+    assert.deepEqual(full.skipped_items, []);
 
     const atcoderShell = parseSourcePayload(atcoder, Buffer.from("<html><noscript>Please enable JavaScript</noscript></html>"), {});
     assert.equal(atcoderShell.ok, false);
@@ -1592,5 +1591,669 @@ describe("patrol CLI offline and error handling", () => {
     const capped = await fetchFixture(source, { headers: {}, maxBytes: 3 });
     assert.equal(capped.ok, false);
     assert.equal(capped.reason, "response_too_large");
+  });
+});
+
+describe("patrol review follow-ups: cadence, fairness, CTFtime limits and matching", () => {
+  it("uses Shanghai calendar-day cadence tiers for official pages", async () => {
+    const dir = await freshDir("cadence-fixture");
+    const cacheDir = await freshDir("cadence-cache");
+    const contests = [
+      {
+        slug: "daily-demo",
+        name_zh: "每日示例",
+        periodic: true,
+        official_url: "https://demo.example/daily-demo",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-06-01", end: "2027-06-01" }],
+      },
+      {
+        slug: "every2-demo",
+        name_zh: "隔日示例",
+        periodic: false,
+        official_url: "https://demo.example/every2-demo",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-01-13", end: "2027-01-13" }],
+      },
+      {
+        slug: "weekly-demo",
+        name_zh: "每周示例",
+        periodic: false,
+        official_url: "https://demo.example/weekly-demo",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-02-12", end: "2027-02-12" }],
+      },
+      {
+        slug: "recent-demo",
+        name_zh: "刚过期示例",
+        periodic: false,
+        official_url: "https://demo.example/recent-demo",
+        extra_links: [],
+        season: [{ year: 2026, phase: "contest", start: "2026-12-25", end: "2026-12-26" }],
+      },
+      {
+        slug: "nodate-demo",
+        name_zh: "无日期示例",
+        periodic: false,
+        official_url: "https://demo.example/nodate-demo",
+        extra_links: [],
+        season: [],
+      },
+    ];
+    for (const contest of contests) {
+      const dates = contest.season.length
+        ? `Contest dates: ${contest.season[0].start} to ${contest.season[0].end}.`
+        : "Dates will be announced later.";
+      await writeFixture(
+        dir,
+        `official:${contest.slug}`,
+        officialHtml(contest.name_zh, `${dates} Registration and schedule details for participants.`),
+        { contentType: "text/html" },
+      );
+    }
+    const sourceIds = contests.map((contest) => `official:${contest.slug}`);
+    const run1 = await runPatrol({
+      input: contests,
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: sourceIds,
+      now: "2026-12-29T00:35:00Z",
+    });
+    assert.equal(run1.summary.http_requests, 5);
+    assert.equal(run1.due.length, 5);
+    const run2 = await runPatrol({
+      input: contests,
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: sourceIds,
+      now: "2026-12-30T00:30:00Z",
+    });
+    assert.deepEqual(
+      run2.due.map((item) => item.source_id),
+      ["official:daily-demo", "official:nodate-demo", "official:recent-demo"],
+    );
+    assert.equal(run2.summary.http_requests, 3);
+    const skippedBySource = Object.fromEntries(
+      run2.skipped.filter((item) => item.kind === "source").map((item) => [item.source_id, item]),
+    );
+    assert.equal(skippedBySource["official:every2-demo"].cadence, "every_2_days");
+    assert.equal(skippedBySource["official:every2-demo"].next_due_at, "2026-12-30T16:00:00.000Z");
+    assert.equal(skippedBySource["official:weekly-demo"].cadence, "weekly");
+    assert.equal(skippedBySource["official:weekly-demo"].next_due_at, "2027-01-04T16:00:00.000Z");
+
+    const run3 = await runPatrol({
+      input: contests,
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: sourceIds,
+      now: "2026-12-31T00:30:00Z",
+    });
+    assert.ok(run3.due.some((item) => item.source_id === "official:every2-demo"));
+    assert.ok(run3.skipped.some((item) => item.source_id === "official:weekly-demo" && item.reason === "fresh"));
+
+    const run4 = await runPatrol({
+      input: contests,
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: sourceIds,
+      now: "2027-01-05T00:30:00Z",
+    });
+    assert.ok(run4.due.some((item) => item.source_id === "official:weekly-demo"));
+  });
+
+  it("reads full RSS, selects high-prize tail and rotates capped observations without starvation", async () => {
+    const dir = await freshDir("fairness-fixture");
+    const cacheDir = await freshDir("fairness-cache");
+    const items = Array.from({ length: 60 }, (_, index) => ({
+      title: `Hack ${index}`,
+      link: `https://example.org/hack-${index}`,
+      guid: `devpost:item-${index}`,
+      description:
+        index === 59
+          ? "$999,999 in prizes · Closes Jan 17, 2027"
+          : "$100 in prizes · Closes Jan 17, 2027",
+    }));
+    await writeFixture(dir, "hackathon-tracker-new", rssXml(items), {
+      contentType: "application/xml",
+      etag: '"fairness-v1"',
+    });
+    const run1 = await runPatrol({
+      input: [baseInput()],
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["hackathon-tracker-new"],
+      maxItems: 10,
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(run1.summary.new, 10);
+    const ids1 = new Set(run1.new.map((item) => item.event_id));
+    assert.ok(ids1.has("hackathontracker:devpost:item-59"));
+    const cap1 = run1.skipped.find((item) => item.reason === "item_cap");
+    assert.equal(cap1.count, 50);
+    assert.equal(cap1.total, 60);
+    assert.equal(cap1.selected, 10);
+    const state1 = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    assert.equal(
+      Object.keys(state1.sources["hackathon-tracker-new"].snapshot.observations).length,
+      60,
+    );
+
+    const run2 = await runPatrol({
+      input: [baseInput()],
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["hackathon-tracker-new"],
+      maxItems: 10,
+      force: true,
+      now: "2026-12-29T10:05:00Z",
+    });
+    assert.equal(run2.summary.sources_not_modified, 1);
+    assert.equal(run2.summary.new, 10);
+    const ids2 = new Set(run2.new.map((item) => item.event_id));
+    assert.equal([...ids1].some((id) => ids2.has(id)), false);
+    assert.equal(new Set([...ids1, ...ids2]).size, 20);
+    assert.ok(run2.pending.some((item) => ids1.has(item.event_id) && item.in_current_window === false));
+    assert.equal(run2.summary.pending_rotated, 10);
+    const state2 = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    assert.equal(Object.keys(state2.pending).length, 20);
+    assert.equal(state2.sources["hackathon-tracker-new"].selection_cursor, 20);
+  });
+
+  it("flags CTFtime limit coverage instead of silently dropping events", async () => {
+    const source = TRUSTED_SOURCES.find((item) => item.id === "ctftime-events");
+    const url = source.urlFor(Date.parse("2026-12-29T10:00:00Z"));
+    assert.match(url, /limit=100/);
+    const events = Array.from({ length: 100 }, (_, index) => ({
+      id: 1000 + index,
+      title: `CTF ${index}`,
+      ctftime_url: `https://ctftime.org/event/${1000 + index}/`,
+      start: "2027-01-02T00:00:00+00:00",
+      finish: "2027-01-03T00:00:00+00:00",
+    }));
+    const parsed = parseSourcePayload(source, Buffer.from(JSON.stringify(events)), {});
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.coverage.complete, false);
+    assert.equal(parsed.coverage.limit, 100);
+    assert.equal(parsed.observations.length, 100);
+
+    const dir = await freshDir("coverage-fixture");
+    const cacheDir = await freshDir("coverage-cache");
+    await writeFixture(dir, "ctftime-events", JSON.stringify(events), { contentType: "application/json" });
+    const report = await runPatrol({
+      input: [baseInput()],
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["ctftime-events"],
+      maxItems: 200,
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.new, 100);
+    assert.equal(report.summary.incomplete_sources, 1);
+    assert.ok(report.skipped.some((item) => item.reason === "source_limit_reached" && item.needs_ai_review === true));
+    const status = report.source_status.find((item) => item.source_id === "ctftime-events");
+    assert.equal(status.coverage_complete, false);
+    assert.equal(status.coverage.limit, 100);
+  });
+
+  it("does not reuse CTFtime conditional headers after rolling URL change and respects interval", async () => {
+    const dir = await freshDir("rolling-fixture");
+    const cacheDir = await freshDir("rolling-cache");
+    const events = [
+      {
+        id: 5555,
+        title: "Rolling Window CTF",
+        ctftime_url: "https://ctftime.org/event/5555/",
+        start: "2027-01-02T00:00:00+00:00",
+        finish: "2027-01-03T00:00:00+00:00",
+      },
+    ];
+    await writeFixture(dir, "ctftime-events", JSON.stringify(events), {
+      contentType: "application/json",
+      etag: '"ctf-v1"',
+    });
+    const run1 = await runPatrol({
+      input: [baseInput()],
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["ctftime-events"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(run1.source_status[0].http_status, 200);
+    const state1 = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    const url1 = state1.sources["ctftime-events"].url;
+
+    const sameDay = await runPatrol({
+      input: [baseInput()],
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["ctftime-events"],
+      now: "2026-12-29T11:00:00Z",
+    });
+    assert.equal(sameDay.summary.http_requests, 0);
+    assert.equal(sameDay.skipped[0].reason, "fresh");
+
+    const nextDay = await runPatrol({
+      input: [baseInput()],
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["ctftime-events"],
+      now: "2026-12-30T10:00:00Z",
+    });
+    assert.equal(nextDay.summary.http_requests, 1);
+    assert.equal(nextDay.source_status[0].http_status, 200);
+    assert.notEqual(nextDay.source_status[0].status, "not_modified");
+    const state2 = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    assert.notEqual(state2.sources["ctftime-events"].url, url1);
+
+    const sameDayAgain = await runPatrol({
+      input: [baseInput()],
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["ctftime-events"],
+      now: "2026-12-30T11:00:00Z",
+    });
+    assert.equal(sameDayAgain.summary.http_requests, 0);
+    assert.equal(sameDayAgain.skipped[0].reason, "fresh");
+  });
+
+  it("reports unsupported http official sites and manual verification scope without fetching", async () => {
+    const cacheDir = await freshDir("http-official-cache");
+    const input = [
+      {
+        slug: "http-demo",
+        name_zh: "HTTP 官网示例",
+        periodic: false,
+        official_url: "http://example.org/contest",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-01-02", end: "2027-01-02" }],
+      },
+    ];
+    for (const force of [false, true]) {
+      const report = await runPatrol({
+        input,
+        cacheDir,
+        official: true,
+        sources: ["official:http-demo"],
+        force,
+        now: "2026-12-29T10:00:00Z",
+      });
+      assert.equal(report.summary.http_requests, 0);
+      assert.equal(report.summary.sources_blocked, 0);
+      const skipped = report.skipped.find((item) => item.kind === "source");
+      assert.equal(skipped.reason, "unsupported_http_official");
+      assert.equal(skipped.manual_review, true);
+      assert.deepEqual(report.manual_verification.unsupported_http_official_sites, ["http-demo"]);
+      assert.ok(report.manual_verification.scope.some((line) => line.includes("http:// official sites")));
+      assert.equal(report.source_status[0].status, "skipped");
+      assert.equal(report.source_status[0].manual_review, true);
+    }
+  });
+
+  it("validates event_id strictly without truncation and rejects invalid Unicode/control chars", () => {
+    const longOk = "a".repeat(200);
+    const ok = sanitizeInput({
+      slug: "event-id-demo",
+      name_zh: "事件 ID 示例",
+      season: [
+        {
+          phase: "contest",
+          start: "2027-01-02",
+          end: "2027-01-02",
+          event_id: longOk,
+        },
+        {
+          phase: "contest",
+          start: "2027-02-02",
+          end: "2027-02-02",
+          event_id: "中文:比赛-2027",
+        },
+      ],
+    });
+    assert.equal(ok[0].season[0].event_id, longOk);
+    assert.equal(ok[0].season[1].event_id, "中文:比赛-2027");
+    for (const bad of ["a".repeat(201), "bad\nid", "bad\u0001id", "bad\ud800id", "x\ufdd0", " spaced "]) {
+      assert.throws(
+        () =>
+          sanitizeInput({
+            slug: "bad-event-id",
+            name_zh: "非法 ID",
+            season: [
+              { phase: "contest", start: "2027-01-02", end: "2027-01-02", event_id: bad },
+            ],
+          }),
+        (error) => error.details.some((item) => item.field.includes("event_id")),
+        `expected event_id rejection for ${JSON.stringify(bad)}`,
+      );
+    }
+    const source = TRUSTED_SOURCES.find((item) => item.id === "hackathon-tracker-new");
+    const invalidXml = `<rss version="2.0"><channel><item><title>Bad ID</title><link>https://example.org/x</link><guid>bad\u0001id</guid><description>Closes Jan 10, 2027</description></item></channel></rss>`;
+    const parsed = parseSourcePayload(source, Buffer.from(invalidXml), {});
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.observations.length, 0);
+    assert.equal(parsed.uncertain[0].reason, "invalid_event_id");
+  });
+
+  it("bounds slug collision increments and handles long titles deterministically", async () => {
+    const dir = await freshDir("slug-fixture");
+    const cacheDir = await freshDir("slug-cache");
+    const title = "Duplicate Base";
+    const base = slugifyTitle(title, "hackathontracker:devpost:dup");
+    const longTitle = "Long Title ".repeat(300);
+    await writeFixture(
+      dir,
+      "hackathon-tracker-new",
+      rssXml([
+        {
+          title,
+          link: "https://example.org/dup",
+          guid: "devpost:dup",
+          description: "Closes Jan 10, 2027",
+        },
+        {
+          title: longTitle,
+          link: "https://example.org/long",
+          guid: "devpost:long",
+          description: "Closes Jan 11, 2027",
+        },
+      ]),
+      { contentType: "application/xml" },
+    );
+    const input = [
+      {
+        slug: base,
+        name_zh: "占用 slug",
+        periodic: false,
+        official_url: "https://example.org/occupied",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-01-15", end: "2027-01-15" }],
+      },
+    ];
+    const report = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["hackathon-tracker-new"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.new, 2);
+    const dup = report.new.find((item) => item.event_id === "hackathontracker:devpost:dup");
+    assert.ok(dup);
+    assert.equal(dup.slug.startsWith(`${base}-`), true);
+    assert.notEqual(dup.slug, base);
+    assert.match(dup.slug, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  });
+
+  it("matches ABC491 via trusted season link without duplicate conflict and keeps original time", async () => {
+    const dir = await freshDir("abc491-fixture");
+    const cacheDir = await freshDir("abc491-cache");
+    await writeFixture(
+      dir,
+      "atcoder-upcoming",
+      atCoderHtml([
+        { id: "abc491", time: "2027-01-02 21:00:00+0900", duration: "01:40" },
+        { id: "abc999", time: "2027-02-02 21:00:00+0900", duration: "01:40" },
+      ]),
+      { contentType: "text/html" },
+    );
+    const input = [
+      {
+        slug: "atcoder",
+        name_zh: "AtCoder 比赛",
+        periodic: true,
+        official_url: "https://atcoder.jp/contests/",
+        extra_links: [],
+        season: [
+          {
+            year: 2026,
+            phase: "contest",
+            start: "2026-12-24",
+            end: "2026-12-24",
+            start_time: "19:00",
+            end_time: "20:00",
+            note_zh: "AWC0229 https://atcoder.jp/contests/awc0229",
+          },
+          {
+            year: 2027,
+            phase: "contest",
+            start: "2027-01-02",
+            end: "2027-01-02",
+            start_time: "20:00",
+            end_time: "21:40",
+            note_zh: "ABC491（来源：AtCoder 官方赛程页，CST）https://atcoder.jp/contests/abc491",
+          },
+        ],
+      },
+    ];
+    const snapshot = structuredClone(input);
+    const report = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["atcoder-upcoming"],
+      now: "2026-12-29T10:01:01Z",
+    });
+    assert.equal(report.summary.new, 0);
+    assert.equal(report.summary.changed, 0);
+    assert.equal(report.summary.conflict, 1);
+    assert.equal(report.summary.unchanged, 1);
+    const unchanged = report.unchanged[0];
+    assert.equal(unchanged.slug, "atcoder");
+    assert.equal(unchanged.event_id, "atcoder:abc491");
+    assert.equal(unchanged.season_index, 1);
+    const suggestion = report.conflict[0];
+    assert.equal(suggestion.kind, "append_season_suggestion");
+    assert.equal(suggestion.slug, "atcoder");
+    assert.equal(suggestion.event_id, "atcoder:abc999");
+    assert.equal(suggestion.suggested_action, "append_season");
+    assert.deepEqual(input, snapshot);
+    const state = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    assert.equal(
+      state.sources["atcoder-upcoming"].snapshot.observations["atcoder:abc491"].fields.season.start_time,
+      "20:00",
+    );
+  });
+
+  it("proposes only target season reschedule fields without replacing the old UID", async () => {
+    const dir = await freshDir("target-season-fixture");
+    const cacheDir = await freshDir("target-season-cache");
+    await writeFixture(
+      dir,
+      "atcoder-upcoming",
+      atCoderHtml([{ id: "abc491", time: "2027-01-02 21:00:00+0900", duration: "01:40" }]),
+      { contentType: "text/html" },
+    );
+    const input = [
+      {
+        slug: "atcoder",
+        name_zh: "AtCoder 比赛",
+        periodic: true,
+        official_url: "https://atcoder.jp/contests/",
+        extra_links: [],
+        season: [
+          {
+            year: 2026,
+            phase: "contest",
+            start: "2026-12-24",
+            end: "2026-12-24",
+            event_id: "legacy-awc-uid",
+            note_zh: "https://atcoder.jp/contests/awc0229",
+          },
+          {
+            year: 2027,
+            phase: "contest",
+            start: "2027-01-03",
+            end: "2027-01-03",
+            start_time: "19:00",
+            end_time: "20:00",
+            event_id: "legacy-abc-uid",
+            note_zh: "https://atcoder.jp/contests/abc491",
+          },
+        ],
+      },
+    ];
+    const snapshot = structuredClone(input);
+    const report = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["atcoder-upcoming"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.conflict, 0);
+    assert.equal(report.summary.new, 0);
+    assert.equal(report.summary.changed, 1);
+    const changed = report.changed[0];
+    assert.equal(changed.slug, "atcoder");
+    assert.equal(changed.season_index, 1);
+    assert.ok(changed.proposed_diffs.length > 0);
+    for (const diff of changed.proposed_diffs) {
+      assert.match(diff.path, /^season\[1\]\.(start|end|start_time|end_time)$/);
+      assert.equal(diff.path.includes("event_id"), false);
+      assert.equal(diff.path.includes("season[0]"), false);
+    }
+    assert.deepEqual(input, snapshot);
+  });
+
+  it("does not mis-merge different editions sharing the same title", async () => {
+    const dir = await freshDir("editions-fixture");
+    const cacheDir = await freshDir("editions-cache");
+    await writeFixture(
+      dir,
+      "hackathon-tracker-new",
+      rssXml([
+        {
+          title: "Annual Hack",
+          link: "https://example.org/annual-2026",
+          guid: "devpost:ed1",
+          description: "Closes Jan 10, 2027",
+        },
+        {
+          title: "Annual Hack",
+          link: "https://example.org/annual-2027",
+          guid: "devpost:ed2",
+          description: "Closes Jan 20, 2027",
+        },
+      ]),
+      { contentType: "application/xml" },
+    );
+    const input = [
+      {
+        slug: "annual-hack-2026",
+        name_zh: "Annual Hack",
+        periodic: false,
+        official_url: "https://example.org/annual-2026",
+        extra_links: [],
+        season: [
+          {
+            year: 2027,
+            phase: "registration",
+            start: "2026-12-20",
+            end: "2027-01-10",
+            event_id: "hackathontracker:devpost:ed1",
+          },
+        ],
+      },
+      {
+        slug: "annual-hack-2027",
+        name_zh: "Annual Hack",
+        periodic: false,
+        official_url: "https://example.org/annual-2027",
+        extra_links: [],
+        season: [
+          {
+            year: 2027,
+            phase: "registration",
+            start: "2026-12-25",
+            end: "2027-01-20",
+            event_id: "hackathontracker:devpost:ed2",
+          },
+        ],
+      },
+    ];
+    const report = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["hackathon-tracker-new"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.changed, 0);
+    assert.equal(report.summary.conflict, 0);
+    assert.equal(report.summary.new, 0);
+    assert.equal(report.summary.unchanged, 2);
+    assert.deepEqual(
+      report.unchanged.map((item) => item.slug).sort(),
+      ["annual-hack-2026", "annual-hack-2027"],
+    );
+  });
+
+  it("suggests manual append to periodic platform record instead of adding duplicate CTF contests", async () => {
+    const dir = await freshDir("platform-fixture");
+    const cacheDir = await freshDir("platform-cache");
+    await writeFixture(
+      dir,
+      "ctftime-events",
+      ctftimeJson([
+        {
+          id: 3511,
+          title: "CTF A",
+          ctftime_url: "https://ctftime.org/event/3511/",
+          start: "2026-12-29T12:00:00+00:00",
+          finish: "2026-12-31T12:00:00+00:00",
+        },
+        {
+          id: 3512,
+          title: "CTF B",
+          ctftime_url: "https://ctftime.org/event/3512/",
+          start: "2027-01-05T12:00:00+00:00",
+          finish: "2027-01-06T12:00:00+00:00",
+        },
+      ]),
+      { contentType: "application/json" },
+    );
+    const input = [
+      {
+        slug: "ctf-calendar",
+        name_zh: "CTF 日历",
+        periodic: true,
+        official_url: "https://ctftime.org/",
+        extra_links: [],
+        season: [
+          {
+            year: 2026,
+            phase: "contest",
+            start: "2026-12-28",
+            end: "2026-12-30",
+            start_time: "04:00",
+            end_time: "04:00",
+            note_zh: "已有赛事备注",
+          },
+        ],
+      },
+    ];
+    const report = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["ctftime-events"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.new, 0);
+    assert.equal(report.summary.conflict, 2);
+    for (const item of report.conflict) {
+      assert.equal(item.kind, "append_season_suggestion");
+      assert.equal(item.suggested_action, "append_season");
+      assert.equal(item.suggested_target_slug, "ctf-calendar");
+      assert.equal(item.proposed_diffs[0].path, "season.append");
+      assert.equal(item.proposed_diffs[0].current, null);
+    }
+    assert.deepEqual(
+      report.conflict.map((item) => item.event_id).sort(),
+      ["ctftime:3511", "ctftime:3512"],
+    );
   });
 });

@@ -22,11 +22,11 @@ Common options:
   --cache-dir <dir>        Cache directory OUTSIDE any git worktree. Default: ${defaultCacheDir()}
   --now <ISO timestamp>    Deterministic clock for tests/backfills.
   --force                  Ignore freshness TTL and failure backoff (not 403/429 stops).
-  --official               Also check each input contest official_url as a low-frequency source.
+  --official               Also check https official_url pages (http:// sites are skipped and listed for manual review).
   --sources <ids>          Comma-separated source ids (trusted registry / official:<slug>).
   --max-sources <n>        Cap sources fetched in one run (priority: periodic/urgent first).
-  --ttl-hours <n>          Freshness TTL for feeds (official pages use 3x). Default 24.
-  --max-items <n>          Max observations kept per source. Default 10.
+  --ttl-hours <n>          Freshness TTL for feeds; official pages use Shanghai-day tiers. Default 24.
+  --max-items <n>          Rotating report window per observation source (full feed parsed). Default 10.
   --timeout-ms <n>         Per-request timeout. Default 15000.
   --max-bytes <n>          Per-response byte cap. Default 1048576.
   --concurrency <n>        Concurrent source fetches. Default 2.
