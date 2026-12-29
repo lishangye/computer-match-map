@@ -371,7 +371,20 @@ function activeTarget() {
 }
 
 async function fetchHttp(url, options = {}) {
-  const response = await fetch(url, options);
+  let response;
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      response = await fetch(url, options);
+      break;
+    } catch (err) {
+      lastError = err;
+      // A restart swaps the loopback server; one pooled-connection reset is
+      // indistinguishable from a real failure until the retry.
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+  if (!response) throw lastError;
   const text = await response.text();
   let json = null;
   try {
@@ -864,6 +877,7 @@ async function main() {
 main()
   .catch((err) => {
     console.error(`[drill] FAILED: ${err?.message || err}`);
+    if (err?.stack) console.error(err.stack);
     process.exitCode = 1;
   })
   .finally(() => {
