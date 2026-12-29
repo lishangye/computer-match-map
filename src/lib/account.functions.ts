@@ -469,7 +469,7 @@ export type PersonalExport = {
 export const exportMyData = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<PersonalExport> => {
-    const { getBySlug, listPublic } = await import("@/lib/contests-store.server");
+    const { buildPersonalSavedExport } = await import("@/lib/account-export.server");
     const sql = await getSql();
     const state = await loadState(context.userId);
     const pref = await readPref(context.userId);
@@ -489,16 +489,7 @@ export const exportMyData = createServerFn({ method: "GET" })
       select id, kind, contest_slug, body, status, created_at::text as created_at
       from feedback where user_id = ${context.userId} order by id
     `;
-    const favRows = await sql<{ contest_slug: string }>`
-      select contest_slug from favorites where user_id = ${context.userId}
-    `;
-
-    // Resolve slugs against the live catalog so the export is useful on its
-    // own; a slug with no contest is kept in `slugs` by the builder's contract.
-    const stored = await Promise.all(
-      favRows.map(async (row) => (await getBySlug(row.contest_slug, { includeHidden: true }))?.slug ?? row.contest_slug),
-    );
-    const catalog = await listPublic();
+    const saved = await buildPersonalSavedExport(context.userId);
 
     return {
       schemaVersion: EXPORT_SCHEMA_VERSION,
@@ -511,7 +502,7 @@ export const exportMyData = createServerFn({ method: "GET" })
         favoritesOnly: pref.favoritesOnly,
         emailDigest: pref.emailDigest,
       },
-      saved: buildSavedExport(stored, catalog, "en"),
+      saved,
       notes: noteRows.map((row) => ({
         slug: row.contest_slug,
         body: row.body,

@@ -57,7 +57,10 @@ export type SavedExport = {
 };
 
 /**
- * Resolve saved slugs against the catalog, in catalog order.
+ * Resolve saved slugs against the catalog supplied by the caller, in that
+ * catalog's order. Visibility is the caller's decision: public surfaces pass
+ * their public catalog, while the personal export passes only the signed-in
+ * reader's own non-hidden contests (ended ones included).
  *
  * Slugs with no matching contest are dropped rather than erroring: a saved entry
  * can outlive the contest it points at, and an export that refuses to run
