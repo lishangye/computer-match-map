@@ -93,8 +93,9 @@ function extractArchive(archivePath) {
   const listing = spawnSync("tar", ["-tzf", archivePath], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (listing.status !== 0) fail(`cannot read archive: ${listing.stderr.trim()}`);
   const entries = listing.stdout.split("\n").filter(Boolean);
+  if (entries.length === 0) fail("archive is empty");
   for (const entry of entries) {
-    if (entry.startsWith("/") || entry.split("/").includes("..")) {
+    if (entry.startsWith("/") || entry.includes("\\") || entry.split("/").includes("..")) {
       fail(`unsafe path in archive: ${entry}`);
     }
   }
@@ -102,20 +103,31 @@ function extractArchive(archivePath) {
   if (verbose.status !== 0) fail(`cannot inspect archive types: ${verbose.stderr.trim()}`);
   for (const line of verbose.stdout.split("\n").filter(Boolean)) {
     const type = line[0];
-    if (type === "l" || type === "h") fail(`archive contains a symlink/hardlink entry: ${line}`);
-  }
-  const temp = mkdtempSync(join(tmpdir(), "atlas-release-verify-"));
-  const unpacked = spawnSync("tar", ["-xzf", archivePath, "-C", temp], { encoding: "utf8" });
-  if (unpacked.status !== 0) {
-    rmSync(temp, { recursive: true, force: true });
-    fail(`archive extraction failed: ${unpacked.stderr.trim()}`);
+    if (type !== "-" && type !== "d") {
+      fail(`archive contains a non-regular/non-directory entry (${type}): ${line}`);
+    }
   }
   const top = [...new Set(entries.map((e) => e.split("/")[0]))];
-  if (top.length !== 1 || !existsSync(join(temp, top[0]))) {
-    rmSync(temp, { recursive: true, force: true });
-    fail("archive must contain exactly one top-level release directory");
+  if (top.length !== 1) {
+    fail(`archive must contain exactly one top-level release directory (found ${top.length})`);
   }
-  return { root: join(temp, top[0]), temp };
+  const temp = mkdtempSync(join(tmpdir(), "atlas-release-verify-"));
+  try {
+    const unpacked = spawnSync(
+      "tar",
+      ["-xzf", archivePath, "-C", temp, "--no-same-owner", "--no-same-permissions"],
+      { encoding: "utf8" },
+    );
+    if (unpacked.status !== 0) fail(`archive extraction failed: ${unpacked.stderr.trim()}`);
+    const root = join(temp, top[0]);
+    if (!existsSync(root) || !lstatSync(root).isDirectory()) {
+      fail("archive must contain exactly one top-level release directory");
+    }
+    return { root, temp };
+  } catch (err) {
+    rmSync(temp, { recursive: true, force: true });
+    throw err;
+  }
 }
 
 function readJson(path, label) {

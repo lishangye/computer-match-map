@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -9,9 +10,11 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { after, before, describe, it } from "node:test";
 import {
   MANIFEST_NAME,
@@ -29,8 +32,61 @@ const LIB = join(ROOT, "scripts", "slim-release-lib.mjs");
 const VERIFY = join(ROOT, "scripts", "verify-slim-release.mjs");
 const BUILD = join(ROOT, "scripts", "build-slim-release.mjs");
 const PREFLIGHT = join(ROOT, "deploy", "db-preflight.mjs");
+const COMMON = join(ROOT, "deploy", "lib-release-common.sh");
+const DEPLOY = join(ROOT, "deploy", "deploy-release.sh");
+const ROLLBACK = join(ROOT, "deploy", "rollback-release.sh");
 
 let fixtureDir;
+
+function writeExecutable(path, content) {
+  writeFileSync(path, content, { mode: 0o755 });
+  chmodSync(path, 0o755);
+}
+
+function makeFakeBin(extra = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "atlas-fake-bin-"));
+  writeExecutable(join(dir, "systemctl"), "#!/usr/bin/env bash\nexit 0\n");
+  for (const [name, content] of Object.entries(extra)) writeExecutable(join(dir, name), content);
+  return dir;
+}
+
+function makeTarGz(entries) {
+  const blocks = [];
+  for (const entry of entries) {
+    const data = Buffer.from(entry.content ?? "");
+    const header = Buffer.alloc(512);
+    header.write(entry.name, 0, 100, "utf8");
+    header.write("0000644\0", 100, 8, "utf8");
+    header.write("0000000\0", 108, 8, "utf8");
+    header.write("0000000\0", 116, 8, "utf8");
+    header.write(`${data.length.toString(8).padStart(11, "0")}\0`, 124, 12, "utf8");
+    header.write(`${Math.floor(1700000000).toString(8).padStart(11, "0")}\0`, 136, 12, "utf8");
+    header.fill(0x20, 148, 156);
+    header.write(entry.type ?? "0", 156, 1, "utf8");
+    if (entry.linkname) header.write(entry.linkname, 157, 100, "utf8");
+    header.write("ustar\0", 257, 6, "utf8");
+    header.write("00", 263, 2, "utf8");
+    let sum = 0;
+    for (const byte of header) sum += byte;
+    header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, 8, "utf8");
+    blocks.push(header);
+    if (data.length > 0) {
+      blocks.push(data);
+      const padding = (512 - (data.length % 512)) % 512;
+      if (padding > 0) blocks.push(Buffer.alloc(padding));
+    }
+  }
+  blocks.push(Buffer.alloc(1024));
+  return gzipSync(Buffer.concat(blocks));
+}
+
+function shellCommon(script, env = {}) {
+  return spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail\n. ${JSON.stringify(COMMON)}\nRELEASE_PREFIX=test\n${script}`],
+    { cwd: ROOT, env: { ...process.env, ...env }, encoding: "utf8" },
+  );
+}
 
 function buildFixture() {
   const dir = mkdtempSync(join(tmpdir(), "atlas-slim-release-test-"));
@@ -257,23 +313,410 @@ describe("slim release verifier", () => {
     }
   });
 
-  it("accepts a valid .tar.gz archive and rejects path/symlink entries", () => {
-    const archive = join(tmpdir(), `atlas-slim-fixture-${process.pid}.tar.gz`);
-    const base = fixtureDir.split("/").pop();
-    const tar = spawnSync(
-      "tar",
-      ["--sort=name", "--mtime=@1700000000", "--owner=0", "--group=0", "--numeric-owner", "-czf", archive, "-C", dirname(fixtureDir), base],
-      { encoding: "utf8" },
-    );
-    assert.equal(tar.status, 0, tar.stderr);
+  it("accepts a valid .tar.gz archive and rejects invalid archive structures", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atlas-archive-tests-"));
     try {
-      const result = spawnSync(process.execPath, [VERIFY, archive, "--source-ref", "skip"], {
+      const archive = join(dir, "valid.tar.gz");
+      const base = fixtureDir.split("/").pop();
+      const tar = spawnSync(
+        "tar",
+        ["--sort=name", "--mtime=@1700000000", "--owner=0", "--group=0", "--numeric-owner", "-czf", archive, "-C", dirname(fixtureDir), base],
+        { encoding: "utf8" },
+      );
+      assert.equal(tar.status, 0, tar.stderr);
+      const valid = spawnSync(process.execPath, [VERIFY, archive, "--source-ref", "skip"], {
         cwd: ROOT,
         encoding: "utf8",
       });
-      assert.equal(result.status, 0, result.stderr);
+      assert.equal(valid.status, 0, valid.stderr);
+
+      const twoRoots = join(dir, "two-roots.tar.gz");
+      mkdirSync(join(dir, "a"));
+      mkdirSync(join(dir, "b"));
+      writeFileSync(join(dir, "a", "f.txt"), "a\n");
+      writeFileSync(join(dir, "b", "f.txt"), "b\n");
+      assert.equal(
+        spawnSync("tar", ["-czf", twoRoots, "-C", dir, "a", "b"], { encoding: "utf8" }).status,
+        0,
+      );
+      const multi = spawnSync(process.execPath, [VERIFY, twoRoots, "--source-ref", "skip"], {
+        cwd: ROOT,
+        encoding: "utf8",
+      });
+      assert.notEqual(multi.status, 0);
+      assert.match(multi.stderr, /exactly one top-level/);
+
+      const symlinkRoot = join(dir, "symlink-src");
+      mkdirSync(join(symlinkRoot, "root"), { recursive: true });
+      symlinkSync("/etc/hostname", join(symlinkRoot, "root", "escape"));
+      const symlinkArchive = join(dir, "symlink.tar.gz");
+      assert.equal(
+        spawnSync("tar", ["-czf", symlinkArchive, "-C", symlinkRoot, "root"], { encoding: "utf8" }).status,
+        0,
+      );
+      const symlinkResult = spawnSync(process.execPath, [VERIFY, symlinkArchive, "--source-ref", "skip"], {
+        cwd: ROOT,
+        encoding: "utf8",
+      });
+      assert.notEqual(symlinkResult.status, 0);
+      assert.match(symlinkResult.stderr, /non-regular\/non-directory|symlink/i);
+
+      const traversalArchive = join(dir, "traversal.tar.gz");
+      writeFileSync(
+        traversalArchive,
+        makeTarGz([
+          { name: "root/", type: "5" },
+          { name: "../escape.txt", content: "escape\n" },
+        ]),
+      );
+      const traversal = spawnSync(process.execPath, [VERIFY, traversalArchive, "--source-ref", "skip"], {
+        cwd: ROOT,
+        encoding: "utf8",
+      });
+      assert.notEqual(traversal.status, 0);
+      assert.match(traversal.stderr, /unsafe path/);
+
+      const fifoArchive = join(dir, "fifo.tar.gz");
+      writeFileSync(
+        fifoArchive,
+        makeTarGz([
+          { name: "root/", type: "5" },
+          { name: "root/pipe", type: "6" },
+        ]),
+      );
+      const fifo = spawnSync(process.execPath, [VERIFY, fifoArchive, "--source-ref", "skip"], {
+        cwd: ROOT,
+        encoding: "utf8",
+      });
+      assert.notEqual(fifo.status, 0);
+      assert.match(fifo.stderr, /non-regular\/non-directory/);
     } finally {
-      rmSync(archive, { force: true });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("release deployment safety checks", () => {
+  let safetyFixture;
+  before(() => {
+    safetyFixture = buildFixture();
+  });
+  after(() => {
+    if (safetyFixture) rmSync(safetyFixture, { recursive: true, force: true });
+  });
+
+  it("reads only whitelisted env keys without executing shell syntax", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atlas-env-parse-"));
+    try {
+      const envFile = join(dir, "app.env");
+      const marker = join(dir, "pwned-marker");
+      writeFileSync(
+        envFile,
+        [
+          "# comment line",
+          "; another comment",
+          'DATABASE_URL="postgresql://drill:not-real@127.0.0.1:1/db?sslmode=disable"',
+          "PORT='23456'",
+          "BETTER_AUTH_SECRET=must-not-export",
+          `EVIL=$(touch ${marker})`,
+          `OTHER=\`touch ${marker}\``,
+        ].join("\n") + "\n",
+      );
+      const parsed = shellCommon(
+        `ENV_FILE=${JSON.stringify(envFile)}\nrelease_load_env_file\nprintf 'DB=%s\\nPORT=%s\\nOTHER=%s\\n' "$DATABASE_URL" "$PORT" "$(printenv BETTER_AUTH_SECRET || true)"`,
+        { DATABASE_URL: "", PORT: "", BETTER_AUTH_SECRET: "" },
+      );
+      assert.equal(parsed.status, 0, parsed.stderr);
+      assert.match(parsed.stdout, /DB=postgresql:\/\/drill:not-real@127\.0\.0\.1:1\/db\?sslmode=disable/);
+      assert.match(parsed.stdout, /PORT=23456/);
+      assert.match(parsed.stdout, /OTHER=\n?$/);
+      assert.equal(existsSync(marker), false, "EnvironmentFile must never execute command substitution");
+
+      const override = shellCommon(
+        `ENV_FILE=${JSON.stringify(envFile)}\nrelease_load_env_file\nprintf '%s' "$DATABASE_URL"`,
+        { DATABASE_URL: "postgresql://caller@127.0.0.1:2/db" },
+      );
+      assert.equal(override.status, 0, override.stderr);
+      assert.equal(override.stdout, "postgresql://caller@127.0.0.1:2/db");
+
+      const literal = shellCommon(
+        `ENV_FILE=${JSON.stringify(envFile)}\nrelease_load_env_file\nprintf '%s' "$DATABASE_URL"`,
+        { DATABASE_URL: "", PORT: "" },
+      );
+      assert.equal(literal.status, 0, literal.stderr);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects real-directory, broken, outside and nested current targets", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atlas-current-check-"));
+    try {
+      const releases = join(dir, "releases");
+      const current = join(dir, "current");
+      mkdirSync(join(releases, "old"), { recursive: true });
+      mkdirSync(join(releases, "nested", "child"), { recursive: true });
+      const outside = join(dir, "outside");
+      mkdirSync(outside);
+      const validate = (allowAbsent = "0") =>
+        shellCommon(
+          `release_validate_current_link ${JSON.stringify(current)} ${JSON.stringify(releases)} ${allowAbsent}`,
+        );
+      const reset = () => rmSync(current, { recursive: true, force: true });
+
+      assert.match(validate("0").stderr, /no active release symlink/);
+      assert.equal(validate("1").status, 0);
+
+      mkdirSync(current);
+      const real = validate("0");
+      assert.notEqual(real.status, 0);
+      assert.match(real.stderr, /real directory/);
+      reset();
+
+      symlinkSync(join(releases, "missing"), current);
+      const broken = validate("0");
+      assert.notEqual(broken.status, 0);
+      assert.match(broken.stderr, /broken symlink/);
+      reset();
+
+      symlinkSync(outside, current);
+      const outsideResult = validate("0");
+      assert.notEqual(outsideResult.status, 0);
+      assert.match(outsideResult.stderr, /outside releases directory/);
+      reset();
+
+      symlinkSync(join(releases, "nested", "child"), current);
+      const nested = validate("0");
+      assert.notEqual(nested.status, 0);
+      assert.match(nested.stderr, /directly to a release directory/);
+      reset();
+
+      symlinkSync(releases, current);
+      const root = validate("0");
+      assert.notEqual(root.status, 0);
+      assert.match(root.stderr, /releases root itself/);
+      reset();
+
+      symlinkSync(join(releases, "old"), current);
+      assert.equal(validate("0").status, 0);
+
+      const targetCheck = (target) =>
+        spawnSync(
+          "bash",
+          [
+            "-c",
+            `set -euo pipefail\n. ${JSON.stringify(COMMON)}\nRELEASE_PREFIX=test\nrelease_validate_target_dir "$1" "$2"`,
+            "x",
+            target,
+            releases,
+          ],
+          { cwd: ROOT, encoding: "utf8" },
+        );
+      assert.match(targetCheck(outside).stderr, /must be inside/);
+      assert.match(targetCheck(join(releases, "nested", "child")).stderr, /direct child/);
+      assert.match(targetCheck(releases).stderr, /releases root itself/);
+      assert.equal(targetCheck(join(releases, "old")).status, 0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("blocks deploy and rollback when root free space is below 5 GiB", () => {
+    const bin = makeFakeBin({
+      df: `#!/usr/bin/env bash
+case " $* " in
+  *" -BG "*) printf 'Filesystem 1G-blocks Used Avail Capacity Mounted on\\n/dev/fake 100G 96G 4G 96%% /\\n' ;;
+  *" -B1 "*) printf 'Filesystem 1B-blocks Used Avail Capacity Mounted on\\n/dev/fake 100000000000 96000000000 4294967296 96%% /\\n' ;;
+  *) exit 1 ;;
+esac
+`,
+    });
+    const work = mkdtempSync(join(tmpdir(), "atlas-disk-gate-"));
+    try {
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+      delete env.DATABASE_URL;
+      const deploy = spawnSync(
+        "bash",
+        [
+          DEPLOY,
+          "--package",
+          safetyFixture,
+          "--releases-dir",
+          join(work, "releases"),
+          "--release-id",
+          "x",
+          "--current",
+          join(work, "current"),
+          "--service",
+          "svc",
+          "--health-url",
+          "http://127.0.0.1:1/health",
+        ],
+        { cwd: ROOT, env, encoding: "utf8" },
+      );
+      assert.notEqual(deploy.status, 0);
+      assert.match(deploy.stderr, /insufficient disk space/);
+      assert.equal(existsSync(join(work, "releases")), false);
+      assert.doesNotMatch(deploy.stdout + deploy.stderr, /verifying package input|preflighting database|running packaged migrations/);
+
+      const rollback = spawnSync(
+        "bash",
+        [
+          ROLLBACK,
+          "--releases-dir",
+          join(work, "releases"),
+          "--to",
+          "old",
+          "--current",
+          join(work, "current"),
+          "--service",
+          "svc",
+          "--health-url",
+          "http://127.0.0.1:1/health",
+        ],
+        { cwd: ROOT, env, encoding: "utf8" },
+      );
+      assert.notEqual(rollback.status, 0);
+      assert.match(rollback.stderr, /insufficient disk space/);
+      assert.doesNotMatch(rollback.stdout + rollback.stderr, /verifying rollback target|preflighting database/);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("serializes deploy and rollback with the shared release lock", () => {
+    const highDf = `#!/usr/bin/env bash
+case " $* " in
+  *" -BG "*) printf 'Filesystem 1G-blocks Used Avail Capacity Mounted on\\n/dev/fake 100G 50G 50G 50%% /\\n' ;;
+  *" -B1 "*) printf 'Filesystem 1B-blocks Used Avail Capacity Mounted on\\n/dev/fake 100000000000 50000000000 50000000000 50%% /\\n' ;;
+  *) exit 1 ;;
+esac
+`;
+    const bin = makeFakeBin({ df: highDf });
+    const work = mkdtempSync(join(tmpdir(), "atlas-lock-"));
+    const releases = join(work, "releases");
+    mkdirSync(releases);
+    const lockFile = join(releases, ".release.lock");
+    const holder = spawn("flock", ["-n", lockFile, "bash", "-c", "sleep 30"], {
+      detached: true,
+      stdio: "ignore",
+    });
+    try {
+      let held = false;
+      for (let i = 0; i < 60; i += 1) {
+        if (spawnSync("flock", ["-n", lockFile, "true"]).status !== 0) {
+          held = true;
+          break;
+        }
+        spawnSync("sleep", ["0.05"]);
+      }
+      assert.equal(held, true, "lock holder should acquire the release lock");
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+      delete env.DATABASE_URL;
+      const deploy = spawnSync(
+        "bash",
+        [
+          DEPLOY,
+          "--package",
+          safetyFixture,
+          "--releases-dir",
+          releases,
+          "--release-id",
+          "x",
+          "--current",
+          join(work, "current"),
+          "--service",
+          "svc",
+          "--health-url",
+          "http://127.0.0.1:1/health",
+        ],
+        { cwd: ROOT, env, encoding: "utf8" },
+      );
+      assert.notEqual(deploy.status, 0);
+      assert.match(deploy.stderr, /another deploy\/rollback is already running/);
+      assert.doesNotMatch(deploy.stdout + deploy.stderr, /verifying package input|preflighting database|running packaged migrations/);
+
+      const rollback = spawnSync(
+        "bash",
+        [
+          ROLLBACK,
+          "--releases-dir",
+          releases,
+          "--to",
+          "old",
+          "--current",
+          join(work, "current"),
+          "--service",
+          "svc",
+          "--health-url",
+          "http://127.0.0.1:1/health",
+        ],
+        { cwd: ROOT, env, encoding: "utf8" },
+      );
+      assert.notEqual(rollback.status, 0);
+      assert.match(rollback.stderr, /another deploy\/rollback is already running/);
+      assert.doesNotMatch(rollback.stdout + rollback.stderr, /verifying rollback target|preflighting database/);
+    } finally {
+      try {
+        process.kill(-holder.pid, "SIGKILL");
+      } catch {
+        // ignore
+      }
+      rmSync(bin, { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("requires the real health route envelope, not just status:ok anywhere", async () => {
+    const port = await new Promise((resolvePort, reject) => {
+      const probe = createNetServer();
+      probe.once("error", reject);
+      probe.listen(0, "127.0.0.1", () => {
+        const address = probe.address();
+        const chosen = typeof address === "object" && address ? address.port : 0;
+        probe.close((err) => (err ? reject(err) : resolvePort(chosen)));
+      });
+    });
+    const serverCode = `
+const http = require("node:http");
+const port = Number(process.argv[1]);
+http.createServer((req, res) => {
+  res.setHeader("content-type", "application/json");
+  if (req.url === "/good") {
+    res.end(JSON.stringify({
+      ok: true,
+      data: { status: "ok", service: "contest-atlas-agent", version: "1", endpoints: [] },
+    }));
+  } else {
+    res.end(JSON.stringify({ status: "ok" }));
+  }
+}).listen(port, "127.0.0.1");
+`;
+    const child = spawn(process.execPath, ["-e", serverCode, String(port)], { stdio: "ignore" });
+    try {
+      let ready = false;
+      for (let i = 0; i < 50; i += 1) {
+        try {
+          await fetch(`http://127.0.0.1:${port}/good`);
+          ready = true;
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+      assert.equal(ready, true, "health test server should start");
+      const check = (path) =>
+        shellCommon(
+          `HEALTH_URL="http://127.0.0.1:${port}/${path}"\nHEALTH_ATTEMPTS=1\nHEALTH_INTERVAL=0\nrelease_wait_healthy`,
+        );
+      const wrong = check("wrong");
+      assert.notEqual(wrong.status, 0, "wrong-shape 200 health response must fail");
+      const good = check("good");
+      assert.equal(good.status, 0, good.stderr);
+    } finally {
+      child.kill("SIGKILL");
+      await new Promise((resolveExit) => child.once("exit", resolveExit));
     }
   });
 });
@@ -294,7 +737,7 @@ describe("release shell/preflight tooling smoke checks", () => {
   it("deploy preflight fails explicitly when DATABASE_URL is unset", () => {
     const env = { ...process.env };
     delete env.DATABASE_URL;
-    const result = spawnSync(process.execPath, [PREFLIGHT, "--package", fixtureDir], {
+    const result = spawnSync(process.execPath, [PREFLIGHT, "--package", join(ROOT, "scripts")], {
       cwd: ROOT,
       env,
       encoding: "utf8",

@@ -24,6 +24,7 @@ import {
   chmodSync,
   chownSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -397,7 +398,13 @@ async function fetchHttp(url, options = {}) {
 
 async function healthOk(base) {
   const res = await fetchHttp(`${base}/api/agent/v1/health`);
-  return res.status === 200 && res.json?.data?.status === "ok";
+  return (
+    res.status === 200 &&
+    res.json?.ok === true &&
+    res.json?.data?.status === "ok" &&
+    res.json?.data?.service === "contest-atlas-agent" &&
+    res.json?.data?.version === "1"
+  );
 }
 
 function startHealthStub(goodTarget, alwaysFail = false) {
@@ -419,7 +426,9 @@ createServer((req, res) => {
   try { target = realpathSync(current); } catch {}
   const ok = !alwaysFail && target === good;
   res.writeHead(ok ? 200 : 503, { "content-type": "application/json" });
-  res.end(JSON.stringify({ status: ok ? "ok" : "unhealthy" }));
+  res.end(JSON.stringify(ok
+    ? { ok: true, data: { status: "ok", service: "contest-atlas-agent", version: "1", endpoints: [] } }
+    : { ok: false, error: { code: "unhealthy", message: "not healthy" } }));
 }).listen(Number(process.env.STUB_PORT), "127.0.0.1");
 `,
   );
@@ -540,6 +549,61 @@ async function main() {
   const silentSkip = run(process.execPath, [join(newPkg, "scripts", "migrate.mjs")], { env: noDbEnv });
   assert(/DATABASE_URL not set/.test(silentSkip.stdout), "migrate.mjs without DATABASE_URL silently skips");
   log("PASS missing DATABASE_URL gate / explicit preflight");
+
+  // 1b. Real-directory / broken-link / outside-releases current must be rejected BEFORE verification or migration.
+  log("checking current symlink target validation before migration");
+  const tableExists = async () =>
+    (await sql(currentDbUrl, "select to_regclass('public._migrations')::text as t"))[0].t !== null;
+  mkdirSync(current, { recursive: true });
+  writeFileSync(join(current, "legacy-sentinel.txt"), "preserve me\n");
+  const realCurrentDeploy = runDeploy({
+    pkg: oldPkg,
+    releaseId: "real-current",
+    healthUrl,
+    allowFail: true,
+  });
+  assert(realCurrentDeploy.status !== 0, "deploy with real-directory current must fail");
+  assert(/real directory/i.test(realCurrentDeploy.stdout + realCurrentDeploy.stderr), "real-directory rejection should be explicit");
+  assert(
+    !/verifying package input|preflighting database|running packaged migrations/i.test(
+      realCurrentDeploy.stdout + realCurrentDeploy.stderr,
+    ),
+    "real-directory rejection must happen before package verification/migration",
+  );
+  assert(lstatSync(current).isDirectory() && !lstatSync(current).isSymbolicLink(), "real current directory untouched");
+  assert(readFileSync(join(current, "legacy-sentinel.txt"), "utf8") === "preserve me\n", "real current content untouched");
+  assert(!(await tableExists()), "no migration ran on rejected real current");
+  rmSync(current, { recursive: true, force: true });
+
+  symlinkSync(join(releases, "missing-target"), current);
+  const brokenCurrentDeploy = runDeploy({
+    pkg: oldPkg,
+    releaseId: "broken-current",
+    healthUrl,
+    allowFail: true,
+  });
+  assert(brokenCurrentDeploy.status !== 0, "deploy with broken current symlink must fail");
+  assert(/broken symlink/i.test(brokenCurrentDeploy.stdout + brokenCurrentDeploy.stderr), "broken symlink rejection should be explicit");
+  assert(!(await tableExists()), "no migration ran on rejected broken symlink");
+  assert(lstatSync(current).isSymbolicLink(), "broken symlink left untouched");
+  rmSync(current, { force: true });
+
+  const outsideTarget = join(tempRoot, "outside-old-release");
+  mkdirSync(outsideTarget, { recursive: true });
+  symlinkSync(outsideTarget, current);
+  const outsideCurrentDeploy = runDeploy({
+    pkg: oldPkg,
+    releaseId: "outside-current",
+    healthUrl,
+    allowFail: true,
+  });
+  assert(outsideCurrentDeploy.status !== 0, "deploy with current outside releases dir must fail");
+  assert(/outside releases directory/i.test(outsideCurrentDeploy.stdout + outsideCurrentDeploy.stderr), "outside current rejection should be explicit");
+  assert(!(await tableExists()), "no migration ran on rejected outside current");
+  assert(lstatSync(current).isSymbolicLink(), "outside symlink left untouched");
+  rmSync(current, { force: true });
+  rmSync(outsideTarget, { recursive: true, force: true });
+  log("PASS current real-dir/broken/outside target rejected before any migration");
 
   // 2. Deploy old package on fresh DB (migrations 0001..0012).
   log("deploying old package 12b0459a");
@@ -689,7 +753,8 @@ async function main() {
   assert(activeTarget() === oldTarget, "failed migration must leave current on old release");
   assert(await healthOk(base), "old server must remain healthy after failed migration");
   assert((await migrationNames()).length === 12, "failed migration must roll back transaction");
-  log("PASS migration failure blocks activation / current unchanged");
+  assert(existsSync(join(releases, "new-migrate-fail")), "failed migration candidate should be kept as inactive evidence");
+  log("PASS migration failure blocks activation / current unchanged / evidence kept");
 
   // 5. Upgrade to new package: 0012 -> 0013 applied once, idempotent repeat.
   log("deploying new package (0012 -> 0013)");
@@ -806,6 +871,7 @@ async function main() {
   assert(failedHealth.status !== 0, "deploy with unhealthy check must fail");
   assert(/rollback succeeded/i.test(failedHealth.stdout + failedHealth.stderr), "auto rollback should report success");
   assert(activeTarget() === new2Target, "health failure must restore new-2 symlink");
+  assert(existsSync(join(releases, "new-unhealthy")), "unhealthy candidate should remain as inactive evidence");
   assert(await healthOk(base), "restored server must be healthy on real endpoint");
   const sessionRestored = await fetchHttp(`${base}/api/auth/get-session`, { headers: { cookie } });
   assert(sessionRestored.status === 200, "session readable after auto rollback");

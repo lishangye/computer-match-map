@@ -12,13 +12,19 @@
 # ATLAS_SYSTEMCTL (for example "sudo -n systemctl") when using a system unit.
 #
 # Safety order:
-#   1. verify the package manifest/hashes/versions/source + no symlinks/secrets
-#   2. preflight DATABASE_URL (non-empty and connectable)
-#   3. copy candidate into releases dir; run migrations; confirm all pending
-#      migrations are recorded (migration failure never switches the symlink)
-#   4. atomically replace --current with a temp symlink + mv -Tf
-#   5. restart service and poll the health endpoint; on failure atomically
-#      restore the previous release and restart it (failed deploy exits nonzero)
+#   1. hard disk gate on / (>= 5 GiB free) and advisory lock (deploy/rollback)
+#   2. reject real directory / broken / outside-releases --current BEFORE any
+#      package verification or migration (see docs for one-time conversion)
+#   3. parse only DATABASE_URL/PORT from --env-file without executing shell
+#   4. verify the package input manifest/hashes/versions/source/tar rules
+#   5. extract/copy to a mktemp staging dir and re-verify the staged tree
+#   6. preflight DATABASE_URL (non-empty and connectable)
+#   7. move candidate into releases dir (never overwrite), run migrations,
+#      confirm all pending migrations are recorded; migration failure never
+#      switches the symlink
+#   8. atomically replace --current with a temp symlink + mv -Tf
+#   9. restart service and poll the real /api/agent/v1/health envelope; on
+#      failure atomically restore the previous release and restart it
 set -euo pipefail
 
 RELEASE_PREFIX="deploy"
@@ -44,7 +50,7 @@ Usage: deploy/deploy-release.sh --package <dir|tar.gz> --releases-dir <dir>
 
 Options:
   --release-id <id>        Directory name under --releases-dir (default: release-<UTC timestamp>)
-  --env-file <path>        EnvironmentFile to load for migration/preflight
+  --env-file <path>        EnvironmentFile to read DATABASE_URL/PORT from (not shell-evaluated)
   --health-url <url>       Health endpoint (default: ATLAS_HEALTH_URL or
                            http://127.0.0.1:${PORT:-3000}/api/agent/v1/health)
   --health-attempts <n>    Poll attempts after restart (default: 30)
@@ -77,13 +83,28 @@ done
 [[ "$HEALTH_ATTEMPTS" =~ ^[0-9]+$ ]] && [ "$HEALTH_ATTEMPTS" -ge 1 ] || release_die "--health-attempts must be a positive integer"
 [[ "$HEALTH_INTERVAL" =~ ^[0-9]+([.][0-9]+)?$ ]] || release_die "--health-interval must be a non-negative number"
 
+# Read-only preflight before creating/changing anything.
+release_check_disk_space "/"
+release_load_env_file
+if [ -z "$HEALTH_URL" ]; then
+  HEALTH_URL="${ATLAS_HEALTH_URL:-http://127.0.0.1:${PORT:-3000}/api/agent/v1/health}"
+fi
+release_require_cmd node
+release_require_cmd curl
+release_require_cmd tar
+release_require_cmd cp
+release_require_cmd mv
+release_require_cmd find
+release_setup_systemctl
+
 mkdir -p "$RELEASES_DIR"
 RELEASES_DIR="$(cd -- "$RELEASES_DIR" && pwd -P)"
 [ "$RELEASES_DIR" != "/" ] || release_die "invalid --releases-dir"
-mkdir -p "$(dirname -- "$CURRENT_LINK")"
-CURRENT_LINK="$(cd -- "$(dirname -- "$CURRENT_LINK")" && pwd -P)/$(basename -- "$CURRENT_LINK")"
-[ "$CURRENT_LINK" != "/" ] || release_die "invalid --current"
+release_acquire_lock "$RELEASES_DIR"
 
+# Reject a real directory, broken symlink or outside-releases target before
+# verification/migration. Absent current is allowed for initial deployment.
+release_validate_current_link "$CURRENT_LINK" "$RELEASES_DIR" 1
 if [ -z "$RELEASE_ID" ]; then
   RELEASE_ID="release-$(date -u +%Y%m%dT%H%M%SZ)"
 fi
@@ -91,43 +112,40 @@ fi
 DEST="$RELEASES_DIR/$RELEASE_ID"
 [ ! -e "$DEST" ] || release_die "release already exists (refusing to overwrite): $DEST"
 
-if [ -z "$HEALTH_URL" ]; then
-  HEALTH_URL="${ATLAS_HEALTH_URL:-http://127.0.0.1:${PORT:-3000}/api/agent/v1/health}"
-fi
-
-release_require_cmd node
-release_require_cmd curl
-release_require_cmd tar
-release_require_cmd cp
-release_require_cmd mv
-release_setup_systemctl
-release_load_env_file
-
-STAGING="$RELEASES_DIR/.staging-$$"
-EXTRACT_PARENT="$RELEASES_DIR/.extract-$$"
+STAGING=""
+EXTRACT_PARENT=""
 cleanup() {
   [ -z "$STAGING" ] || rm -rf "$STAGING"
   [ -z "$EXTRACT_PARENT" ] || rm -rf "$EXTRACT_PARENT"
-  rm -f "$(dirname -- "$CURRENT_LINK")/.$(basename -- "$CURRENT_LINK").tmp.$$"
 }
 trap cleanup EXIT
 
-mkdir -p "$STAGING"
+# Verify the input BEFORE extraction/copied writes (tar path traversal/symlink
+# checks happen in the verifier before it extracts).
+release_log "verifying package input $PACKAGE_PATH"
+release_verify_package "$PACKAGE_PATH"
+
+STAGING="$(mktemp -d "$RELEASES_DIR/.staging.XXXXXX")"
 if [ -d "$PACKAGE_PATH" ]; then
   cp -a "$PACKAGE_PATH/." "$STAGING/"
 else
-  mkdir -p "$EXTRACT_PARENT"
-  tar -xzf "$PACKAGE_PATH" -C "$EXTRACT_PARENT"
+  EXTRACT_PARENT="$(mktemp -d "$RELEASES_DIR/.extract.XXXXXX")"
+  tar -xzf "$PACKAGE_PATH" -C "$EXTRACT_PARENT" --no-same-owner --no-same-permissions
   mapfile -t top_entries < <(find "$EXTRACT_PARENT" -mindepth 1 -maxdepth 1 -printf '%f\n')
   [ "${#top_entries[@]}" -eq 1 ] || release_die "archive must contain exactly one top-level directory"
   if [ ! -d "$EXTRACT_PARENT/${top_entries[0]}" ]; then
     release_die "archive top-level entry is not a directory"
   fi
+  if [ -n "$(find "$EXTRACT_PARENT" -type l -print -quit)" ]; then
+    release_die "archive contains symlinks; refusing"
+  fi
   cp -a "$EXTRACT_PARENT/${top_entries[0]}/." "$STAGING/"
+  rm -rf "$EXTRACT_PARENT"
+  EXTRACT_PARENT=""
 fi
-rm -rf "$EXTRACT_PARENT"
+chmod 0755 "$STAGING"
 
-release_log "verifying package $PACKAGE_PATH"
+release_log "verifying staged candidate"
 release_verify_package "$STAGING"
 
 release_log "preflighting database"
@@ -135,7 +153,8 @@ if ! release_preflight_db "$STAGING"; then
   release_die "database preflight failed; active release unchanged"
 fi
 
-mv "$STAGING" "$DEST"
+[ ! -e "$DEST" ] || release_die "release already exists (refusing to overwrite): $DEST"
+mv -T "$STAGING" "$DEST"
 STAGING=""
 release_log "candidate staged at $DEST"
 
@@ -165,7 +184,7 @@ else
 fi
 
 if [ "$HEALTH_OK" -ne 1 ]; then
-  release_log "deployment of $RELEASE_ID failed; rolling back"
+  release_log "deployment of $RELEASE_ID failed; rolling back (inactive candidate kept at $DEST)"
   if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then
     release_atomic_link "$PREVIOUS" "$CURRENT_LINK"
     if release_restart_service && release_wait_healthy; then

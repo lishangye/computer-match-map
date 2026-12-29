@@ -79,6 +79,10 @@ The verifier fails closed if any of these checks fail:
   directory;
 - no symlinks, no sensitive filenames (`.env*`, keys, credential files) and no
   private-key/AWS-key content;
+- for a `.tar.gz`, archive paths are relative (no `..`/absolute/backslash
+  paths), entries are regular files or directories only (no symlinks,
+  hardlinks or special files), and there is exactly one top-level release
+  directory; deploy re-checks the same rules before extracting;
 - packaged `scripts/`, `src/`, `migrations/`, `package.json` and
   `package-lock.json` are byte-identical to the recorded git commit's runtime
   closure (when that commit is available locally). On a host without git use
@@ -90,7 +94,8 @@ The verifier fails closed if any of these checks fail:
 Run the app as a dedicated non-root user (for example `atlas`) that owns the app
 directory and the release tree. The deploy scripts only write inside the
 releases directory and atomically update the `current` symlink; they do not
-edit global service files.
+edit global service files. Deploy/rollback require `bash`, `node` 22, `curl`,
+`tar`, `mktemp`, `mv`, `find`, `flock`, `df` and `awk` on the host.
 
 ```text
 <app-root>/
@@ -98,6 +103,64 @@ edit global service files.
   current -> releases/<release-id>
 <env-file>                  # mode 600, owned by the app user
 ```
+
+`current` must be a symlink resolving to an existing release directory directly
+under `<app-root>/releases`. Before any package verification, migration or
+switch, both deploy and rollback explicitly reject:
+
+- a real directory or file at `current` (existing layouts often have a real
+  directory here — convert once first, see below);
+- a broken symlink (missing target or target is not a directory);
+- a symlink pointing outside `releases`, at the `releases` root itself, or at a
+  nested directory rather than a direct child release.
+
+Deploy allows `current` to be absent only for a fresh initial installation.
+
+### Converting an existing real-directory `current` (one-time, lossless, operator-run)
+
+An existing deployment whose `current` is a real directory must be converted to
+the symlink layout once, preserving the old files, before running the deploy
+script. The scripts do not mutate the real directory themselves. Example
+operator procedure (use placeholders; schedule an approved maintenance window
+because the path temporarily moves while the service is stopped):
+
+```bash
+APP_ROOT="<app-root>"
+RELEASES="$APP_ROOT/releases"
+CURRENT="$APP_ROOT/current"
+
+# 1. Prechecks: current is a real directory, target does not exist, same FS.
+test -d "$CURRENT" && test ! -L "$CURRENT"
+mkdir -p "$RELEASES"
+test -z "$(find "$RELEASES" -maxdepth 1 -name 'legacy-*' -print -quit)"
+df -BG "$APP_ROOT" "$RELEASES"
+
+# 2. Stop the service for the short swap (use your actual unit manager).
+systemctl stop contest-atlas
+
+# 3. Preserve the existing directory as a release-named legacy directory.
+LEGACY="$RELEASES/legacy-$(date -u +%Y%m%dT%H%M%SZ)"
+mv "$CURRENT" "$LEGACY"
+chmod 0755 "$LEGACY"
+
+# 4. Create the symlink atomically via a temp symlink + rename.
+ln -s "$LEGACY" "$CURRENT.tmp"
+mv -Tf "$CURRENT.tmp" "$CURRENT"
+
+# 5. Verify the old release is intact, then restart the service.
+readlink -f "$CURRENT"
+test -d "$CURRENT"
+test -x "$CURRENT/.output/server/index.mjs" 2>/dev/null || test -d "$CURRENT"
+systemctl start contest-atlas
+```
+
+`$LEGACY` is kept untouched as the old version. The first deploy then sees it as
+the previous symlink target and can automatically restore it if the new release
+fails health. Limitation: the legacy directory has no `release.json`, so the
+manifest-verifying `rollback-release.sh --to legacy-...` rejects it; if you must
+return to the old directory manually, stop the service, atomically point
+`current` back to the legacy directory, and restart it under operator control.
+Do not delete the legacy directory until the new release has been accepted.
 
 Example systemd unit (system or `--user` unit; substitute placeholders):
 
@@ -131,6 +194,17 @@ ATLAS_SYSTEMCTL="sudo -n systemctl" deploy/deploy-release.sh ...
 `scripts/migrate.mjs` intentionally skips when it is unset (local PGLite
 fallback), so the deploy preflight rejects an empty/missing value explicitly.
 
+The deploy/rollback scripts **never source or eval** the `EnvironmentFile`:
+systemd `.env` syntax is not a shell script. They parse only single-line
+`DATABASE_URL` and `PORT` assignments from `--env-file` (ignoring comments and
+all other keys, which stay with systemd), strip simple surrounding quotes
+without expanding variables/backticks/`$(...)`, and export only those two
+values. A non-empty `DATABASE_URL`/`PORT` already exported by the caller takes
+precedence. Multiline quoted values and complex systemd escapes are not
+supported by this parser; if your env file uses them, export `DATABASE_URL`
+(or pass the runtime environment) from the caller and omit `--env-file`, or keep
+those two lines simple. This avoids executing arbitrary env-file lines.
+
 ## Deploy (atomic switch + automatic rollback)
 
 ```bash
@@ -146,23 +220,37 @@ deploy/deploy-release.sh \
 
 What the script does, in order:
 
-1. Verifies the candidate package manifest/hashes/versions/source and rejects
-   symlinks/sensitive files. Extracts/copies it into a staging directory under
-   the releases directory.
-2. Runs `deploy/db-preflight.mjs` with the package's own `pg`: fails if
+1. Hard disk gate: requires at least **5 GiB** free on `/`, checked with both
+   `df -BG /` and exact bytes from `df -B1 /`; below the threshold it exits
+   nonzero before creating staging/copying/migrating/switching.
+2. Acquires the shared advisory lock `releases/.release.lock` with `flock -n`;
+   a concurrent deploy or rollback is refused before verification/migration.
+3. Reads `DATABASE_URL`/`PORT` from `--env-file` with the safe parser above.
+4. Rejects a real-directory, broken, outside-`releases` or nested `current`
+   target before verifying/migrating. Absent `current` is allowed only for the
+   first deploy.
+5. Verifies the input package (manifest/hashes/versions/source, tar single
+   root, no symlink/traversal/special entries) **before** extracting or
+   copying; then extracts/copies into a `mktemp -d` staging directory and
+   re-verifies the staged tree.
+6. Runs `deploy/db-preflight.mjs` with the package's own `pg`: fails if
    `DATABASE_URL` is empty/unset or the database is unreachable.
-3. Copies the candidate atomically into `releases/<release-id>` (refuses to
-   overwrite an existing release).
-4. Runs the packaged `scripts/migrate.mjs`, then re-runs preflight with
-   `--expect-migrated`. A migration failure or leftover pending migration
-   exits non-zero **without switching `current`**; the previous release keeps
-   serving. The inactive candidate is kept for inspection.
-5. Atomically updates `current` via a temp symlink and `mv -Tf` (same-filesystem
-   rename).
-6. Restarts the service and polls the health endpoint. If restart or health
-   fails, it atomically restores the previous `current` symlink, restarts the
-   previous release, polls health again, and exits non-zero. If the previous
-   release also fails health, it exits 3 and reports `ROLLBACK FAILED`.
+7. Moves the staged candidate into `releases/<release-id>` (refuses to
+   overwrite an existing release), runs the packaged `scripts/migrate.mjs`,
+   then re-runs preflight with `--expect-migrated`. A migration failure or
+   leftover pending migration exits non-zero **without switching `current`**;
+   the previous release keeps serving. The inactive candidate is kept for
+   evidence/inspection.
+8. Atomically updates `current` via a `mktemp -d` temp symlink and `mv -Tf`
+   (same-filesystem rename).
+9. Restarts the service and polls the health endpoint, validating the actual
+   route envelope `HTTP 200 {"ok":true,"data":{"status":"ok","service":
+   "contest-atlas-agent","version":"1",...}}` rather than any stray
+   `"status":"ok"` text. If restart or health fails, it atomically restores the
+   previous `current` symlink, restarts the previous release, polls health
+   again, and exits non-zero; the failed candidate remains inactive as
+   evidence. If the previous release also fails health, it exits 3 and reports
+   `ROLLBACK FAILED`.
 
 The script does not prune old releases automatically; keep the previous release
 (and its package) until the new one has been accepted, then prune manually.
@@ -179,15 +267,19 @@ deploy/rollback-release.sh \
   --health-url "http://127.0.0.1:<port>/api/agent/v1/health"
 ```
 
-Rollback verifies the target package, preflights the database (expecting the
-target's migrations already recorded), switches `current` atomically, restarts
-and polls health. It **never runs down-migrations**: migrations are additive
-and older releases must stay compatible with the current schema. Migration
-`0013_reminder_delivery_retries.sql` only adds nullable columns to
-`reminder_deliveries`, and the `12b0459a` old release reads/writes the 0013
-schema (verified by the local drill). If the rollback target fails health, the
-script restores the previously active release and exits non-zero; if that
-restore also fails health it exits 3.
+Rollback applies the same 5 GiB `/` disk gate and shared release lock, rejects
+a real-directory/broken/outside-releases `current` before verification, and
+requires the target to resolve to a release directory directly under
+`releases` before verifying the target package and preflighting the database
+(expecting the target's migrations already recorded). It switches `current`
+atomically, restarts and polls the same health envelope. It **never runs
+down-migrations**: migrations are additive and older releases must stay
+compatible with the current schema. Migration `0013_reminder_delivery_retries.sql`
+only adds nullable columns to `reminder_deliveries`, and the `12b0459a` old
+release reads/writes the 0013 schema (verified by the local drill). If the
+rollback target fails health, the script restores the previously active release
+and exits non-zero; if that restore also fails health it exits 3, leaving the
+previously active (validated) release symlink in place for inspection.
 
 ## Database backup and restore verification
 
@@ -227,8 +319,10 @@ It creates a temporary PostgreSQL 16 cluster on `127.0.0.1` with an ephemeral
 port and fictitious users/data, builds the old `12b0459a` package from
 `git archive` and the current `HEAD` package, then checks:
 
-- missing `DATABASE_URL` preflight failure; a limited-role migration failure
-  leaves the active release untouched;
+- missing `DATABASE_URL` preflight failure; real-directory, broken-symlink and
+  outside-`releases` `current` targets rejected before any package
+  verification/migration; a limited-role migration failure leaves the active
+  release untouched and keeps the inactive candidate as evidence;
 - old package (migrations 0001–0012) → new package (0012→0013), repeated
   migration no-op, unchanged session/calendar/favorite data, reminder
   `--dry-run` planning with no ledger writes or sends;

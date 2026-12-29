@@ -8,10 +8,12 @@
 #
 # Never runs down-migrations: Contest Atlas migrations are additive and the
 # older release must be compatible with the current schema (e.g. 0013 adds
-# nullable reminder_deliveries columns). The script verifies the target
-# package, preflights the DB, switches the symlink atomically, restarts and
-# polls health; if the target is unhealthy it switches back to the previously
-# active release and reports failure.
+# nullable reminder_deliveries columns). The script checks disk space and the
+# shared lock, rejects a real-directory/broken/outside-releases current before
+# any verification/preflight, verifies the target package, preflights the DB,
+# switches the symlink atomically, restarts and polls the real health envelope.
+# If the target is unhealthy it switches back to the previously active release
+# and reports failure.
 set -euo pipefail
 
 RELEASE_PREFIX="rollback"
@@ -35,7 +37,7 @@ Usage: deploy/rollback-release.sh --to <release-id|dir> --releases-dir <dir>
          --current <symlink> --service <unit> [options]
 
 Options:
-  --env-file <path>        EnvironmentFile to load for preflight
+  --env-file <path>        EnvironmentFile to read DATABASE_URL/PORT from (not shell-evaluated)
   --health-url <url>       Health endpoint (default: ATLAS_HEALTH_URL or
                            http://127.0.0.1:${PORT:-3000}/api/agent/v1/health)
   --health-attempts <n>    Poll attempts after restart (default: 30)
@@ -66,39 +68,37 @@ done
 [[ "$HEALTH_ATTEMPTS" =~ ^[0-9]+$ ]] && [ "$HEALTH_ATTEMPTS" -ge 1 ] || release_die "--health-attempts must be a positive integer"
 [[ "$HEALTH_INTERVAL" =~ ^[0-9]+([.][0-9]+)?$ ]] || release_die "--health-interval must be a non-negative number"
 
-RELEASES_DIR="$(cd -- "$RELEASES_DIR" 2>/dev/null && pwd -P)" || release_die "releases dir not found: $RELEASES_DIR"
-if [ -d "$TARGET_ARG" ]; then
-  TARGET="$(cd -- "$TARGET_ARG" && pwd -P)"
-else
-  TARGET="$RELEASES_DIR/$TARGET_ARG"
-fi
-[ -d "$TARGET" ] || release_die "target release not found: $TARGET_ARG"
-TARGET="$(cd -- "$TARGET" && pwd -P)"
-
-mkdir -p "$(dirname -- "$CURRENT_LINK")"
-CURRENT_LINK="$(cd -- "$(dirname -- "$CURRENT_LINK")" && pwd -P)/$(basename -- "$CURRENT_LINK")"
-[ "$CURRENT_LINK" != "/" ] || release_die "invalid --current"
-[ -L "$CURRENT_LINK" ] || [ -e "$CURRENT_LINK" ] || release_die "no active release at $CURRENT_LINK"
-PREVIOUS="$(release_resolve_link "$CURRENT_LINK")"
-[ -n "$PREVIOUS" ] || release_die "cannot resolve active release at $CURRENT_LINK"
-if [ "$PREVIOUS" = "$TARGET" ]; then
-  release_die "target release is already active: $TARGET"
-fi
-
+# Read-only gates before touching anything.
+release_check_disk_space "/"
+release_load_env_file
 if [ -z "$HEALTH_URL" ]; then
   HEALTH_URL="${ATLAS_HEALTH_URL:-http://127.0.0.1:${PORT:-3000}/api/agent/v1/health}"
 fi
-
 release_require_cmd node
 release_require_cmd curl
 release_require_cmd mv
 release_setup_systemctl
-release_load_env_file
 
-cleanup() {
-  rm -f "$(dirname -- "$CURRENT_LINK")/.$(basename -- "$CURRENT_LINK").tmp.$$"
-}
-trap cleanup EXIT
+[ -d "$RELEASES_DIR" ] || release_die "releases dir not found: $RELEASES_DIR"
+RELEASES_DIR="$(cd -- "$RELEASES_DIR" && pwd -P)"
+[ "$RELEASES_DIR" != "/" ] || release_die "invalid --releases-dir"
+release_acquire_lock "$RELEASES_DIR"
+
+release_validate_current_link "$CURRENT_LINK" "$RELEASES_DIR" 0
+PREVIOUS="$(release_resolve_link "$CURRENT_LINK")"
+[ -n "$PREVIOUS" ] || release_die "cannot resolve active release at $CURRENT_LINK"
+
+if [ -d "$TARGET_ARG" ]; then
+  TARGET="$TARGET_ARG"
+else
+  TARGET="$RELEASES_DIR/$TARGET_ARG"
+fi
+[ -e "$TARGET" ] || release_die "target release not found: $TARGET_ARG"
+release_validate_target_dir "$TARGET" "$RELEASES_DIR"
+TARGET="$(readlink -f "$TARGET")"
+if [ "$PREVIOUS" = "$TARGET" ]; then
+  release_die "target release is already active: $TARGET"
+fi
 
 release_log "verifying rollback target $TARGET"
 release_verify_package "$TARGET"
