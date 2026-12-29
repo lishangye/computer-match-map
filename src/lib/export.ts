@@ -34,7 +34,15 @@ export type SavedExportEntry = {
   tags: string[];
   periodic: boolean;
   featured: boolean;
-  season: { phase: PhaseKey; start: string; end: string; year: number }[];
+  season: {
+    phase: PhaseKey;
+    start: string;
+    end: string;
+    year: number;
+    start_time?: string;
+    end_time?: string;
+    event_id?: string;
+  }[];
   updatedAt?: string;
 };
 
@@ -78,6 +86,9 @@ function entryOf(contest: Contest): SavedExportEntry {
       start: phase.start,
       end: phase.end,
       year: phase.year,
+      ...(phase.start_time ? { start_time: phase.start_time } : {}),
+      ...(phase.end_time ? { end_time: phase.end_time } : {}),
+      ...(phase.event_id ? { event_id: phase.event_id } : {}),
     })),
     ...(contest.updatedAt ? { updatedAt: contest.updatedAt } : {}),
   };

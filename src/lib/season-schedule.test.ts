@@ -163,3 +163,65 @@ test("normalize keeps an unparseable day visible and drops a phase with no day",
   assert.equal(phases[0]?.start, "approx");
   assert.equal(phases[0]?.note_zh, "未定");
 });
+
+test("event_id round-trips through strict and lenient season reads", () => {
+  const [strict] = parseSeasonInput([
+    {
+      phase: "contest",
+      start: "2027-01-09",
+      end: "2027-01-09",
+      start_time: "14:00",
+      end_time: "18:00",
+      event_id: "  ahc077  ",
+      note_zh: "",
+      note_en: "",
+    },
+  ]);
+  assert.equal(strict?.event_id, "ahc077");
+  const [alias] = parseSeasonInput([
+    { phase: "contest", start: "2027-01-09", end: "2027-01-09", eventId: "abc492" },
+  ]);
+  assert.equal(alias?.event_id, "abc492");
+  const [lenient] = normalizeSeason([
+    { phase: "contest", start: "2027-01-09", end: "2027-01-09", event_id: "ctftime-123" },
+  ]);
+  assert.equal(lenient?.event_id, "ctftime-123");
+  const [dropped] = normalizeSeason([
+    { phase: "contest", start: "2027-01-09", end: "2027-01-09", event_id: "bad\nid" },
+  ]);
+  assert.equal(dropped?.event_id, undefined);
+  assert.throws(
+    () =>
+      parseSeasonInput([
+        { phase: "contest", start: "2027-01-09", end: "2027-01-09", event_id: "x".repeat(201) },
+      ]),
+    /event_id/,
+  );
+  assert.throws(
+    () =>
+      parseSeasonInput([
+        { phase: "contest", start: "2027-01-09", end: "2027-01-09", event_id: "bad\rid" },
+      ]),
+    /event_id/,
+  );
+  // Lone surrogates are not valid Unicode and must be rejected, while a real
+  // astral character (a surrogate pair) is a printable id.
+  const [astral] = parseSeasonInput([
+    { phase: "contest", start: "2027-01-09", end: "2027-01-09", event_id: "赛-😀" },
+  ]);
+  assert.equal(astral?.event_id, "赛-😀");
+  assert.throws(
+    () =>
+      parseSeasonInput([
+        { phase: "contest", start: "2027-01-09", end: "2027-01-09", event_id: "bad\ud800id" },
+      ]),
+    /event_id/,
+  );
+  assert.throws(
+    () =>
+      parseSeasonInput([
+        { phase: "contest", start: "2027-01-09", end: "2027-01-09", event_id: "bad\u0085id" },
+      ]),
+    /event_id/,
+  );
+});

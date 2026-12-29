@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   isIsoDate,
   isSafeHref,
+  isValidEventId,
   LinkRowError,
   linkToRows,
   rowsToLinks,
@@ -203,4 +204,31 @@ test("link labels and hrefs are clipped to their column limits", () => {
   assert.equal(out.label_en.length, 120);
   assert.equal(out.href.length, 500);
   assert.ok(out.href.startsWith("https://e.com/"));
+});
+
+test("eventId is preserved through the editor and validated", () => {
+  const stored = [
+    {
+      year: 2027,
+      phase: "contest" as const,
+      start: "2027-01-09",
+      end: "2027-01-09",
+      start_time: "14:00",
+      end_time: "18:00",
+      event_id: "ahc077",
+      note_zh: "",
+      note_en: "",
+    },
+  ];
+  const rows = seasonToRows(stored);
+  assert.equal(rows[0]?.eventId, "ahc077");
+  assert.deepEqual(rowsToSeason(rows), stored);
+  assert.throws(() => rowsToSeason([phase({ eventId: "bad\nid" })]), /来源编号/);
+  assert.throws(() => rowsToSeason([phase({ eventId: "x".repeat(201) })]), /来源编号/);
+  assert.throws(() => rowsToSeason([phase({ eventId: "bad\ud800id" })]), /来源编号/);
+  assert.throws(() => rowsToSeason([phase({ eventId: "bad\u0085id" })]), /来源编号/);
+  assert.equal(isValidEventId("athlete-😀"), true);
+  assert.equal(isValidEventId("bad\udc00id"), false);
+  // A row with only an event id is not silently discarded as a blank draft.
+  assert.throws(() => rowsToSeason([{ year: "", phase: "", start: "", end: "", startTime: "", endTime: "", eventId: "id", noteZh: "", noteEn: "" }]), /年份/);
 });

@@ -10,7 +10,7 @@ import { SourceList } from "@/components/source-list";
 import { FeedbackForm } from "@/components/feedback-form";
 import { ContestTeamSection } from "@/components/contest-team-section";
 import { ContestCommentsSection } from "@/components/contest-comments-section";
-import { contestIcsEvents, downloadIcs, formatPhaseWhen, isEnded, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
+import { contestIcsEvents, contestPhaseIcsEvent, downloadIcs, formatPhaseWhen, isEnded, relatedContests, statusOf, timelinePhases, todayISO } from "@/lib/contest";
 import { buildContestGoogleEventUrl, feedPath } from "@/lib/calendar-links";
 import { useIcsDownloadLink } from "@/lib/use-ics-download";
 import { IcsDownloadFeedback } from "@/components/ics-download-feedback";
@@ -317,14 +317,7 @@ function ContestDetail() {
                 className="mt-3 h-11 text-sm font-medium text-accent"
                 onClick={() => {
                   const ok = downloadIcs(`${contest.slug}-${phase.start}.ics`, [
-                    {
-                      uid: `${contest.slug}-${phase.start}-${phase.phase}@contest-atlas`,
-                      start: phase.start,
-                      end: phase.end,
-                      title: `${pick(contest.short_zh, contest.short_en)} · ${t.phase[phase.phase]}`,
-                      description: pick(phase.note_zh, phase.note_en),
-                      url: contest.official_url,
-                    },
+                    contestPhaseIcsEvent(contest, phase, lang, (key) => t.phase[key] ?? key),
                   ]);
                   if (ok) timelineStar.notify();
                 }}

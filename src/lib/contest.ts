@@ -401,12 +401,10 @@ export function formatPhaseWhen(
 }
 
 export function addDays(iso: string, days: number): string {
-  const date = parseISODate(iso);
-  date.setDate(date.getDate() + days);
-  const year = date.getFullYear();
-  const month = pad(date.getMonth() + 1);
-  const day = pad(date.getDate());
-  return `${year}-${month}-${day}`;
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year!, (month ?? 1) - 1, day ?? 1));
+  date.setUTCDate(date.getUTCDate() + days);
+  return `${String(date.getUTCFullYear()).padStart(4, "0")}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 /** One VEVENT. `end` is inclusive; ICS DTEND is exclusive, so it gets +1 day. */
@@ -414,20 +412,343 @@ export type IcsEvent = {
   uid: string;
   start: string;
   end: string;
+  /** Optional `HH:mm` in Asia/Shanghai. Only used when both times are valid and ordered. */
+  startTime?: string;
+  endTime?: string;
   title: string;
   description: string;
   url: string;
 };
 
-const fold = (value: string): string =>
-  value
+/** Escape RFC 5545 TEXT values: backslash, newline, comma and semicolon. */
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\r\n|\r|\n/g, "\n")
     .replaceAll("\\", "\\\\")
     .replaceAll("\n", "\\n")
     .replaceAll(",", "\\,")
     .replaceAll(";", "\\;");
+}
+
+const UID_DOMAIN = "@contest-atlas";
 
 /** RFC 5545 wants CRLF line endings; some clients are strict about it. */
 const CRLF = "\r\n";
+
+const utf8 = new TextEncoder();
+
+/**
+ * Fold a content line at 75 octets (RFC 5545 §3.1), never splitting a UTF-8
+ * sequence. Continuation lines start with one space, which counts toward 75.
+ */
+function foldIcsLine(line: string): string[] {
+  if (utf8.encode(line).length <= 75) return [line];
+  const parts: string[] = [];
+  let current = "";
+  let bytes = 0;
+  for (const char of line) {
+    const charBytes = utf8.encode(char).length;
+    if (bytes + charBytes > 75 && current) {
+      parts.push(current);
+      current = " ";
+      bytes = 1;
+    }
+    current += char;
+    bytes += charBytes;
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+const VALID_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const VALID_CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+function parseDay(day: string): { year: number; month: number; day: number } | null {
+  const match = VALID_DAY.exec(day);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const date = Number(match[3]);
+  const probe = new Date(Date.UTC(year, month - 1, date));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== date
+  ) {
+    return null;
+  }
+  return { year, month, day: date };
+}
+
+function parseClock(value: string | undefined): { hour: number; minute: number } | null {
+  if (typeof value !== "string") return null;
+  const match = VALID_CLOCK.exec(value.trim());
+  if (!match) return null;
+  return { hour: Number(match[1]), minute: Number(match[2]) };
+}
+
+function compactDay(day: string): string {
+  return day.replaceAll("-", "");
+}
+
+/** Asia/Shanghai wall time → UTC instant (China has no DST; UTC+8). */
+function shanghaiToUtcMs(day: { year: number; month: number; day: number }, clock: { hour: number; minute: number }): number {
+  return Date.UTC(day.year, day.month - 1, day.day, clock.hour, clock.minute) - SHANGHAI_OFFSET_MS;
+}
+
+function utcCompact(ms: number): string {
+  const date = new Date(ms);
+  const y = String(date.getUTCFullYear()).padStart(4, "0");
+  const mo = pad(date.getUTCMonth() + 1);
+  const d = pad(date.getUTCDate());
+  const h = pad(date.getUTCHours());
+  const mi = pad(date.getUTCMinutes());
+  return `${y}${mo}${d}T${h}${mi}00Z`;
+}
+
+export type IcsTiming =
+  | { kind: "timed"; start: string; end: string }
+  | { kind: "instant"; start: string; side: "start" | "end" | "equal" }
+  | { kind: "all-day"; start: string; endExclusive: string };
+
+/**
+ * Decide how one phase maps onto iCalendar.
+ *
+ * - Both `HH:mm` times present, valid, and the end instant is strictly after
+ *   the start instant → a timed UTC VEVENT (cross-day phases and UTC day
+ *   rollover work; Asia/Shanghai is UTC+8).
+ * - Exactly one valid `HH:mm` side, or both sides at the same instant → a
+ *   zero-duration UTC VEVENT with DTSTART at the known clock and no DTEND. A
+ *   one-sided time is therefore never silently downgraded to all-day: an
+ *   end-only phase is a deadline at that end wall time, a start-only phase is
+ *   a start at that start wall time, and the summary marks which one it is.
+ * - No clock times, malformed times, or a reversed instant → all-day with an
+ *   inclusive end and exclusive DTEND = end + 1 day. Missing/invalid/reversed
+ *   clocks are never guessed. A reversed date range is clamped to the start
+ *   day so DTEND is always after DTSTART.
+ * - An unparseable start date cannot be represented and returns null.
+ */
+export function icsTimingFor(
+  phase: Pick<SeasonPhase, "start" | "end" | "start_time" | "end_time">,
+): IcsTiming | null {
+  const startDay = parseDay(phase.start);
+  if (!startDay) return null;
+  let endDay = parseDay(phase.end) ?? startDay;
+  if (phase.end < phase.start) endDay = startDay;
+
+  const rawStart = (phase.start_time ?? "").trim();
+  const rawEnd = (phase.end_time ?? "").trim();
+  const startClock = rawStart ? parseClock(rawStart) : null;
+  const endClock = rawEnd ? parseClock(rawEnd) : null;
+  const invalidClock = (rawStart && !startClock) || (rawEnd && !endClock);
+
+  const allDay = (): IcsTiming => {
+    const endISO = `${String(endDay.year).padStart(4, "0")}-${pad(endDay.month)}-${pad(endDay.day)}`;
+    const startISO = `${String(startDay.year).padStart(4, "0")}-${pad(startDay.month)}-${pad(startDay.day)}`;
+    return { kind: "all-day", start: startISO, endExclusive: addDays(endISO, 1) };
+  };
+
+  if (invalidClock) return allDay();
+
+  if (startClock && endClock) {
+    const startMs = shanghaiToUtcMs(startDay, startClock);
+    const endMs = shanghaiToUtcMs(endDay, endClock);
+    if (endMs > startMs) {
+      return { kind: "timed", start: utcCompact(startMs), end: utcCompact(endMs) };
+    }
+    if (endMs === startMs) {
+      return { kind: "instant", start: utcCompact(startMs), side: "equal" };
+    }
+    return allDay();
+  }
+
+  if (startClock) {
+    return {
+      kind: "instant",
+      start: utcCompact(shanghaiToUtcMs(startDay, startClock)),
+      side: "start",
+    };
+  }
+  if (endClock) {
+    return {
+      kind: "instant",
+      start: utcCompact(shanghaiToUtcMs(endDay, endClock)),
+      side: "end",
+    };
+  }
+  return allDay();
+}
+
+function stableHash(value: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 0x01000193);
+    h2 = Math.imul(h2 ^ code, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+function hasLoneSurrogate(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function validEventId(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 200 || hasLoneSurrogate(trimmed)) return "";
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return "";
+  }
+  return trimmed;
+}
+
+/** Percent-encode one UID component using only unreserved characters, so `:` and `#` stay unambiguous. */
+function encodeUidPart(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (char) =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function phaseFingerprint(phase: SeasonPhase): string {
+  // Schedule fields are deliberately absent: rescheduling a phase should not
+  // change its fallback identity when no upstream event_id exists yet.
+  return [phase.phase, (phase.note_zh ?? "").trim(), (phase.note_en ?? "").trim()].join("\u0001");
+}
+
+function phaseCanonicalKey(phase: SeasonPhase): string {
+  return [
+    phase.start,
+    phase.end,
+    phase.start_time ?? "",
+    phase.end_time ?? "",
+    phase.phase,
+    phase.note_zh ?? "",
+    phase.note_en ?? "",
+    phase.event_id ?? "",
+  ].join("\u0001");
+}
+
+/** Locale-independent UTF-16 code-unit order (same result on en-US and zh-CN hosts). */
+function compareUtf16(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareByStableKey(
+  a: { phase: SeasonPhase; index: number },
+  b: { phase: SeasonPhase; index: number },
+): number {
+  const fp = compareUtf16(phaseFingerprint(a.phase), phaseFingerprint(b.phase));
+  if (fp !== 0) return fp;
+  const key = compareUtf16(phaseCanonicalKey(a.phase), phaseCanonicalKey(b.phase));
+  if (key !== 0) return key;
+  return a.index - b.index;
+}
+
+/**
+ * Assign stable UIDs to every phase of one contest.
+ *
+ * 1. A persistent upstream `event_id` wins in its own namespace:
+ *    `event:encodedContest:encodedId@contest-atlas`. Components only use
+ *    unreserved characters (`:` and `#` are escaped), so contest/event id
+ *    boundaries can never be confused (`a-b` + `c` ≠ `a` + `b-c`). It survives
+ *    date changes, phase reordering and language switches.
+ * 2. Without `event_id`, a unique `slug-start-phase` identity keeps the exact
+ *    old UID, so existing non-conflicting calendar entries stay put.
+ * 3. Same-day, same-phase collisions without `event_id`: one deterministic
+ *    member (sorted by stable content, never array position) keeps the original
+ *    legacy UID so old subscribers retain that event; the others get a
+ *    `phase:encodedContest:encodedPhase:hash@contest-atlas` identity derived
+ *    from stable descriptive content instead of the mutable date.
+ * 4. Any duplicate candidate (duplicate event_id, reused fingerprint) gets a
+ *    dedicated `#2`, `#3`, … suffix before `@contest-atlas`. `#` is escaped in
+ *    components, so `id` + duplicate cannot collide with an explicit `id-2`
+ *    style id, and cross-contest ids cannot collide either.
+ */
+export function contestIcsUids(contest: Pick<Contest, "id" | "slug" | "season">): string[] {
+  const phases = contest.season ?? [];
+  const slug = contest.slug || contest.id;
+  const contestKey = contest.id || contest.slug || "contest";
+
+  const entries = phases.map((phase, index) => {
+    const eventId = validEventId(phase.event_id);
+    const candidate = eventId
+      ? `event:${encodeUidPart(contestKey)}:${encodeUidPart(eventId)}`
+      : `${slug}-${phase.start}-${phase.phase}`;
+    return {
+      phase,
+      index,
+      eventId,
+      legacy: `${slug}-${phase.start}-${phase.phase}`,
+      candidate,
+      uid: "",
+    };
+  });
+
+  const legacyCounts = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.eventId) continue;
+    legacyCounts.set(entry.legacy, (legacyCounts.get(entry.legacy) ?? 0) + 1);
+  }
+
+  const collisionGroups = new Map<string, typeof entries>();
+  for (const entry of entries) {
+    if (entry.eventId) continue;
+    if ((legacyCounts.get(entry.legacy) ?? 0) === 1) continue;
+    const group = collisionGroups.get(entry.legacy) ?? [];
+    group.push(entry);
+    collisionGroups.set(entry.legacy, group);
+  }
+
+  for (const group of collisionGroups.values()) {
+    const sorted = [...group].sort(compareByStableKey);
+    // One deterministic event retains the historical UID for old subscribers.
+    sorted[0]!.candidate = sorted[0]!.legacy;
+    for (const entry of sorted.slice(1)) {
+      const hash = stableHash(phaseFingerprint(entry.phase));
+      entry.candidate = `phase:${encodeUidPart(slug)}:${encodeUidPart(entry.phase.phase)}:${hash}`;
+    }
+  }
+
+  // Resolve any remaining duplicate candidates (duplicate event_id, reused
+  // phase fingerprint, etc.) with a dedicated suffix delimiter.
+  const byCandidate = new Map<string, typeof entries>();
+  for (const entry of entries) {
+    const group = byCandidate.get(entry.candidate) ?? [];
+    group.push(entry);
+    byCandidate.set(entry.candidate, group);
+  }
+  const used = new Set<string>();
+  for (const group of byCandidate.values()) {
+    const sorted = [...group].sort(compareByStableKey);
+    sorted.forEach((entry, position) => {
+      let candidate = entry.candidate;
+      let suffix = position === 0 ? 0 : position + 1;
+      if (suffix > 0) candidate = `${entry.candidate}#${suffix}`;
+      while (used.has(candidate)) {
+        suffix += 1;
+        candidate = `${entry.candidate}#${suffix}`;
+      }
+      used.add(candidate);
+      entry.uid = `${candidate}${UID_DOMAIN}`;
+    });
+  }
+
+  return entries.map((entry) => entry.uid);
+}
 
 /**
  * Build a VCALENDAR document as text.
@@ -447,20 +768,69 @@ export function buildIcs(events: IcsEvent[], opts: { name?: string; refresh?: st
   ];
   if (opts.refresh) lines.push(`X-PUBLISHED-TTL:${opts.refresh}`, `REFRESH-INTERVAL;VALUE=DURATION:${opts.refresh}`);
   for (const event of events) {
-    lines.push(
+    const timing = icsTimingFor({
+      start: event.start,
+      end: event.end,
+      start_time: event.startTime,
+      end_time: event.endTime,
+    });
+    if (!timing) continue;
+    const eventLines = [
       "BEGIN:VEVENT",
-      `UID:${fold(event.uid)}`,
+      `UID:${escapeIcsText(event.uid)}`,
       `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${event.start.replaceAll("-", "")}`,
-      `DTEND;VALUE=DATE:${addDays(event.end, 1).replaceAll("-", "")}`,
-      `SUMMARY:${fold(event.title)}`,
-      `DESCRIPTION:${fold(event.description)}`,
-      `URL:${fold(event.url)}`,
+    ];
+    if (timing.kind === "timed") {
+      eventLines.push(`DTSTART:${timing.start}`, `DTEND:${timing.end}`);
+    } else if (timing.kind === "instant") {
+      // RFC 5545 allows DTSTART alone for a zero-duration instant; emitting an
+      // equal DTEND would be invalid, and inventing minutes is not an option.
+      eventLines.push(`DTSTART:${timing.start}`);
+    } else {
+      eventLines.push(
+        `DTSTART;VALUE=DATE:${compactDay(timing.start)}`,
+        `DTEND;VALUE=DATE:${compactDay(timing.endExclusive)}`,
+      );
+    }
+    eventLines.push(
+      `SUMMARY:${escapeIcsText(event.title)}`,
+      `DESCRIPTION:${escapeIcsText(event.description)}`,
+      `URL:${escapeIcsText(event.url)}`,
       "END:VEVENT",
     );
+    for (const line of eventLines) lines.push(...foldIcsLine(line));
   }
   lines.push("END:VCALENDAR");
   return lines.join(CRLF) + CRLF;
+}
+
+function icsEventOf(
+  contest: Contest,
+  phase: SeasonPhase,
+  uid: string,
+  lang: Lang,
+  phaseLabel: (phase: PhaseKey) => string,
+): IcsEvent {
+  const baseTitle = `${lang === "zh" ? contest.short_zh : contest.short_en} · ${phaseLabel(phase.phase)}`;
+  const timing = icsTimingFor(phase);
+  const marker =
+    timing?.kind === "instant" && timing.side !== "equal"
+      ? timing.side === "end"
+        ? lang === "zh" ? " · 截止" : " · Deadline"
+        : lang === "zh" ? " · 开始" : " · Starts"
+      : "";
+  return {
+    uid,
+    start: phase.start,
+    end: phase.end,
+    ...(phase.start_time ? { startTime: phase.start_time } : {}),
+    ...(phase.end_time ? { endTime: phase.end_time } : {}),
+    title: `${baseTitle}${marker}`,
+    // Description stays the source note verbatim; the summary marks one-sided
+    // deadline/start instants so the distinction survives calendar clients.
+    description: lang === "zh" ? phase.note_zh : phase.note_en,
+    url: contest.official_url,
+  };
 }
 
 /** The VEVENTs for one contest's whole season. */
@@ -469,16 +839,37 @@ export function contestIcsEvents(
   lang: Lang,
   phaseLabel: (phase: PhaseKey) => string,
 ): IcsEvent[] {
-  return [...contest.season]
-    .sort((a, b) => a.start.localeCompare(b.start) || a.phase.localeCompare(b.phase))
-    .map((phase) => ({
-      uid: `${contest.slug}-${phase.start}-${phase.phase}@contest-atlas`,
-      start: phase.start,
-      end: phase.end,
-      title: `${lang === "zh" ? contest.short_zh : contest.short_en} · ${phaseLabel(phase.phase)}`,
-      description: lang === "zh" ? phase.note_zh : phase.note_en,
-      url: contest.official_url,
-    }));
+  const uids = contestIcsUids(contest);
+  return contest.season
+    .map((phase, index) => ({ phase, event: icsEventOf(contest, phase, uids[index]!, lang, phaseLabel) }))
+    .sort(
+      (a, b) =>
+        a.phase.start.localeCompare(b.phase.start) ||
+        a.phase.phase.localeCompare(b.phase.phase) ||
+        a.event.uid.localeCompare(b.event.uid),
+    )
+    .map((entry) => entry.event);
+}
+
+/** One VEVENT with the same UID the full/single-contest feed assigns to that phase. */
+export function contestPhaseIcsEvent(
+  contest: Contest,
+  phase: SeasonPhase,
+  lang: Lang,
+  phaseLabel: (phase: PhaseKey) => string,
+): IcsEvent {
+  const uids = contestIcsUids(contest);
+  let index = contest.season.indexOf(phase);
+  if (index < 0) {
+    const key = phaseCanonicalKey(phase);
+    index = contest.season.findIndex((candidate) => phaseCanonicalKey(candidate) === key);
+  }
+  const eventId = validEventId(phase.event_id);
+  const fallback = eventId
+    ? `event:${encodeUidPart(contest.id || contest.slug || "contest")}:${encodeUidPart(eventId)}${UID_DOMAIN}`
+    : `${contest.slug || contest.id}-${phase.start}-${phase.phase}${UID_DOMAIN}`;
+  const uid = index >= 0 ? uids[index]! : fallback;
+  return icsEventOf(contest, phase, uid, lang, phaseLabel);
 }
 
 /** Every phase of every contest that has a schedule, ordered by start date. */
