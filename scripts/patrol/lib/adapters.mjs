@@ -12,7 +12,7 @@ import {
   truncateEvidence,
 } from "./util.mjs";
 
-export const SOURCE_CONFIG_VERSION = 2;
+export const SOURCE_CONFIG_VERSION = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const TRUSTED_SOURCES = [
@@ -61,17 +61,29 @@ export function buildSourceList({ nowMs, official = false, contests = [] }) {
   }));
   if (official) {
     const seenUrls = new Map();
+    for (const source of sources) {
+      const key = canonicalUrl(source.url) || source.url;
+      seenUrls.set(key, source);
+    }
     for (const contest of [...contests].sort((a, b) => a.slug.localeCompare(b.slug))) {
-      if (!contest.official_url) continue;
-      const existing = seenUrls.get(contest.official_url);
+      const fetchUrl = contest.fetch_url || contest.official_url;
+      if (!fetchUrl) continue;
+      const canonicalKey = canonicalUrl(fetchUrl) || fetchUrl;
+      const existing = seenUrls.get(canonicalKey);
       if (existing) {
-        existing.slugs.push(contest.slug);
+        if (existing.kind === "official") {
+          if (!existing.slugs.includes(contest.slug)) existing.slugs.push(contest.slug);
+        } else {
+          existing.officialAliasSlugs = [
+            ...new Set([...(existing.officialAliasSlugs || []), contest.slug]),
+          ];
+        }
         continue;
       }
-      const isHttps = contest.official_url.startsWith("https://");
+      const isHttps = fetchUrl.startsWith("https://");
       const source = {
         id: `official:${contest.slug}`,
-        url: contest.official_url,
+        url: fetchUrl,
         kind: "official",
         configVersion: SOURCE_CONFIG_VERSION,
         accept: "text/html, application/xhtml+xml;q=0.9, text/plain;q=0.5",
@@ -80,7 +92,7 @@ export function buildSourceList({ nowMs, official = false, contests = [] }) {
         trusted: true,
         ...(isHttps ? {} : { unsupportedReason: "unsupported_http_official" }),
       };
-      seenUrls.set(contest.official_url, source);
+      seenUrls.set(canonicalKey, source);
       sources.push(source);
     }
   }
@@ -420,26 +432,187 @@ function extractReadable(html) {
   return { title, text };
 }
 
-function extractKeyDates(text) {
-  const dates = new Set();
-  const dateRe = /\b(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/g;
-  for (const match of text.matchAll(dateRe)) {
+const MONTH_NAME_MAP = {
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+  apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+  aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+};
+const OFFICIAL_NEGATIVE_RE =
+  /(\bnews\b|\bblog\b|\barticle\b|\bposted\b|\bpublished\b|\bupdated\b|last\s+modified|copyright|©|all\s+rights\s+reserved|press\s+release|\barchive\b)/i;
+const OFFICIAL_SCHEDULE_RE =
+  /(\b(?:deadline|deadlines|due|closes?|closing|opens?|opening|starts?|starting|begins?|beginning|ends?|ending|submission|submissions|submit|registration|phase|phases|timeline|schedule|milestone|milestones|period|window|important\s+dates?|contest\s+dates?|competition\s+dates?|event\s+dates?|key\s+dates?)\b|报名|截止|开始|结束|赛程|比赛日期|阶段|提交|时间安排|重要日期)/i;
+const OFFICIAL_END_RE =
+  /(deadline|deadlines|\bdue\b|closes?|closing|ends?|ending|submission|submissions|submit|until|through|report\s+and\s+code)/i;
+const OFFICIAL_START_RE =
+  /(opens?|opening|starts?|starting|begins?|beginning|\bfrom\b)/i;
+const OFFICIAL_RANGE_RE = /^[\s]*(?:–|—|-|to|until|through)[\s]*$/i;
+
+function extractDateTokens(line) {
+  const tokens = [];
+  const monthNames = Object.keys(MONTH_NAME_MAP).join("|");
+  const numericRe = /\b(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/g;
+  for (const match of line.matchAll(numericRe)) {
     const month = String(Number(match[2])).padStart(2, "0");
     const day = String(Number(match[3])).padStart(2, "0");
     const date = parseStrictDate(`${match[1]}-${month}-${day}`);
-    if (date) dates.add(date);
-    if (dates.size >= 20) break;
-  }
-  const keyLines = [];
-  const keyword = /(deadline|closes?|registration|报名|截止|schedule|赛程|contest date|比赛日期|开始|日期)/i;
-  for (const line of text.split("\n")) {
-    if (line.length < 4) continue;
-    if (keyword.test(line) && /\d/.test(line)) {
-      keyLines.push(truncateEvidence(line, 160));
-      if (keyLines.length >= 5) break;
+    if (date) {
+      tokens.push({ index: match.index, end: match.index + match[0].length, date, raw: match[0] });
     }
   }
-  return { dates: [...dates].sort(), keyLines };
+  const monthFirstRe = new RegExp(
+    `\\b(${monthNames})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`,
+    "gi",
+  );
+  for (const match of line.matchAll(monthFirstRe)) {
+    const month = MONTH_NAME_MAP[match[1].toLowerCase()];
+    const day = String(Number(match[2])).padStart(2, "0");
+    const date = month ? parseStrictDate(`${match[3]}-${String(month).padStart(2, "0")}-${day}`) : null;
+    if (date) {
+      tokens.push({ index: match.index, end: match.index + match[0].length, date, raw: match[0] });
+    }
+  }
+  const dayFirstRe = new RegExp(
+    `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthNames})\\.?,?\\s+(20\\d{2})\\b`,
+    "gi",
+  );
+  for (const match of line.matchAll(dayFirstRe)) {
+    const month = MONTH_NAME_MAP[match[2].toLowerCase()];
+    const day = String(Number(match[1])).padStart(2, "0");
+    const date = month ? parseStrictDate(`${match[3]}-${String(month).padStart(2, "0")}-${day}`) : null;
+    if (date) {
+      tokens.push({ index: match.index, end: match.index + match[0].length, date, raw: match[0] });
+    }
+  }
+  const sorted = tokens.sort((a, b) => a.index - b.index || b.end - a.end);
+  const deduped = [];
+  for (const token of sorted) {
+    const previous = deduped[deduped.length - 1];
+    if (previous && token.index < previous.end) continue;
+    deduped.push(token);
+  }
+  return deduped;
+}
+
+function detectOfficialTimezone(text) {
+  if (/\b(?:anywhere\s+on\s+earth|AoE)\b/i.test(text) || /UTC\s*[−\-–]\s*12\b/i.test(text)) {
+    return { id: "AoE", offset_minutes: -720, confidence: "explicit" };
+  }
+  if (/\bAsia\/Shanghai\b|北京时间|UTC\s*\+\s*8\b/i.test(text)) {
+    return { id: "Asia/Shanghai", offset_minutes: 480, confidence: "explicit" };
+  }
+  if (/\b(?:UTC|GMT)\b/i.test(text)) {
+    return { id: "UTC", offset_minutes: 0, confidence: "explicit" };
+  }
+  return { id: null, offset_minutes: null, confidence: "none" };
+}
+
+function addDaysToDate(date, days) {
+  const ms = Date.parse(`${date}T00:00:00Z`) + days * DAY_MS;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function extractOfficialSchedule(text) {
+  const timezone = detectOfficialTimezone(text);
+  const lines = text.split("\n");
+  const records = [];
+  const contextLines = [];
+  const seenContexts = new Set();
+  const addContext = (line) => {
+    const clean = truncateEvidence(line, 160);
+    if (!clean || seenContexts.has(clean)) return;
+    seenContexts.add(clean);
+    if (contextLines.length < 8) contextLines.push(clean);
+  };
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const previous = (lines[i - 1] || "").trim();
+    const next = (lines[i + 1] || "").trim();
+    const lineNegative = OFFICIAL_NEGATIVE_RE.test(line);
+    const hasKeyword = OFFICIAL_SCHEDULE_RE.test(line);
+    const neighborKeyword =
+      (!OFFICIAL_NEGATIVE_RE.test(previous) && OFFICIAL_SCHEDULE_RE.test(previous)) ||
+      (!OFFICIAL_NEGATIVE_RE.test(next) && OFFICIAL_SCHEDULE_RE.test(next));
+    if (lineNegative && !hasKeyword) continue;
+    if (!hasKeyword && !neighborKeyword) continue;
+    const rawTokens = extractDateTokens(line);
+    const tokens = [];
+    for (const token of rawTokens) {
+      const beforeMatch = line.slice(0, token.index);
+      const clauseStart = Math.max(
+        beforeMatch.lastIndexOf("."),
+        beforeMatch.lastIndexOf(";"),
+        beforeMatch.lastIndexOf("|"),
+      );
+      const beforeClause = line.slice(clauseStart + 1, token.index);
+      const afterText = line.slice(token.end);
+      const clauseEndCandidates = [".", ";", "|"]
+        .map((mark) => afterText.indexOf(mark))
+        .filter((index) => index >= 0);
+      const clauseEnd = clauseEndCandidates.length > 0 ? Math.min(...clauseEndCandidates) : afterText.length;
+      const clauseAfter = afterText.slice(0, clauseEnd);
+      if (OFFICIAL_NEGATIVE_RE.test(`${beforeClause}${token.raw}${clauseAfter}`)) continue;
+      tokens.push(token);
+    }
+    if (tokens.length > 0 || hasKeyword) addContext(line);
+    if (tokens.length === 0) continue;
+    const windowText = `${previous} ${line} ${next}`;
+    const windowHasEnd = OFFICIAL_END_RE.test(windowText);
+    for (let t = 0; t < tokens.length; t += 1) {
+      const token = tokens[t];
+      const previousToken = tokens[t - 1];
+      const nextToken = tokens[t + 1];
+      const beforeClauseMatch = line.slice(0, token.index);
+      const clauseStart = Math.max(
+        beforeClauseMatch.lastIndexOf("."),
+        beforeClauseMatch.lastIndexOf(";"),
+        beforeClauseMatch.lastIndexOf("|"),
+      );
+      const beforeClause = line.slice(clauseStart + 1, token.index);
+      const betweenPrev = previousToken
+        ? line.slice(previousToken.end, token.index)
+        : "";
+      const betweenNext = nextToken ? line.slice(token.end, nextToken.index) : "";
+      const inRangeWithPrev = previousToken && OFFICIAL_RANGE_RE.test(betweenPrev);
+      const inRangeWithNext = nextToken && OFFICIAL_RANGE_RE.test(betweenNext);
+      let kind = "neutral";
+      if (inRangeWithPrev && !inRangeWithNext) kind = "end";
+      else if (inRangeWithNext && !inRangeWithPrev) kind = "start";
+      else if (inRangeWithPrev && inRangeWithNext) kind = "neutral";
+      else if (OFFICIAL_END_RE.test(beforeClause)) kind = "end";
+      else if (OFFICIAL_START_RE.test(beforeClause)) kind = "start";
+      else if (windowHasEnd) kind = "end";
+      let effective = token.date;
+      let converted = false;
+      if (timezone.id === "AoE" && kind === "end") {
+        effective = addDaysToDate(token.date, 1);
+        converted = true;
+      }
+      records.push({
+        raw_date: token.date,
+        effective_date: effective,
+        kind,
+        converted_from_aoe: converted,
+        context: truncateEvidence(line, 160),
+      });
+    }
+  }
+  const rawDates = [...new Set(records.map((item) => item.raw_date))].sort();
+  const effectiveDates = [...new Set(records.map((item) => item.effective_date))].sort();
+  return {
+    raw_dates: rawDates,
+    effective_dates: effectiveDates,
+    timezone: timezone.id,
+    timezone_offset_minutes: timezone.offset_minutes,
+    timezone_confidence: timezone.confidence,
+    converted_dates: records
+      .filter((item) => item.converted_from_aoe)
+      .map((item) => ({ raw_date: item.raw_date, effective_date: item.effective_date }))
+      .slice(0, 20),
+    records: records.slice(0, 30),
+    context_lines: contextLines,
+  };
 }
 
 function parseOfficial(body, { source, contest, headers }) {
@@ -460,7 +633,7 @@ function parseOfficial(body, { source, contest, headers }) {
       evidence: truncateEvidence(`${title} · ${text}`, 160),
     };
   }
-  const key = extractKeyDates(text);
+  const schedule = extractOfficialSchedule(text);
   const readableDigest = digestValue({ title, text });
   const excerpt = truncateEvidence(text, 220);
   return {
@@ -471,8 +644,9 @@ function parseOfficial(body, { source, contest, headers }) {
       title,
       readable_digest: readableDigest,
       readable_length: readableLength,
-      key_dates: key.dates,
-      key_lines: key.keyLines,
+      key_dates: schedule.effective_dates,
+      key_lines: schedule.context_lines,
+      schedule_dates: schedule,
       excerpt,
       source_time: headers?.["date"] || headers?.["last-modified"] || null,
     },

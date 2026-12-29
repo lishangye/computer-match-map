@@ -13,7 +13,9 @@
 - **不把失败当删除或无变化**：403/429、超时、解析失败、JS 壳页面、空响应守卫、时间不确定或无效原生 ID 的条目都会进入 `blocked`；缓存保留最后一次可信快照，绝不产生“删除”结论。
 - **304 不掩盖未批准变更**：304 只更新检查时间，分类始终拿缓存里最后一次可信快照与当前输入重新做差异比较；因此未批准的 `changed` / `new` / `conflict` 在 304 或来源失败后仍会再次出现在报告里（带 `from_retained_snapshot: true`）。
 - **缓存不存全页、不把整页交给模型**：缓存只保存 URL、ETag/Last-Modified、稳定摘要、完整解析后的结构化观测（用于轮转与复核）和短证据（官网正文摘要不超过 220 字符）；报告只带短证据和字段差异，不会整页发给模型。
+- **官网日期只取赛程语境**：普通官网只提取带有明确赛程语境（deadline/closes/phase/timeline/schedule/报名/截止/阶段等）的日期，忽略新闻、文章、页脚、版权、Last updated/Posted 等日期；明确标注 AoE（Anywhere on Earth，UTC−12）且为截止/结束语境时可换算为上海日历日；若抽取的是目录日期子集、或时区不明确导致与现有日期集不一致，只输出 `official_schedule_review` 待人工/AI 核验（`review_only: true`, `apply_allowed: false`），**绝不自动提议覆盖整个 season 日期集合**。
 - **原审批与官方复核不变**：所有条目都标记 `approval_required` 与 `approval_status: "not_applied"`；报告附带 `approval_flow` 说明仅提议、写入前需人工再核对 `proposed_diffs[].current`、来源时间和官方来源，再走现有审批流程；本工具不写 `verified_at`、不写入竞赛库。
+- **跳过与被阻断区分**：TTL/周期内 `fresh` 跳过的可信快照仍可复核待审批项，带 `from_retained_snapshot: true` 但 `source_blocked: false`；只有 403/429/解析失败/JS 壳/超时等真正阻断来源才 `source_blocked: true` 并保留 `blocked` 条目。采集解析版本变化（`configVersion`）会自动失效该来源旧缓存与旧快照并完整重取。
 
 ## 来源、原生 ID 与时区
 
@@ -23,7 +25,7 @@
 | `hackathon-tracker-best-odds` | `https://hackathontracker.com/feeds/best-odds.xml` | 同上 | 完整解析全部 item（通常约 18 条）；与 `new.xml` 同一 `guid` 按原生 ID 合并 |
 | `atcoder-upcoming` | `https://atcoder.jp/contests/` | 链接 `/contests/<id>` → `atcoder:<id>`（如 `atcoder:abc491`） | 解析 Upcoming Contests 表格，`+0900` 起止时间转 Asia/Shanghai，含 `start_time`/`end_time` |
 | `ctftime-events` | `https://ctftime.org/api/v1/events/?limit=100&start=...&finish=...` | 数字 `id` → `ctftime:<id>`（如 `ctftime:3511`） | 查询窗口按 UTC 日对齐（前 1 天到下 30 天），UTC 起止时间转 Asia/Shanghai；`limit=100`，若返回条数触及上限会明确记 `source_limit_reached` / `incomplete_sources` 待复核 |
-| `official:<slug>` | 输入里的 https `official_url` | 针对该赛事的官网正文/关键日期 | 仅在 `--official` 时启用；多个赛事共用同一官网 URL 时一次运行只抓取一次；`http://` 站点跳过并列入人工核验范围 |
+| `official:<slug>` | 输入里的 https `official_url` | 针对该赛事的官网正文/赛程语境日期 | 仅在 `--official` 时启用；按规范化 URL 去重，多个赛事共用同一 URL（含末尾斜杠变体）只抓取一次并共享快照；与内置可信来源 URL 相同（如 `https://atcoder.jp/contests/` 与 `atcoder-upcoming`）时不再重复创建官网源；抓取保留原始 URL 末尾斜杠以避免无谓重定向；`http://` 站点跳过并列入人工核验范围 |
 
 - 所有时间统一转换为 `Asia/Shanghai`（固定 +08:00，无夏令时）的日历日与可选 `HH:mm`，与站点 `season.start/end/start_time/end_time` 对齐。
 - 没有具体时刻的来源（例如 HackathonTracker 的 `Closes Jan 9, 2027`）标记为 `date_confidence: "date_only"`，只提出 `end` 日期，不伪造 `start` 或时刻。
@@ -45,6 +47,7 @@
 | 最近日期在 31 天以后（或更早前已过期很久） | `weekly` | 相隔 7 个上海自然日兜底 |
 
 - 缓存 `next_due_at` 对齐上海自然日 00:00（UTC 前一日 16:00Z）；`fresh` 跳过的来源不会发起请求。
+- 官网正文日期解析细节：只扫描带赛程关键词的行（或紧邻赛程关键词的日期行），按子句排除 News/Posted/Published/Updated/Archive/© 等日期；支持 `YYYY-MM-DD`、`YYYY年M月D日`、`Dec 14, 2026`、`14 Dec 2026`、`Dec 14, 2026 – Jun 13, 2027` 等；检测到显式 AoE（UTC−12）时将结束/截止日期加 1 天换算为上海日期（例：Jun 13/20/30 2027 AoE → Jun 14/Jun 21/Jul 1 上海日期）。只有当官网抽取日期覆盖当前目录的全部日期（可含额外截止里程碑）时才视为无日期差异；严格子集/时区不明确/不一致都只列入 `conflict` 的 `official_schedule_review` 待核验。
 - Feed 来源若 `--ttl-hours` 为 24 的整数倍，也按上海自然日计算到期，默认每日一次；其他小时数仍按精确时长。
 - `--force` 忽略新鲜度与普通失败退避做强制复查，但仍尊重 403/429 停用窗口、不支持的 `http://` 官网与安全限制。
 
@@ -167,7 +170,7 @@ node scripts/patrol/cli.mjs run --input input.json --dry-run --out /tmp/atlas-pa
     "http_requests": 8, "retries": 0, "bytes_fetched": 4527,
     "changed": 3, "new": 3, "conflict": 0, "blocked": 0,
     "unchanged": 4, "due": 8, "skipped": 0, "needs_ai_review": 5,
-    "pending": 6, "pending_rotated": 0, "incomplete_sources": 0,
+    "pending": 6, "pending_rotated": 0, "incomplete_sources": 0, "sources_invalidated": 0,
     "cache_loaded": false, "cache_written": true
   },
   "due": [{ "source_id": "atcoder-upcoming", "priority": "high", "cadence": "daily", "reason": "first_run" }],
@@ -186,6 +189,7 @@ node scripts/patrol/cli.mjs run --input input.json --dry-run --out /tmp/atlas-pa
   "new": [{ "status": "new", "event_id": "ctftime:9999", "proposed": { "slug": "…", "event_id": "ctftime:9999", "season": [{ "event_id": "ctftime:9999", "start": "…", "end": "…" }] }, "missing_fields": [] }],
   "conflict": [
     { "status": "conflict", "field": "season.end", "proposed_diffs": [{ "path": "season.end", "values": ["…", "…"] }] },
+    { "status": "conflict", "kind": "official_schedule_review", "slug": "algonauts-2027", "review_only": true, "apply_allowed": false, "reason": "schedule_dates_subset|schedule_dates_timezone_unclear_or_mismatch|schedule_dates_mismatch_review_only", "timezone": "AoE", "timezone_confidence": "explicit", "catalog_dates": ["…"], "observed_dates": ["…"], "proposed_diffs": [{ "path": "official.schedule_dates", "current": ["…"], "proposed": ["…"], "apply_allowed": false, "review_only": true }] },
     { "status": "conflict", "kind": "append_season_suggestion", "slug": "ctf-calendar", "event_id": "ctftime:3511", "suggested_action": "append_season", "suggested_target_slug": "ctf-calendar", "proposed_diffs": [{ "path": "season.append", "current": null, "proposed": { "phase": "contest", "start": "…", "end": "…", "event_id": "ctftime:3511" } }] }
   ],
   "blocked": [{ "status": "blocked", "kind": "source", "source_id": "…", "reason": "http_403|js_shell|parse_error|uncertain_time|empty_snapshot_guard", "kept_snapshot": true, "no_deletion": true }],
@@ -204,7 +208,7 @@ node scripts/patrol/cli.mjs run --input input.json --dry-run --out /tmp/atlas-pa
 
 - `changed`：匹配到现有赛事，且提议字段与当前输入不同；只包含目标赛次的 `season[index].field` 提议，`proposed_diffs[].current` 保留旧值，`season_index` 指出赛次。
 - `new`：未匹配到任何输入赛事或周期平台聚合记录的新候选，带持久 `event_id`、建议 `slug`、缺失字段和短证据。
-- `conflict`：同一原生 ID 的跨来源字段冲突、同一赛事的不同来源日期冲突、一个观测命中多个输入赛事，或 `append_season_suggestion`（无原生 ID/链接的周期平台观测，建议人工追加赛季，不直接新建/覆盖/替换 UID）。
+- `conflict`：同一原生 ID 的跨来源字段冲突、同一赛事的不同来源日期冲突、一个观测命中多个输入赛事、`official_schedule_review`（官网赛程日期子集/时区不明确/不一致，仅待核验，不覆盖 season），或 `append_season_suggestion`（无原生 ID/链接的周期平台观测，建议人工追加赛季，不直接新建/覆盖/替换 UID）。
 - `blocked`：来源级失败或条目级不确定时间/无效 ID；`kept_snapshot` 表示保留最后可信快照，`no_deletion: true`。
 - `unchanged`：本次成功抓取（200 解析或 304 可信快照）且和当前输入无差异、且在当前报告窗口内的条目。来源被跳过或失败时不会伪造 `unchanged`。
 - `due` / `skipped`：本次调度决定；`skipped` 也记录 `item_cap` 轮转窗口、CTFtime `source_limit_reached`（带 `needs_ai_review: true`）及 `unsupported_http_official`。
@@ -217,15 +221,15 @@ node scripts/patrol/cli.mjs run --input input.json --dry-run --out /tmp/atlas-pa
 - `state.json` 原子写入（同目录临时文件 + rename），写入中断时保留旧文件；所有写操作先获取 `state.lock` 独占锁，并发的第二个写者返回 `cache_locked`（退出码 3）且不发起网络请求；超过 10 分钟的陈旧锁可恢复。
 - 每个来源缓存：`url`、`etag`、`lastModified`、`fetchedAt`、`checkedAt`、`httpStatus`、`contentType`、`digest`（规范化观测摘要）、`raw_digest`（响应体摘要）、`lastTrustedAt`、`selection_cursor`（公平轮转游标）、最后一次可信的结构化快照（完整解析后的观测，不存整页 HTML；官网只存正文摘要/关键日期/≤220 字符证据）以及失败计数/退避时间。
 - 容量与公平性：解析阶段完整读取全部条目（两份 RSS 正常约 60/18 条）不做截断；分类后每个来源按优先级（周期/紧急、新候选、奖金从高到低、日期更近、稳定 ID）排序，用持久 `selection_cursor` 在 `--max-items` 窗口内轮转，同批靠前条目不会永久占位；高奖金尾部（如 best-odds 高额奖金）会优先进入首轮窗口。被截断条数、总数、`selected`、`rotated` 与延后的 `pending_deferred` 明确写入 `skipped.item_cap`；待审批项即使轮转出窗口也保留在 `pending` 与缓存里。
-- 安全缓存失效：缓存 schema 版本变化、JSON 损坏、来源配置版本变化、静态来源 URL 变化时丢弃该来源的校验器与快照并重新完整拉取（不发送条件头）；不会因此删除输入数据。
+- 安全缓存失效：缓存 schema 版本变化、JSON 损坏、来源配置版本变化（如官网日期解析规则升级到 `configVersion: 3`）、静态来源 URL 变化时丢弃该来源的校验器与快照并重新完整拉取（不发送条件头）；报告 `due[].invalidated_cache: true`、`summary.sources_invalidated` 与 `source_status[].invalidated_cache` 可见；不会因此删除输入数据。
 - CTFtime 滚动窗口：`limit=100` 查询 30 天窗口；URL 的日期窗口变化时**不沿用旧 ETag/Last-Modified 条件头**，且仍受每日周期限制，不会在间隔未到时反复请求；若返回条数达到 `limit=100`，明确输出 `source_limit_reached` 与 `incomplete_sources` 待人工复核，不悄悄漏掉后续场次。
 - 失败退避：普通失败 24h → 48h → 72h 递增；403/429 立即停用 72h 且同一轮不重试；临时网络错误/408/5xx 每轮最多重试 1 次；成功一次即清零。
 - 周期/紧急优先：`periodic` 或 7 天内开赛/进行中的赛事对应来源标为 `high`，在 `--max-sources` 截断时先抓取。
-- 官网正文如果只剩 JS 壳、可读正文过短或解析失败 → `blocked`，保留上一份可信快照，不视为删除或未变化。已批准进输入的新日期会清除对应的待复核变更。
+- 官网正文如果只剩 JS 壳、可读正文过短或解析失败 → `blocked`，保留上一份可信快照，不视为删除或未变化。已批准进输入的新日期会清除对应的待复核变更。TTL/周期内跳过的可信快照在报告里 `source_blocked: false`；403/429 等真正阻断的来源 `source_blocked: true` 并保留 `blocked`。
 
 ## 离线固定样本与测试
 
-固定样本位于 `scripts/patrol/fixtures/offline/`（脱敏、公开 URL、无个人路径），覆盖 4 个受信来源 + 4 个官网样本，可直接用 `--fixture-dir` 重复运行。测试文件 `scripts/patrol.test.mjs` 会被现有 `npm test` 自动发现（当前 44 个测试），覆盖：
+固定样本位于 `scripts/patrol/fixtures/offline/`（脱敏、公开 URL、无个人路径），覆盖 4 个受信来源 + 4 个官网样本，可直接用 `--fixture-dir` 重复运行。测试文件 `scripts/patrol.test.mjs` 会被现有 `npm test` 自动发现（当前 50 个测试），覆盖：
 
 - 输入校验/脱敏、非法日期/阶段/URL、私网/元数据/凭据/非 http(s) 链接拒绝、`event_id` 1–200 可打印/控制字符/无效 Unicode 拒绝且不截断；
 - 时区换算（JST/UTC → Asia/Shanghai）、原生 ID 去重、跨来源冲突、歧义匹配、同标题不同届不误并、ABC491 备注链接匹配只提议目标赛次改期且不替换旧 UID、周期平台追加赛季建议；
@@ -234,6 +238,7 @@ node scripts/patrol/cli.mjs run --input input.json --dry-run --out /tmp/atlas-pa
 - 上海自然日周期分级（daily/every_2_days/weekly 与次日 08:30 边界）、全量 RSS 读取、高奖金尾部选择、`item_cap` 轮转与 pending 保留、重名 slug 有界递增；
 - CTFtime `limit=100` 覆盖上限显式标记、滚动 URL 不复用旧条件头且同周期不重复请求、`http://` 官网跳过并列入人工核验范围；
 - 官网正文与关键日期变化、JS 壳、周期/紧急来源优先级、官网同 URL 去重；
+- 官网只提取赛程语境日期（忽略 News/Posted/Updated/Archive/版权日期）、Explicit AoE 截止日换算上海日期（Algonauts 回归）、子集/时区不明确只列 `official_schedule_review` 待核验且不覆盖 season、旧采集版本缓存自动失效、TTL 跳过 `source_blocked: false` 与 403 `source_blocked: true`、`--official` 不重复请求 `atcoder.jp/contests` 与末尾斜杠同名源；
 - dry-run 不写缓存、缓存 schema/损坏失效、并发锁、写中断原子性、CLI 错误码与离线两轮可重复。
 
 ```bash
@@ -252,22 +257,22 @@ npm test
 | 重试次数 | 0 | 0 |
 | 失败/blocked 来源 | 0 | 0 |
 | 200 / 304 | 6 / 0 | 6 / 0 |
-| changed | 3 | 3 |
+| changed | 2 | 2 |
 | new | 12 | 12（与第一轮窗口不同） |
-| conflict | 0 | 0 |
+| conflict | 1 | 1 |
 | unchanged | 1 | 1 |
 | needs_ai_review | 13 | 13 |
 | pending / pending_rotated | 15 / 0 | 27 / 12 |
 | 被 `item_cap` 截断的观测数 | 85（4+10+15+56，总数 97） | 85（同窗口预算） |
 | incomplete_sources | 0 | 0 |
 
-说明：第二轮因 `--force` 窗口轮转，`new` 报告的是另一批候选（12 条与第一轮不重复），第一轮未批准的 12 条仍保留在 `pending`（`in_current_window: false`）且 `first_seen_at` 不变；本轮未出现 304（公开源本次均返回 200，不虚报缓存命中）。用脱敏的 55 项输入做本地离线 fixture 回放时，已收录的 AtCoder ABC491 通过备注中的 `https://atcoder.jp/contests/abc491` 命中 `season_index: 6` 为 `unchanged`（原时间 20:00–21:40 保留），没有重复 `new`；CTFtime 事件不再误建独立赛事，而是给 `ctf-calendar` 输出追加 season 建议。该记录只说明实际请求数与分类结果，**不宣称节省了多少模型 token**——工具只承诺不把整页缓存或整页交给模型，实际人工/AI 复核量取决于新候选与变化数。上述样本与缓存为临时验证产物，已清理，不进入仓库；实际运行数会随公开源更新时间变化。
+说明：第二轮因 `--force` 窗口轮转，`new` 报告的是另一批候选（12 条与第一轮不重复），第一轮未批准的 12 条仍保留在 `pending`（`in_current_window: false`）且 `first_seen_at` 不变；本轮未出现 304（公开源本次均返回 200，不虚报缓存命中）。官网日期提取/复核规则更新后未再次全量拉取官网（按现场要求避免重复拉取）；上表请求/字节/新候选指标沿用 2026-12-29 实测，官网歧义日期现按新规则从 `changed` 归入 1 个 `conflict` 审核项（Algonauts 类官网日期/时区回归见离线 fixture 测试）。用脱敏的 55 项输入做本地离线 fixture 回放时，已收录的 AtCoder ABC491 通过备注中的 `https://atcoder.jp/contests/abc491` 命中 `season_index: 6` 为 `unchanged`（原时间 20:00–21:40 保留），没有重复 `new`；CTFtime 事件不再误建独立赛事，而是给 `ctf-calendar` 输出追加 season 建议。该记录只说明实际请求数与分类结果，**不宣称节省了多少模型 token**——工具只承诺不把整页缓存或整页交给模型，实际人工/AI 复核量取决于新候选与变化数。上述样本与缓存为临时验证产物，已清理，不进入仓库；实际运行数会随公开源更新时间变化。
 
 ## 限制、人工核验范围与未集成项
 
 - 仅覆盖无凭据公开源；不登录、不抓取需要授权/验证码/反爬绕过的站点；遇到 403/429 立即停用该来源而不是绕过。
 - **不支持的 `http://` 官网**：`--official` 只检查 https 官网页面；http 官网会记入 `skipped`（`unsupported_http_official`）与 `manual_verification.unsupported_http_official_sites`，需改用 https 或人工核验。
-- **其他人工核验范围**（报告 `manual_verification.scope` 同样列出）：JS 渲染/反爬/登录/付费/区域限制页面不会绕过；PDF/图片/视频等非 HTML 官网资源、以及受信来源清单之外的网站需人工核验；时间不确定、解析失败、403/429/5xx、空响应守卫和无效原生 ID 会保留上次可信快照并进入 `blocked`；没有原生 ID/可信链接、只得到追加赛季建议的条目需人工确认；被 `item_cap` 轮转或 `source_limit_reached` 未覆盖的条目需后续复核；官网正文关键日期提取是启发式，可能漏掉图片/脚本中的日期或语言格式差异。
+- **其他人工核验范围**（报告 `manual_verification.scope` 同样列出）：JS 渲染/反爬/登录/付费/区域限制页面不会绕过；PDF/图片/视频等非 HTML 官网资源、以及受信来源清单之外的网站需人工核验；时间不确定、解析失败、403/429/5xx、空响应守卫和无效原生 ID 会保留上次可信快照并进入 `blocked`；没有原生 ID/可信链接、只得到追加赛季建议的条目需人工确认；被 `item_cap` 轮转或 `source_limit_reached` 未覆盖的条目需后续复核；官网赛程日期仅从明确赛程语境提取，子集/时区不明确/不一致只列 `official_schedule_review` 待核验，不自动覆盖整组 season 日期；官网关键日期提取仍是启发式的，可能漏掉图片/脚本中的日期或语言格式差异，需人工确认。
 - HackathonTracker RSS 仅提供截止日期等有限字段（无开赛时间）；AtCoder/CTFtime 的页面/API 结构若改版会触发 `parse_error`/`js_shell` 阻断，保留旧快照，不会误报删除。
 - 本工具不应用审批、不写站点数据库、不调用任何模型、不修改官方核对时间；与现有每日巡检、审批流程和线上写入的集成由维护方另行接入（可直接消费本报告的 JSON、`approval_flow` 与退出码，在写入前再次批准并核对旧值）。
 - 不提供跨运行分布式锁，只有单机缓存目录文件锁；不要在同一个缓存目录并发跑多个写者。

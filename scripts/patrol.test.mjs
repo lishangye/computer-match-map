@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseSourcePayload, TRUSTED_SOURCES } from "./patrol/lib/adapters.mjs";
+import { buildSourceList, parseSourcePayload, TRUSTED_SOURCES } from "./patrol/lib/adapters.mjs";
 import {
   acquireLock,
   assertCacheDirOutsideRepo,
@@ -680,7 +680,8 @@ describe("patrol end-to-end with fixed offline fixtures", () => {
     assert.equal(run1.summary.sources_fetched, 8);
     assert.equal(run1.summary.http_requests, 8);
     assert.equal(run1.summary.sources_blocked, 0);
-    assert.equal(run1.summary.changed, 3);
+    assert.equal(run1.summary.changed, 2);
+    assert.equal(run1.summary.conflict, 1);
     assert.equal(run1.summary.new, 3);
     assert.equal(run1.summary.unchanged, 4);
     assert.equal(run1.summary.needs_ai_review, 5);
@@ -714,11 +715,14 @@ describe("patrol end-to-end with fixed offline fixtures", () => {
 
     const officialAtcoder = findEntry(
       run1,
-      "changed",
-      (item) => item.kind === "official" && item.slug === "atcoder-abc-491-demo",
+      "conflict",
+      (item) => item.kind === "official_schedule_review" && item.slug === "atcoder-abc-491-demo",
     );
     assert.ok(officialAtcoder);
-    assert.ok(officialAtcoder.proposed_diffs.some((d) => d.path === "season.key_dates"));
+    assert.equal(officialAtcoder.review_only, true);
+    assert.equal(officialAtcoder.apply_allowed, false);
+    assert.ok(officialAtcoder.proposed_diffs.some((d) => d.path === "official.schedule_dates" && d.apply_allowed === false));
+    assert.equal(officialAtcoder.proposed_diffs.some((d) => d.path === "season.key_dates"), false);
     assert.equal(
       findEntry(run1, "unchanged", (item) => item.kind === "official" && item.slug === "demo-contest")?.status,
       "unchanged",
@@ -747,15 +751,16 @@ describe("patrol end-to-end with fixed offline fixtures", () => {
     assert.equal(run2.summary.sources_not_modified, 6);
     assert.equal(run2.summary.sources_ok, 2);
     assert.equal(run2.summary.http_requests, 8);
-    assert.equal(run2.summary.changed, 3);
+    assert.equal(run2.summary.changed, 2);
+    assert.equal(run2.summary.conflict, 1);
     assert.equal(run2.summary.new, 3);
     assert.equal(run2.summary.unchanged, 4);
     assert.equal(findEntry(run2, "new", (item) => item.event_id === "ctftime:9999").first_seen_at, "2026-12-29T10:00:00.000Z");
     assert.equal(findEntry(run2, "new", (item) => item.event_id === "ctftime:9999").last_seen_at, "2026-12-29T10:05:00.000Z");
     const officialAfter304 = findEntry(
       run2,
-      "changed",
-      (item) => item.kind === "official" && item.slug === "atcoder-abc-491-demo",
+      "conflict",
+      (item) => item.kind === "official_schedule_review" && item.slug === "atcoder-abc-491-demo",
     );
     assert.ok(officialAfter304);
     assert.equal(officialAfter304.from_retained_snapshot, true);
@@ -782,6 +787,10 @@ describe("patrol end-to-end with fixed offline fixtures", () => {
       run3.changed.some((item) => item.kind === "official" && item.slug === "atcoder-abc-491-demo"),
       false,
     );
+    assert.equal(
+      run3.conflict.some((item) => item.kind === "official_schedule_review" && item.slug === "atcoder-abc-491-demo"),
+      false,
+    );
     assert.equal(run3.summary.new, 3);
     assert.equal(run3.summary.unchanged, 7);
 
@@ -796,7 +805,8 @@ describe("patrol end-to-end with fixed offline fixtures", () => {
     });
     assert.equal(dry.dry_run, true);
     assert.equal(dry.summary.cache_written, false);
-    assert.equal(dry.summary.changed, 3);
+    assert.equal(dry.summary.changed, 2);
+    assert.equal(dry.summary.conflict, 1);
     await assert.rejects(() => readFile(join(dryCache, "state.json"), "utf8"));
 
     const beforeDry = await readFile(statePath, "utf8");
@@ -2255,5 +2265,484 @@ describe("patrol review follow-ups: cadence, fairness, CTFtime limits and matchi
       report.conflict.map((item) => item.event_id).sort(),
       ["ctftime:3511", "ctftime:3512"],
     );
+  });
+});
+
+describe("patrol official extraction, cache version and skip-state follow-ups", () => {
+  function algonautsInput() {
+    return [
+      {
+        slug: "algonauts-2027",
+        name_zh: "Algonauts Project 2027 挑战赛",
+        periodic: false,
+        official_url: "https://algonautsproject.com/2027/",
+        extra_links: [
+          "https://algonautsproject.com/2027/challenge.html",
+          "https://www.codabench.org/competitions/18608/",
+        ],
+        season: [
+          {
+            year: 2026,
+            phase: "prelim",
+            start: "2026-12-14",
+            end: "2027-06-14",
+            end_time: "19:59",
+            note_zh: "Development Phase: Dec 14 2026 – Jun 13 2027 23:59 AoE",
+          },
+          {
+            year: 2027,
+            phase: "final",
+            start: "2027-06-14",
+            end: "2027-06-21",
+            end_time: "19:59",
+            note_zh: "Generalization phase closes Jun 20, 2027 23:59 AoE",
+          },
+          {
+            year: 2027,
+            phase: "final",
+            start: "2027-07-01",
+            end: "2027-07-01",
+            end_time: "19:59",
+            note_zh: "Report and code deadline Jun 30, 2027 23:59 AoE",
+          },
+        ],
+      },
+    ];
+  }
+
+  function algonautsHtml() {
+    return `<!DOCTYPE html>
+<html><head><title>The Algonauts Project 2027 Challenge</title></head>
+<body><main>
+<h1>The Algonauts Project 2027 Challenge</h1>
+<p>Welcome to the official challenge page with readable information for participants and teams around the world.</p>
+<p>Latest News: Posted on 2026-12-02 by the organizers. Read the full announcement for community updates.</p>
+<p>Last updated: December 2, 2026.</p>
+<ul>
+  <li>Development Phase: Dec 14, 2026 – Jun 13, 2027</li>
+  <li>Generalization Phase: Jun 14, 2027 – Jun 20, 2027</li>
+  <li>Report and Code Deadline: Jun 30, 2027</li>
+</ul>
+<p>Submission deadlines are at 23:59 Anywhere on Earth (AoE, UTC−12) on the dates listed. This also applies to the report and code deadline.</p>
+<footer>Copyright 2027 Algonauts Project. Archive 2027.</footer>
+</main></body></html>`;
+  }
+
+  it("extracts only schedule-context dates and converts explicit AoE deadlines for Algonauts", async () => {
+    const dir = await freshDir("algonauts-fixture");
+    const cacheDir = await freshDir("algonauts-cache");
+    await writeFixture(dir, "official:algonauts-2027", algonautsHtml(), {
+      contentType: "text/html; charset=utf-8",
+      etag: '"algonauts-v1"',
+    });
+    const report = await runPatrol({
+      input: algonautsInput(),
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:algonauts-2027"],
+      now: "2026-12-29T10:08:03Z",
+    });
+    assert.equal(report.summary.http_requests, 1);
+    assert.equal(report.summary.changed, 0);
+    assert.equal(report.summary.conflict, 0);
+    assert.equal(report.summary.unchanged, 1);
+    assert.equal(report.pending.length, 0);
+    const state = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    const official = state.sources["official:algonauts-2027"].snapshot.official;
+    assert.deepEqual(official.key_dates, [
+      "2026-12-14",
+      "2027-06-14",
+      "2027-06-21",
+      "2027-07-01",
+    ]);
+    assert.equal(official.schedule_dates.timezone, "AoE");
+    assert.equal(official.schedule_dates.timezone_confidence, "explicit");
+    assert.equal(official.schedule_dates.raw_dates.includes("2026-12-02"), false);
+    assert.equal(official.schedule_dates.effective_dates.includes("2026-12-02"), false);
+    assert.deepEqual(official.schedule_dates.raw_dates, [
+      "2026-12-14",
+      "2027-06-13",
+      "2027-06-14",
+      "2027-06-20",
+      "2027-06-30",
+    ]);
+    assert.equal(official.schedule_dates.record_ids, undefined);
+    assert.equal(
+      official.key_lines.some((line) => /news|updated|posted/i.test(line)),
+      false,
+    );
+
+    const second = await runPatrol({
+      input: algonautsInput(),
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:algonauts-2027"],
+      now: "2026-12-29T10:15:00Z",
+    });
+    assert.equal(second.summary.http_requests, 0);
+    assert.equal(second.summary.changed, 0);
+    assert.equal(second.summary.conflict, 0);
+    assert.equal(second.skipped.find((item) => item.kind === "source").reason, "fresh");
+  });
+
+  it("marks subset or timezone-ambiguous official dates review-only without overwriting seasons", async () => {
+    const dir = await freshDir("subset-fixture");
+    const cacheDir = await freshDir("subset-cache");
+    await writeFixture(
+      dir,
+      "official:subset-demo",
+      officialHtml(
+        "Subset Contest",
+        "Contest schedule: 2027-01-02. This official page has readable rules and schedule context for participants and teams.",
+      ),
+      { contentType: "text/html", etag: '"subset-v1"' },
+    );
+    await writeFixture(
+      dir,
+      "official:disjoint-demo",
+      officialHtml(
+        "Disjoint Contest",
+        "Contest date: 2027-02-02. This official page has readable rules and schedule context for participants and teams.",
+      ),
+      { contentType: "text/html" },
+    );
+    const input = [
+      {
+        slug: "subset-demo",
+        name_zh: "子集示例",
+        periodic: false,
+        official_url: "https://demo.example/subset-demo",
+        extra_links: [],
+        season: [
+          { year: 2027, phase: "contest", start: "2027-01-02", end: "2027-01-03" },
+        ],
+      },
+      {
+        slug: "disjoint-demo",
+        name_zh: "时区不明示例",
+        periodic: false,
+        official_url: "https://demo.example/disjoint-demo",
+        extra_links: [],
+        season: [
+          { year: 2027, phase: "contest", start: "2027-02-03", end: "2027-02-03" },
+        ],
+      },
+    ];
+    const report = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:subset-demo", "official:disjoint-demo"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.changed, 0);
+    assert.equal(report.summary.conflict, 2);
+    const subset = report.conflict.find((item) => item.slug === "subset-demo");
+    const disjoint = report.conflict.find((item) => item.slug === "disjoint-demo");
+    assert.equal(subset.kind, "official_schedule_review");
+    assert.equal(subset.reason, "schedule_dates_subset");
+    assert.equal(subset.review_only, true);
+    assert.equal(subset.apply_allowed, false);
+    assert.equal(subset.needs_ai_review, true);
+    assert.equal(subset.proposed_diffs[0].path, "official.schedule_dates");
+    assert.equal(subset.proposed_diffs[0].apply_allowed, false);
+    assert.equal(subset.proposed_diffs.some((d) => d.path === "season.key_dates"), false);
+    assert.equal(disjoint.reason, "schedule_dates_timezone_unclear_or_mismatch");
+    assert.equal(disjoint.proposed_diffs.some((d) => d.path === "season.key_dates"), false);
+
+    const forced = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:subset-demo"],
+      force: true,
+      now: "2026-12-29T10:05:00Z",
+    });
+    assert.equal(forced.summary.sources_not_modified, 1);
+    assert.equal(forced.summary.conflict, 1);
+    assert.equal(forced.conflict[0].from_retained_snapshot, true);
+    assert.equal(forced.summary.changed, 0);
+  });
+
+  it("auto-invalidates old cache collection version snapshots instead of reusing wrong dates", async () => {
+    const dir = await freshDir("version-fixture");
+    const cacheDir = await freshDir("version-cache");
+    await writeFixture(dir, "official:algonauts-2027", algonautsHtml(), {
+      contentType: "text/html; charset=utf-8",
+    });
+    const now = "2026-12-29T10:08:03.000Z";
+    const oldOfficial = {
+      slug: "algonauts-2027",
+      contest_id: "algonauts-2027",
+      title: "The Algonauts Project 2027 Challenge",
+      readable_digest: "old-digest",
+      readable_length: 123,
+      key_dates: ["2026-12-02"],
+      key_lines: ["Posted 2026-12-02"],
+      schedule_dates: {
+        raw_dates: ["2026-12-02"],
+        effective_dates: ["2026-12-02"],
+        timezone: null,
+        timezone_confidence: "none",
+        context_lines: ["Posted 2026-12-02"],
+      },
+      excerpt: "old excerpt",
+      source_time: null,
+    };
+    const oldState = {
+      schema: 1,
+      updated_at: now,
+      sources: {
+        "official:algonauts-2027": {
+          id: "official:algonauts-2027",
+          url: "https://algonautsproject.com/2027/",
+          configVersion: 2,
+          etag: '"old-etag"',
+          lastModified: null,
+          fetchedAt: now,
+          checkedAt: now,
+          httpStatus: 200,
+          digest: "old-digest",
+          lastTrustedAt: now,
+          snapshot: { official: oldOfficial, digest: "old-digest" },
+          failures: 0,
+          backoff_until: null,
+          stopped: false,
+          stopped_until: null,
+          last_error: null,
+        },
+      },
+      pending: {
+        "official:algonauts-2027": {
+          firstSeenAt: "2026-12-29T09:00:00.000Z",
+          lastSeenAt: "2026-12-29T09:00:00.000Z",
+          digest: "old-digest",
+          catalog_dates: ["2026-12-14", "2027-06-14", "2027-06-21", "2027-07-01"],
+          only_dates: true,
+          schedule_review: true,
+        },
+      },
+    };
+    await writeFile(join(cacheDir, "state.json"), JSON.stringify(oldState, null, 2), "utf8");
+    const report = await runPatrol({
+      input: algonautsInput(),
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:algonauts-2027"],
+      now,
+    });
+    assert.equal(report.due.length, 1);
+    assert.equal(report.due[0].invalidated_cache, true);
+    assert.equal(report.due[0].reason, "first_run");
+    assert.equal(report.summary.http_requests, 1);
+    assert.equal(report.summary.sources_ok, 1);
+    assert.equal(report.summary.sources_invalidated, 1);
+    assert.equal(report.summary.changed, 0);
+    assert.equal(report.summary.conflict, 0);
+    assert.equal(report.summary.unchanged, 1);
+    assert.equal(report.pending.length, 0);
+    const state = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    const entry = state.sources["official:algonauts-2027"];
+    assert.equal(entry.configVersion, 3);
+    assert.equal(entry.snapshot.official.key_dates.includes("2026-12-02"), false);
+    assert.deepEqual(entry.snapshot.official.key_dates, [
+      "2026-12-14",
+      "2027-06-14",
+      "2027-06-21",
+      "2027-07-01",
+    ]);
+  });
+
+  it("sets source_blocked only for real blocked sources, not TTL-skipped trusted snapshots", async () => {
+    const dir = await freshDir("skip-flag-fixture");
+    const cacheDir = await freshDir("skip-flag-cache");
+    await writeFixture(
+      dir,
+      "atcoder-upcoming",
+      atCoderHtml([{ id: "abc491", time: "2027-01-02 21:00:00+0900", duration: "01:40" }]),
+      { contentType: "text/html" },
+    );
+    const input = [
+      baseInput({
+        season: [
+          {
+            ...baseInput().season[0],
+            start: "2027-01-03",
+            end: "2027-01-03",
+          },
+        ],
+      }),
+    ];
+    const first = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["atcoder-upcoming"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(first.changed.length, 1);
+    assert.equal(first.changed[0].source_blocked, false);
+    assert.equal(first.changed[0].from_retained_snapshot, false);
+
+    const skipped = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["atcoder-upcoming"],
+      now: "2026-12-29T10:30:00Z",
+    });
+    assert.equal(skipped.summary.http_requests, 0);
+    assert.equal(skipped.skipped[0].reason, "fresh");
+    assert.equal(skipped.changed.length, 1);
+    assert.equal(skipped.changed[0].from_retained_snapshot, true);
+    assert.equal(skipped.changed[0].source_blocked, false);
+    assert.equal(skipped.source_status[0].status, "skipped");
+
+    await writeFixture(dir, "atcoder-upcoming", "forbidden", { status: 403 });
+    const blocked = await runPatrol({
+      input,
+      cacheDir,
+      fixtureDir: dir,
+      sources: ["atcoder-upcoming"],
+      force: true,
+      now: "2026-12-29T11:00:00Z",
+    });
+    assert.equal(blocked.summary.sources_blocked, 1);
+    assert.equal(blocked.blocked[0].reason, "http_403");
+    assert.equal(blocked.blocked[0].kept_snapshot, true);
+    assert.equal(blocked.changed.length, 1);
+    assert.equal(blocked.changed[0].source_blocked, true);
+    assert.equal(blocked.changed[0].from_retained_snapshot, true);
+    assert.equal(blocked.summary.unchanged, 0);
+  });
+
+  it("deduplicates official sources against trusted and slash-variant URLs", async () => {
+    const contests = sanitizeInput([
+      {
+        slug: "atcoder",
+        name_zh: "AtCoder 比赛",
+        periodic: true,
+        official_url: "https://atcoder.jp/contests/",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-01-02", end: "2027-01-02" }],
+      },
+      {
+        slug: "atcoder-alias",
+        name_zh: "AtCoder 别名",
+        periodic: true,
+        official_url: "https://atcoder.jp/contests",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-01-02", end: "2027-01-02" }],
+      },
+      {
+        slug: "demo-a",
+        name_zh: "Demo A",
+        periodic: false,
+        official_url: "https://demo.example/contest/",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-01-02", end: "2027-01-02" }],
+      },
+      {
+        slug: "demo-b",
+        name_zh: "Demo B",
+        periodic: false,
+        official_url: "https://demo.example/contest",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-01-02", end: "2027-01-02" }],
+      },
+    ]);
+    const sources = buildSourceList({
+      nowMs: Date.parse("2026-12-29T10:00:00Z"),
+      official: true,
+      contests,
+    });
+    const atcoderUrlSources = sources.filter(
+      (source) => (canonicalUrl(source.url) || source.url) === "https://atcoder.jp/contests",
+    );
+    assert.equal(atcoderUrlSources.length, 1);
+    assert.equal(atcoderUrlSources[0].id, "atcoder-upcoming");
+    assert.equal(atcoderUrlSources.some((source) => source.kind === "official"), false);
+    const demoSources = sources.filter(
+      (source) =>
+        source.kind === "official" &&
+        (canonicalUrl(source.url) || source.url) === "https://demo.example/contest",
+    );
+    assert.equal(demoSources.length, 1);
+    assert.deepEqual(demoSources[0].slugs, ["demo-a", "demo-b"]);
+    assert.equal(demoSources[0].url, "https://demo.example/contest/");
+    assert.equal(contests.find((contest) => contest.slug === "demo-a").fetch_url, "https://demo.example/contest/");
+  });
+
+  it("does not issue duplicate official requests for atcoder root or trailing-slash aliases", async () => {
+    const input = [
+      {
+        slug: "atcoder",
+        name_zh: "AtCoder 比赛",
+        periodic: true,
+        official_url: "https://atcoder.jp/contests/",
+        extra_links: [],
+        season: [
+          {
+            year: 2027,
+            phase: "contest",
+            start: "2027-01-02",
+            end: "2027-01-02",
+            start_time: "20:00",
+            end_time: "21:40",
+            note_zh: "ABC491 https://atcoder.jp/contests/abc491",
+          },
+        ],
+      },
+    ];
+    const report = await runPatrol({
+      input,
+      cacheDir: await freshDir("dedupe-atcoder-cache"),
+      fixtureDir: FIXTURE_DIR,
+      official: true,
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.sources_total, 4);
+    assert.equal(report.source_status.some((item) => item.source_id === "official:atcoder"), false);
+    assert.equal(
+      report.source_status.filter(
+        (item) => (canonicalUrl(item.url) || item.url) === "https://atcoder.jp/contests",
+      ).length,
+      1,
+    );
+
+    const dir = await freshDir("slash-alias-fixture");
+    await writeFixture(
+      dir,
+      "official:demo-a",
+      officialHtml("Demo Page", "Contest date: 2027-01-02. Schedule and rules for participants."),
+      { contentType: "text/html" },
+    );
+    const shared = {
+      name_zh: "共享官网",
+      periodic: false,
+      official_url: "https://demo.example/contest/",
+      extra_links: [],
+      season: [{ year: 2027, phase: "contest", start: "2027-01-02", end: "2027-01-02" }],
+    };
+    const aliasReport = await runPatrol({
+      input: [
+        { slug: "demo-a", ...shared },
+        { slug: "demo-b", ...shared, official_url: "https://demo.example/contest" },
+      ],
+      cacheDir: await freshDir("slash-alias-cache"),
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:demo-a"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(aliasReport.summary.http_requests, 1);
+    assert.equal(aliasReport.summary.sources_fetched, 1);
+    assert.equal(aliasReport.source_status[0].url, "https://demo.example/contest/");
+    assert.equal(aliasReport.unchanged.length, 2);
   });
 });

@@ -127,8 +127,12 @@ export function sanitizeInput(raw) {
     }
 
     let officialUrl = null;
+    let fetchOfficialUrl = null;
     if (rawRecord.official_url !== undefined && rawRecord.official_url !== null) {
       officialUrl = validateInputUrl(rawRecord.official_url, `${prefix}.official_url`, errors);
+      if (officialUrl && typeof rawRecord.official_url === "string") {
+        fetchOfficialUrl = rawRecord.official_url.trim();
+      }
     }
 
     const extraLinks = [];
@@ -235,6 +239,7 @@ export function sanitizeInput(raw) {
         name_zh: nameZh,
         periodic,
         official_url: officialUrl,
+        fetch_url: fetchOfficialUrl || officialUrl,
         extra_links: extraLinks,
         prize_usd: prizeUsd,
         season,
@@ -539,7 +544,8 @@ function mergeEventObservations(eventId, items) {
       220,
     ),
     conflicts,
-    blocked_only: items.every((item) => item.from_blocked_source),
+    blocked_only: items.every((item) => item.from_blocked_source || item.from_skipped_source),
+    source_blocked_only: items.every((item) => item.from_blocked_source),
     from_retained_snapshot: items.some((item) => item.from_retained_snapshot),
     raw_items: items,
   };
@@ -728,7 +734,7 @@ function newCandidateFromEvent(event, usedSlugs, nowIso, pendingEntry) {
     approval_status: "not_applied",
     needs_ai_review: true,
     from_retained_snapshot: event.from_retained_snapshot,
-    source_blocked: event.blocked_only,
+    source_blocked: event.source_blocked_only,
     first_seen_at: pendingEntry?.firstSeenAt || nowIso,
     last_seen_at: nowIso,
   };
@@ -756,19 +762,31 @@ function classifyOfficialContest({ source, slug, entry, outcome, contests, nowMs
   ) {
     existingPending = {};
   }
-  const keyDates = official.key_dates || [];
-  const hasOverlap = keyDates.some((date) => catalogDates.includes(date));
-  const dateConflict = keyDates.length > 0 && catalogDates.length > 0 && !hasOverlap;
+  const scheduleInfo = official.schedule_dates || null;
+  const keyDates = (scheduleInfo?.effective_dates || official.key_dates || []).slice().sort();
+  const rawDates = (scheduleInfo?.raw_dates || keyDates).slice().sort();
+  const timezone = scheduleInfo?.timezone || null;
+  const timezoneConfidence = scheduleInfo?.timezone_confidence || "none";
+  const coversCatalog =
+    catalogDates.length > 0 && catalogDates.every((date) => keyDates.includes(date));
+  const allExtractedInCatalog =
+    keyDates.length > 0 && keyDates.every((date) => catalogDates.includes(date));
+  let scheduleReview = null;
+  if (keyDates.length > 0 && !coversCatalog) {
+    let reason = "schedule_dates_mismatch_review_only";
+    if (allExtractedInCatalog) reason = "schedule_dates_subset";
+    else if (timezoneConfidence !== "explicit") {
+      reason = "schedule_dates_timezone_unclear_or_mismatch";
+    }
+    scheduleReview = { reason };
+  }
   const pageChanged = Boolean(outcome.pageChanged);
-  const previousKeyDates = outcome.previousKeyDates || [];
-  const keyDatesChanged =
-    pageChanged && stableStringify(keyDates) !== stableStringify(previousKeyDates);
   const retained = outcome.status === "blocked" || outcome.status === "skipped";
   const fromSnapshot = retained || outcome.status === "not_modified";
-  let maintainedPending = pageChanged || dateConflict;
+  let maintainedPending = pageChanged || Boolean(scheduleReview);
   if (!maintainedPending && existingPending.firstSeenAt) {
     const onlyDates = Boolean(existingPending.only_dates);
-    if (!onlyDates || dateConflict) maintainedPending = true;
+    if (!onlyDates || scheduleReview) maintainedPending = true;
   }
   if (!maintainedPending) {
     if (retained) return;
@@ -784,22 +802,63 @@ function classifyOfficialContest({ source, slug, entry, outcome, contests, nowMs
     });
     return;
   }
-  const diffs = [];
-  if (dateConflict || keyDatesChanged) {
-    diffs.push({
-      path: "season.key_dates",
-      current: catalogDates,
-      proposed: keyDates,
-      evidence: truncateEvidence((official.key_lines || []).join(" · ") || official.excerpt, 200),
+  const contextEvidence = truncateEvidence(
+    (official.key_lines || []).join(" · ") || official.excerpt,
+    200,
+  );
+  if (scheduleReview) {
+    output.conflict.push({
+      status: "conflict",
+      kind: "official_schedule_review",
+      field: "official_schedule_dates",
+      slug: contest.slug,
+      event_id: null,
+      pending_key: pendingKey,
+      review_only: true,
+      apply_allowed: false,
+      reason: scheduleReview.reason,
+      timezone,
+      timezone_confidence: timezoneConfidence,
+      catalog_dates: catalogDates,
+      observed_dates: keyDates,
+      raw_observed_dates: rawDates,
+      source_ids: [source.id],
+      source_time: official.source_time,
+      evidence: truncateEvidence(
+        `${official.title} · ${scheduleReview.reason} · observed=${keyDates.join(",") || "none"} · catalog=${catalogDates.join(",")} · ${contextEvidence}`,
+        220,
+      ),
+      proposed_diffs: [
+        {
+          path: "official.schedule_dates",
+          current: catalogDates,
+          proposed: keyDates,
+          apply_allowed: false,
+          review_only: true,
+          note: "official schedule dates are a subset or timezone-ambiguous; do not overwrite the full season date set automatically",
+          evidence: contextEvidence,
+        },
+      ],
+      approval_required: true,
+      approval_status: "not_applied",
+      needs_ai_review: true,
+      page_changed: pageChanged,
+      from_retained_snapshot: Boolean(fromSnapshot || outcome.fromRetained),
+      source_blocked: Boolean(outcome.status === "blocked"),
+      first_seen_at: existingPending.firstSeenAt || nowIso,
+      last_seen_at: nowIso,
     });
-  }
-  if (pageChanged || !diffs.length) {
-    diffs.push({
-      path: "official_page.readable_text",
-      current: pageChanged ? outcome.previousDigest || null : existingPending.digest || null,
-      proposed: official.readable_digest,
-      evidence: truncateEvidence(official.excerpt, 200),
-    });
+    pendingMeta[pendingKey] = {
+      ...existingPending,
+      firstSeenAt: existingPending.firstSeenAt || nowIso,
+      lastSeenAt: nowIso,
+      digest: official.readable_digest,
+      catalog_dates: catalogDates,
+      page_changed: Boolean(existingPending.page_changed || pageChanged),
+      only_dates: true,
+      schedule_review: true,
+    };
+    return;
   }
   output.changed.push({
     status: "changed",
@@ -810,12 +869,14 @@ function classifyOfficialContest({ source, slug, entry, outcome, contests, nowMs
     source_ids: [source.id],
     source_time: official.source_time,
     evidence: truncateEvidence(`${official.title} · ${official.excerpt}`, 220),
-    proposed_diffs: diffs.map((diff) => ({
-      path: diff.path,
-      current: formatDiffCurrent(diff),
-      proposed: diff.proposed,
-      evidence: diff.evidence,
-    })),
+    proposed_diffs: [
+      {
+        path: "official_page.readable_text",
+        current: pageChanged ? outcome.previousDigest || null : existingPending.digest || null,
+        proposed: official.readable_digest,
+        evidence: truncateEvidence(official.excerpt, 200),
+      },
+    ],
     approval_required: true,
     approval_status: "not_applied",
     needs_ai_review: true,
@@ -831,7 +892,8 @@ function classifyOfficialContest({ source, slug, entry, outcome, contests, nowMs
     digest: official.readable_digest,
     catalog_dates: catalogDates,
     page_changed: Boolean(existingPending.page_changed || pageChanged),
-    only_dates: dateConflict && !pageChanged && !existingPending.page_changed,
+    only_dates: false,
+    schedule_review: false,
   };
 }
 
@@ -982,12 +1044,14 @@ function classifySnapshot({
     const observations = entry?.snapshot?.observations || {};
     for (const [eventId, observation] of Object.entries(observations)) {
       if (!eventMap.has(eventId)) eventMap.set(eventId, []);
-      const fromBlockedSource = outcome.status === "blocked" || outcome.status === "skipped";
+      const fromBlockedSource = outcome.status === "blocked";
+      const fromSkippedSource = outcome.status === "skipped";
       eventMap.get(eventId).push({
         ...observation,
         source_id: sourceId,
         from_blocked_source: fromBlockedSource,
-        from_retained_snapshot: fromBlockedSource || outcome.status === "not_modified",
+        from_skipped_source: fromSkippedSource,
+        from_retained_snapshot: fromBlockedSource || fromSkippedSource || outcome.status === "not_modified",
       });
     }
   }
@@ -1115,7 +1179,7 @@ function classifySnapshot({
       approval_status: "not_applied",
       needs_ai_review: true,
       from_retained_snapshot: event.from_retained_snapshot,
-      source_blocked: event.blocked_only,
+      source_blocked: event.source_blocked_only,
       first_seen_at: pendingEntry.firstSeenAt || nowIso,
       last_seen_at: nowIso,
     });
@@ -1222,7 +1286,7 @@ function classifySnapshot({
           approval_status: "not_applied",
           needs_ai_review: Boolean(diff.heuristic || event.from_retained_snapshot || event.source_ids.length > 1),
           from_retained_snapshot: event.from_retained_snapshot,
-          source_blocked: event.blocked_only,
+          source_blocked: event.source_blocked_only,
           first_seen_at: pendingEntry.firstSeenAt || nowIso,
           last_seen_at: nowIso,
         });
@@ -1462,6 +1526,7 @@ function summarize({
     sources_not_modified: sourceStatus.filter((item) => item.status === "not_modified").length,
     sources_blocked: sourceStatus.filter((item) => item.status === "blocked").length,
     sources_skipped: sourceStatus.filter((item) => item.status === "skipped").length,
+    sources_invalidated: sourceStatus.filter((item) => item.invalidated_cache).length,
     http_requests: httpRequests,
     retries,
     bytes_fetched: bytes,
@@ -1978,6 +2043,7 @@ export async function runPatrol(options = {}) {
           priority: item.priority,
           cadence: item.cadence,
           cadence_reason: item.cadence_reason,
+          invalidated_cache: Boolean(item.invalidated),
           http_status: outcome.httpStatus,
           requests: outcome.requests || 0,
           retries: outcome.retries || 0,
