@@ -159,6 +159,11 @@ describe("calendar identity regressions", () => {
     const events = catalogIcsEvents([atcoder], "zh", label);
     const uids = events.map((event) => event.uid);
     assert.equal(new Set(uids).size, 4);
+    // Each legacy collision group keeps one old UID so existing subscribers
+    // retain a matching event, while the sibling gets a namespaced fallback.
+    assert.equal(events.filter((event) => event.uid === "atcoder-2026-12-26-contest@contest-atlas").length, 1);
+    assert.equal(events.filter((event) => event.uid === "atcoder-2027-01-09-contest@contest-atlas").length, 1);
+    assert.equal(uids.filter((uid) => uid.startsWith("phase:atcoder:")).length, 2);
     assert.equal(events.filter((event) => event.start === "2027-01-09").length, 2);
     assert.equal(events.filter((event) => event.start === "2026-12-26").length, 2);
     // The two events on the same day keep their own times in UTC (CST = UTC+8).
@@ -171,6 +176,8 @@ describe("calendar identity regressions", () => {
   it("gives the CTF 12/28 and 1/9 same-day groups four distinct UIDs and keeps cross-day clocks", () => {
     const events = catalogIcsEvents([ctf], "zh", label);
     assert.equal(new Set(events.map((event) => event.uid)).size, 4);
+    assert.equal(events.filter((event) => event.uid === "ctf-calendar-2026-12-28-contest@contest-atlas").length, 1);
+    assert.equal(events.filter((event) => event.uid === "ctf-calendar-2027-01-09-contest@contest-atlas").length, 1);
     assert.equal(events.filter((event) => event.start === "2026-12-28").length, 2);
     assert.equal(events.filter((event) => event.start === "2027-01-09").length, 2);
     const ics = buildIcs(events);
@@ -213,7 +220,7 @@ describe("calendar identity regressions", () => {
     ));
     const uidOf = (c: Contest) =>
       contestIcsEvents(c, "en", label).find((event) => event.description.includes("AHC077"))?.uid;
-    assert.equal(uidOf(withId), "atcoder-ahc077@contest-atlas");
+    assert.equal(uidOf(withId), "event:atcoder:ahc077@contest-atlas");
     assert.equal(uidOf(moved), uidOf(withId), "event_id survives rescheduling");
     // Another phase on the same date loses its event_id and still keeps a
     // content-derived UID distinct from its neighbour.
@@ -237,7 +244,12 @@ describe("calendar identity regressions", () => {
     for (const event of filtered) assert.ok(allMap.has(event.uid), `${event.uid} must match the full feed`);
 
     const single = contestIcsEvents(atcoder, "zh", label);
-    assert.deepEqual(single.map((e) => e.uid), allZh.filter((e) => e.uid.startsWith("atcoder-")).map((e) => e.uid));
+    assert.deepEqual(
+      single.map((e) => e.uid),
+      allZh
+        .filter((e) => e.uid.startsWith("atcoder-") || e.uid.startsWith("phase:atcoder:"))
+        .map((e) => e.uid),
+    );
     for (const phaseEntry of atcoder.season) {
       const one = contestPhaseIcsEvent(atcoder, phaseEntry, "en", label);
       assert.equal(allMap.has(one.uid), true);
@@ -264,6 +276,58 @@ describe("calendar identity regressions", () => {
     const exported = buildSavedExport(["atcoder"], [withEvent], "zh");
     assert.equal(exported.contests[0]?.season[0]?.event_id, "abc492");
   });
+
+  it("keeps duplicate ids unique even when ids already look suffixed", () => {
+    const sample = phase("2027-01-09", "2027-01-09");
+    const bad = contest(
+      "atcoder",
+      ["id", "id", "id-2", "id-3", "id-2"].map((id, index) => ({
+        ...sample,
+        event_id: id,
+        note_zh: `测试${index}`,
+        note_en: `test${index}`,
+      })),
+    );
+    const ids = contestIcsUids(bad);
+    assert.equal(ids.length, 5);
+    assert.equal(new Set(ids).size, 5);
+    assert.deepEqual([...ids].sort(), [
+      "event:atcoder:id#2@contest-atlas",
+      "event:atcoder:id-2#2@contest-atlas",
+      "event:atcoder:id-2@contest-atlas",
+      "event:atcoder:id-3@contest-atlas",
+      "event:atcoder:id@contest-atlas",
+    ]);
+    // Order of the season must not change the assigned set.
+    assert.deepEqual([...contestIcsUids({ ...bad, season: [...bad.season].reverse() })].sort(), [...ids].sort());
+  });
+
+  it("namespaces contest and event ids so cross-contest concatenation cannot collide", () => {
+    const left = contest("left", [
+      phase("2027-01-09", "2027-01-09", { event_id: "c", note_en: "left" }),
+    ], { id: "a-b" });
+    const right = contest("right", [
+      phase("2027-01-09", "2027-01-09", { event_id: "b-c", note_en: "right" }),
+    ], { id: "a" });
+    const ids = [...contestIcsUids(left), ...contestIcsUids(right)];
+    assert.deepEqual(ids, ["event:a-b:c@contest-atlas", "event:a:b-c@contest-atlas"]);
+    // Colon inside a component is escaped, keeping the field boundary unique.
+    const colonLeft = contest("left", [
+      phase("2027-01-09", "2027-01-09", { event_id: "c:d" }),
+    ], { id: "a:b" });
+    assert.equal(contestIcsUids(colonLeft)[0], "event:a%3Ab:c%3Ad@contest-atlas");
+  });
+
+  it("keeps a single legacy UID per conflict group across reordering", () => {
+    for (const c of [atcoder, ctf]) {
+      const base = contestIcsUids(c);
+      const reversed = contestIcsUids({ ...c, season: [...c.season].reverse() });
+      assert.deepEqual([...reversed].sort(), [...base].sort());
+      const legacy = base.filter((id) => id.includes("-202") && id.endsWith("@contest-atlas") && !id.startsWith("phase:") && !id.startsWith("event:"));
+      assert.equal(new Set(legacy).size, 2);
+      assert.equal(base.filter((id) => id.startsWith("phase:")).length, 2);
+    }
+  });
 });
 
 describe("timezone and event timing", () => {
@@ -288,14 +352,58 @@ describe("timezone and event timing", () => {
     assert.match(ics, /DTEND;VALUE=DATE:20261231\r\n/);
   });
 
-  it("does not guess one-sided, invalid, same-instant or reversed times and still emits valid DTEND", () => {
+  it("exports one-sided times as zero-duration UTC instants and labels deadline vs start", () => {
+    const deadline = phase("2026-12-30", "2026-12-30", {
+      end_time: "12:59",
+      note_zh: "报名截止 12:59",
+      note_en: "Registration closes 12:59",
+    });
+    assert.deepEqual(icsTimingFor(deadline), {
+      kind: "instant",
+      start: "20261230T045900Z",
+      side: "end",
+    });
+    const c = contest("deadline", [deadline]);
+    for (const lang of ["zh", "en"] as const) {
+      const built = buildIcs(contestIcsEvents(c, lang, label));
+      const parsed = parseEvents(built);
+      assert.equal(parsed.length, 1);
+      assert.equal(parsed[0]!.start, "20261230T045900Z");
+      assert.equal(built.includes("DTEND"), false);
+      assert.equal(parsed[0]!.description, lang === "zh" ? deadline.note_zh : deadline.note_en);
+      assert.match(parsed[0]!.title, lang === "zh" ? /截止/ : /Deadline/);
+    }
+
+    const starts = phase("2026-12-31", "2027-01-02", {
+      start_time: "20:00",
+      note_zh: "开始",
+      note_en: "Starts",
+    });
+    assert.deepEqual(icsTimingFor(starts), {
+      kind: "instant",
+      start: "20261231T120000Z",
+      side: "start",
+    });
+    const startIcs = buildIcs(contestIcsEvents(contest("starts", [starts]), "zh", label));
+    assert.equal(startIcs.includes("DTEND"), false);
+    assert.match(startIcs, /DTSTART:20261231T120000Z/);
+    assert.match(startIcs, /开始/);
+
+    // Multi-day end-only deadline uses the end date, not the start date.
+    const multiDeadline = phase("2027-01-01", "2027-01-10", { end_time: "23:59" });
+    assert.deepEqual(icsTimingFor(multiDeadline), {
+      kind: "instant",
+      start: "20270110T155900Z",
+      side: "end",
+    });
+  });
+
+  it("does not guess invalid or reversed times and still emits a valid inclusive all-day DTEND", () => {
     const cases: SeasonPhase[] = [
-      phase("2027-01-09", "2027-01-09", { start_time: "09:00" }),
-      phase("2027-01-09", "2027-01-09", { end_time: "18:00" }),
       phase("2027-01-09", "2027-01-09", { start_time: "25:00", end_time: "26:00" }),
-      phase("2027-01-09", "2027-01-09", { start_time: "10:00", end_time: "10:00" }),
       phase("2027-01-09", "2027-01-09", { start_time: "18:00", end_time: "09:00" }),
       phase("2027-01-09", "2027-01-09", { start_time: "9:00", end_time: "10:00" }),
+      phase("2027-01-09", "2027-01-09", { start_time: "09:00", end_time: "bad" }),
     ];
     for (const p of cases) {
       const timing = icsTimingFor(p);
@@ -317,6 +425,18 @@ describe("timezone and event timing", () => {
       assert.equal(start, "DTSTART;VALUE=DATE:20270109");
       assert.equal(end, "DTEND;VALUE=DATE:20270110");
     }
+  });
+
+  it("emits a zero-duration instant for equal start/end times without an illegal DTEND", () => {
+    const p = phase("2027-01-09", "2027-01-09", { start_time: "10:00", end_time: "10:00" });
+    assert.deepEqual(icsTimingFor(p), {
+      kind: "instant",
+      start: "20270109T020000Z",
+      side: "equal",
+    });
+    const built = buildIcs(contestIcsEvents(contest("equal", [p]), "en", label));
+    assert.match(built, /DTSTART:20270109T020000Z/);
+    assert.equal(built.includes("DTEND"), false);
   });
 
   it("clamps a reversed date range so DTEND is never before DTSTART", () => {

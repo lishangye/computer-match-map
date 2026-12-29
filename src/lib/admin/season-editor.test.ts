@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   isIsoDate,
   isSafeHref,
+  isValidEventId,
   LinkRowError,
   linkToRows,
   rowsToLinks,
@@ -224,6 +225,10 @@ test("eventId is preserved through the editor and validated", () => {
   assert.deepEqual(rowsToSeason(rows), stored);
   assert.throws(() => rowsToSeason([phase({ eventId: "bad\nid" })]), /来源编号/);
   assert.throws(() => rowsToSeason([phase({ eventId: "x".repeat(201) })]), /来源编号/);
+  assert.throws(() => rowsToSeason([phase({ eventId: "bad\ud800id" })]), /来源编号/);
+  assert.throws(() => rowsToSeason([phase({ eventId: "bad\u0085id" })]), /来源编号/);
+  assert.equal(isValidEventId("athlete-😀"), true);
+  assert.equal(isValidEventId("bad\udc00id"), false);
   // A row with only an event id is not silently discarded as a blank draft.
   assert.throws(() => rowsToSeason([{ year: "", phase: "", start: "", end: "", startTime: "", endTime: "", eventId: "id", noteZh: "", noteEn: "" }]), /年份/);
 });

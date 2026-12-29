@@ -107,7 +107,9 @@ export function buildContestGoogleEventUrl(opts: {
   const details = [note, opts.contest.official_url].filter(Boolean).join("\n");
   const dates = timing.kind === "timed"
     ? `${timing.start}/${timing.end}`
-    : `${compactDate(timing.start)}/${compactDate(timing.endExclusive)}`;
+    : timing.kind === "instant"
+      ? `${timing.start}/${timing.start}`
+      : `${compactDate(timing.start)}/${compactDate(timing.endExclusive)}`;
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: `${short || name} · ${label}`,
