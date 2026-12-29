@@ -958,12 +958,22 @@ export const adminListCommunityModeration = createServerFn({ method: "GET" })
         created_at: string;
         resolved_at: string | null;
         reporter_label: string;
+        comment_id: number | string | null;
+        comment_body: string | null;
+        comment_hidden: boolean | null;
+        post_id: number | string | null;
+        post_title: string | null;
+        post_hidden: boolean | null;
       }>(
         `select r.id, r.target_type, r.target_id, r.reason, r.detail, r.status,
                 r.created_at::text as created_at, r.resolved_at::text as resolved_at,
-                coalesce(nullif(btrim(u.name), ''), 'Member') as reporter_label
+                coalesce(nullif(btrim(u.name), ''), 'Member') as reporter_label,
+                c.id as comment_id, c.body as comment_body, c.hidden as comment_hidden,
+                p.id as post_id, p.title as post_title, p.hidden as post_hidden
            from community_reports r
            left join "user" u on u.id = r.reporter_user_id
+           left join contest_comments c on r.target_type = 'comment' and c.id = r.target_id
+           left join team_posts p on r.target_type = 'team_post' and p.id = r.target_id
           order by (r.status = 'open') desc, r.created_at desc, r.id desc
           limit 100`,
         [],
@@ -1042,13 +1052,11 @@ export const adminListCommunityModeration = createServerFn({ method: "GET" })
       createdAt: String(row.created_at),
     }));
 
-    const commentById = new Map(comments.map((row) => [row.id, row]));
-    const postById = new Map(teamPosts.map((row) => [row.id, row]));
     const reports: AdminCommunityReport[] = reportRows.map((row) => {
       const targetType = isReportTargetType(row.target_type) ? row.target_type : "comment";
       const targetId = Number(row.target_id);
-      const comment = targetType === "comment" ? commentById.get(targetId) : undefined;
-      const post = targetType === "team_post" ? postById.get(targetId) : undefined;
+      const commentTarget = targetType === "comment" && row.comment_id != null;
+      const postTarget = targetType === "team_post" && row.post_id != null;
       return {
         id: Number(row.id),
         targetType,
@@ -1063,12 +1071,16 @@ export const adminListCommunityModeration = createServerFn({ method: "GET" })
         createdAt: String(row.created_at),
         resolvedAt: row.resolved_at,
         reporterLabel: publicAuthorLabel(row.reporter_label),
-        targetSummary: comment
-          ? comment.body.slice(0, 140)
-          : post
-            ? post.title
+        targetSummary: commentTarget
+          ? (row.comment_body?.slice(0, 140) ?? null)
+          : postTarget
+            ? row.post_title
             : null,
-        targetHidden: comment ? comment.hidden : post ? post.hidden : null,
+        targetHidden: commentTarget
+          ? Boolean(row.comment_hidden)
+          : postTarget
+            ? Boolean(row.post_hidden)
+            : null,
       };
     });
 
