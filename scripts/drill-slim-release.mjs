@@ -165,7 +165,7 @@ function cleanup() {
     // ignore
   }
   if (pgStarted) {
-    run(PG_CMD("pg_ctl"), ["-D", pgData, "-m", "fast", "-w", "stop"], { allowFail: true });
+    pgRun("pg_ctl", ["-D", pgData, "-m", "fast", "-w", "stop"], { allowFail: true });
     pgStarted = false;
   }
   if (!KEEP) {
