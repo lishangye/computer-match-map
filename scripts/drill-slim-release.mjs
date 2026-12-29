@@ -246,6 +246,8 @@ function setupFakeSystemctl() {
     join(binDir, "systemctl"),
     `#!/usr/bin/env bash
 set -euo pipefail
+# Do not leak the deploy/rollback flock descriptor into the background server.
+exec 9>&- 2>/dev/null || true
 if [ "\${1:-}" = "--user" ]; then shift; fi
 action="\${1:-}"
 service="\${2:-}"
