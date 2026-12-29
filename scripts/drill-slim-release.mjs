@@ -338,7 +338,10 @@ function deployArgs({ pkg, releaseId, healthUrl, env = envFile, extra = [] }) {
 }
 
 function runDeploy(options) {
-  return run("bash", deployArgs(options), { env: deployEnv(options.runEnv) });
+  return run("bash", deployArgs(options), {
+    env: deployEnv(options.runEnv),
+    allowFail: Boolean(options.allowFail),
+  });
 }
 
 function rollbackArgs({ target, healthUrl, env = envFile }) {
@@ -515,6 +518,7 @@ async function main() {
     releaseId: "no-db",
     healthUrl,
     env: null,
+    allowFail: true,
   });
   assert(noDbDeploy.status !== 0, "deploy without DATABASE_URL must fail");
   assert(/DATABASE_URL/.test(noDbDeploy.stdout + noDbDeploy.stderr), "missing DATABASE_URL failure should be explicit");
@@ -665,6 +669,7 @@ async function main() {
     releaseId: "new-migrate-fail",
     healthUrl,
     env: limitedEnv,
+    allowFail: true,
   });
   assert(failedMigrate.status !== 0, "deploy with failing migration must fail");
   assert(/migration failed|post-migration verification failed/i.test(failedMigrate.stdout + failedMigrate.stderr), "migration failure should be reported");
@@ -778,7 +783,12 @@ async function main() {
   startHealthStub(new2Target);
   await waitStub();
   const stubHealth = `http://127.0.0.1:${stubPort}/health`;
-  const failedHealth = runDeploy({ pkg: newPkg, releaseId: "new-unhealthy", healthUrl: stubHealth });
+  const failedHealth = runDeploy({
+    pkg: newPkg,
+    releaseId: "new-unhealthy",
+    healthUrl: stubHealth,
+    allowFail: true,
+  });
   assert(failedHealth.status !== 0, "deploy with unhealthy check must fail");
   assert(/rollback succeeded/i.test(failedHealth.stdout + failedHealth.stderr), "auto rollback should report success");
   assert(activeTarget() === new2Target, "health failure must restore new-2 symlink");
@@ -797,12 +807,16 @@ async function main() {
   log("checking rollback failure path");
   const failedRollback = run("bash", rollbackArgs({ target: "new-unhealthy", healthUrl: stubHealth }), {
     env: deployEnv(),
+    allowFail: true,
   });
   assert(failedRollback.status !== 0, "unhealthy rollback target must fail");
   assert(/restored previous release/i.test(failedRollback.stdout + failedRollback.stderr), "rollback failure should restore previous");
   assert(activeTarget() === new2Target, "failed rollback must keep original active release");
   assert(await healthOk(base), "server healthy after failed rollback restored active");
-  const missingRollback = run("bash", rollbackArgs({ target: "does-not-exist", healthUrl }), { env: deployEnv() });
+  const missingRollback = run("bash", rollbackArgs({ target: "does-not-exist", healthUrl }), {
+    env: deployEnv(),
+    allowFail: true,
+  });
   assert(missingRollback.status !== 0, "rollback to missing target must fail");
   assert(activeTarget() === new2Target, "missing rollback target must not switch");
   log("PASS rollback failure path restores active release / missing target rejected");
