@@ -771,10 +771,15 @@ function classifyOfficialContest({ source, slug, entry, outcome, contests, nowMs
     catalogDates.length > 0 && catalogDates.every((date) => keyDates.includes(date));
   const allExtractedInCatalog =
     keyDates.length > 0 && keyDates.every((date) => catalogDates.includes(date));
+  const ambiguousConversion = (scheduleInfo?.ambiguous_conversions || 0) > 0;
   let scheduleReview = null;
-  if (keyDates.length > 0 && !coversCatalog) {
+  if (keyDates.length > 0 && (!coversCatalog || ambiguousConversion)) {
     let reason = "schedule_dates_mismatch_review_only";
-    if (allExtractedInCatalog) reason = "schedule_dates_subset";
+    if (ambiguousConversion && coversCatalog) {
+      reason = "schedule_dates_timezone_or_time_ambiguous";
+    } else if (ambiguousConversion) {
+      reason = "schedule_dates_timezone_or_time_ambiguous";
+    } else if (allExtractedInCatalog) reason = "schedule_dates_subset";
     else if (timezoneConfidence !== "explicit") {
       reason = "schedule_dates_timezone_unclear_or_mismatch";
     }
@@ -818,6 +823,8 @@ function classifyOfficialContest({ source, slug, entry, outcome, contests, nowMs
       apply_allowed: false,
       reason: scheduleReview.reason,
       timezone,
+      timezone_offset_minutes: scheduleInfo?.timezone_offset_minutes ?? null,
+      timezone_offsets: scheduleInfo?.timezone_offsets || [],
       timezone_confidence: timezoneConfidence,
       catalog_dates: catalogDates,
       observed_dates: keyDates,

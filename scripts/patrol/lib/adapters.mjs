@@ -12,7 +12,7 @@ import {
   truncateEvidence,
 } from "./util.mjs";
 
-export const SOURCE_CONFIG_VERSION = 3;
+export const SOURCE_CONFIG_VERSION = 4;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const TRUSTED_SOURCES = [
@@ -494,17 +494,154 @@ function extractDateTokens(line) {
   return deduped;
 }
 
-function detectOfficialTimezone(text) {
-  if (/\b(?:anywhere\s+on\s+earth|AoE)\b/i.test(text) || /UTC\s*[−\-–]\s*12\b/i.test(text)) {
-    return { id: "AoE", offset_minutes: -720, confidence: "explicit" };
+function formatUtcOffsetLabel(offsetMinutes) {
+  if (offsetMinutes === 0) return "UTC";
+  const sign = offsetMinutes > 0 ? "+" : "-";
+  const abs = Math.abs(offsetMinutes);
+  const hours = Math.floor(abs / 60);
+  const minutes = abs % 60;
+  return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
+}
+
+function parseTimezoneMentions(text) {
+  if (typeof text !== "string" || text.length === 0) return [];
+  const mentions = [];
+  const timezoneRe =
+    /(\bAnywhere\s+on\s+Earth\b|\bAoE\b)|\b(UTC|GMT)\b\s*([+\-−–±]\s*\d{1,2}(?::?\d{2})?)?/gi;
+  for (const match of text.matchAll(timezoneRe)) {
+    const raw = match[0].trim();
+    if (match[1]) {
+      mentions.push({
+        index: match.index,
+        end: match.index + match[0].length,
+        raw,
+        label: "AoE",
+        offset_minutes: -720,
+        invalid: false,
+      });
+      continue;
+    }
+    const offsetPart = match[3] ? match[3].replace(/\s+/g, "") : null;
+    if (!offsetPart) {
+      mentions.push({
+        index: match.index,
+        end: match.index + match[0].length,
+        raw,
+        label: match[2].toUpperCase(),
+        offset_minutes: 0,
+        invalid: false,
+      });
+      continue;
+    }
+    const offsetMatch = /^([+\-−–±])(\d{1,2})(?::?(\d{2}))?$/.exec(offsetPart);
+    if (!offsetMatch) {
+      mentions.push({
+        index: match.index,
+        end: match.index + match[0].length,
+        raw,
+        label: raw.concat("?"),
+        offset_minutes: null,
+        invalid: true,
+      });
+      continue;
+    }
+    if (offsetMatch[1] === "±") {
+      mentions.push({
+        index: match.index,
+        end: match.index + match[0].length,
+        raw,
+        label: raw.concat("?"),
+        offset_minutes: null,
+        invalid: true,
+      });
+      continue;
+    }
+    const sign = offsetMatch[1] === "+" ? 1 : -1;
+    const hours = Number(offsetMatch[2]);
+    const minutes = offsetMatch[3] ? Number(offsetMatch[3]) : 0;
+    if (hours > 14 || minutes > 59 || hours * 60 + minutes > 14 * 60) {
+      mentions.push({
+        index: match.index,
+        end: match.index + match[0].length,
+        raw,
+        label: raw.concat("?"),
+        offset_minutes: null,
+        invalid: true,
+      });
+      continue;
+    }
+    const offset = sign * (hours * 60 + minutes);
+    mentions.push({
+      index: match.index,
+      end: match.index + match[0].length,
+      raw,
+      label: formatUtcOffsetLabel(offset),
+      offset_minutes: offset,
+      invalid: false,
+    });
   }
-  if (/\bAsia\/Shanghai\b|北京时间|UTC\s*\+\s*8\b/i.test(text)) {
-    return { id: "Asia/Shanghai", offset_minutes: 480, confidence: "explicit" };
+  return mentions;
+}
+
+function summarizeTimezones(mentions) {
+  if (!mentions || mentions.length === 0) {
+    return {
+      timezone: null,
+      timezone_offset_minutes: null,
+      timezone_offsets: [],
+      timezone_confidence: "none",
+    };
   }
-  if (/\b(?:UTC|GMT)\b/i.test(text)) {
-    return { id: "UTC", offset_minutes: 0, confidence: "explicit" };
+  if (mentions.some((item) => item.invalid)) {
+    return {
+      timezone: "unknown",
+      timezone_offset_minutes: null,
+      timezone_offsets: [],
+      timezone_confidence: "ambiguous",
+    };
   }
-  return { id: null, offset_minutes: null, confidence: "none" };
+  const offsets = [...new Set(mentions.map((item) => item.offset_minutes))].sort((a, b) => a - b);
+  if (offsets.length > 1) {
+    return {
+      timezone: "multi",
+      timezone_offset_minutes: null,
+      timezone_offsets: offsets,
+      timezone_confidence: "ambiguous",
+    };
+  }
+  const onlyOffset = offsets[0];
+  const label =
+    mentions.find((item) => item.label === "AoE")?.label ||
+    mentions.find((item) => item.offset_minutes === onlyOffset)?.label ||
+    formatUtcOffsetLabel(onlyOffset);
+  return {
+    timezone: label,
+    timezone_offset_minutes: onlyOffset,
+    timezone_offsets: offsets,
+    timezone_confidence: "explicit",
+  };
+}
+
+function extractClockTimes(text, mentions = []) {
+  if (typeof text !== "string" || text.length === 0) return [];
+  const times = [];
+  const timeRe = /\b([01]?\d|2[0-3]):([0-5]\d)\b/g;
+  for (const match of text.matchAll(timeRe)) {
+    const index = match.index;
+    const end = index + match[0].length;
+    if (mentions.some((item) => index >= item.index && end <= item.end)) continue;
+    if (/(?:UTC|GMT)\s*[+\-−–±]\s*$/i.test(text.slice(Math.max(0, index - 14), index))) continue;
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    times.push({
+      index: match.index,
+      raw: match[0],
+      hour,
+      minute,
+      value: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+    });
+  }
+  return times;
 }
 
 function addDaysToDate(date, days) {
@@ -512,9 +649,38 @@ function addDaysToDate(date, days) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+function convertLocalTimeToShanghai(date, time, offsetMinutes) {
+  const base = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(base)) return null;
+  const utcMs = base + (time.hour * 60 + time.minute) * 60 * 1000 - offsetMinutes * 60 * 1000;
+  const shanghai = new Date(utcMs + 8 * 60 * 60 * 1000);
+  return {
+    date: shanghai.toISOString().slice(0, 10),
+    time: shanghai.toISOString().slice(11, 16),
+    utc: new Date(utcMs).toISOString(),
+  };
+}
+
 function extractOfficialSchedule(text) {
-  const timezone = detectOfficialTimezone(text);
   const lines = text.split("\n");
+  const lineInfo = lines.map((rawLine) => {
+    const line = rawLine.trim();
+    const tokens = extractDateTokens(line);
+    const mentions = parseTimezoneMentions(line);
+    const times = extractClockTimes(line, mentions);
+    return {
+      line,
+      tokens,
+      mentions,
+      times,
+      negative: OFFICIAL_NEGATIVE_RE.test(line),
+      keyword: OFFICIAL_SCHEDULE_RE.test(line),
+    };
+  });
+  const allLineMentions = lineInfo
+    .filter((info) => !(info.negative && !info.keyword))
+    .flatMap((info) => info.mentions);
+  const timezoneSummary = summarizeTimezones(allLineMentions);
   const records = [];
   const contextLines = [];
   const seenContexts = new Set();
@@ -524,19 +690,18 @@ function extractOfficialSchedule(text) {
     seenContexts.add(clean);
     if (contextLines.length < 8) contextLines.push(clean);
   };
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i].trim();
+  for (let i = 0; i < lineInfo.length; i += 1) {
+    const info = lineInfo[i];
+    const line = info.line;
     if (!line) continue;
-    const previous = (lines[i - 1] || "").trim();
-    const next = (lines[i + 1] || "").trim();
-    const lineNegative = OFFICIAL_NEGATIVE_RE.test(line);
-    const hasKeyword = OFFICIAL_SCHEDULE_RE.test(line);
+    const previous = lineInfo[i - 1];
+    const next = lineInfo[i + 1];
     const neighborKeyword =
-      (!OFFICIAL_NEGATIVE_RE.test(previous) && OFFICIAL_SCHEDULE_RE.test(previous)) ||
-      (!OFFICIAL_NEGATIVE_RE.test(next) && OFFICIAL_SCHEDULE_RE.test(next));
-    if (lineNegative && !hasKeyword) continue;
-    if (!hasKeyword && !neighborKeyword) continue;
-    const rawTokens = extractDateTokens(line);
+      (previous && !previous.negative && previous.keyword) ||
+      (next && !next.negative && next.keyword);
+    if (info.negative && !info.keyword) continue;
+    if (!info.keyword && !neighborKeyword) continue;
+    const rawTokens = info.tokens;
     const tokens = [];
     for (const token of rawTokens) {
       const beforeMatch = line.slice(0, token.index);
@@ -555,10 +720,68 @@ function extractOfficialSchedule(text) {
       if (OFFICIAL_NEGATIVE_RE.test(`${beforeClause}${token.raw}${clauseAfter}`)) continue;
       tokens.push(token);
     }
-    if (tokens.length > 0 || hasKeyword) addContext(line);
+    if (tokens.length > 0 || info.keyword) addContext(line);
     if (tokens.length === 0) continue;
-    const windowText = `${previous} ${line} ${next}`;
+    const windowText = `${previous?.line || ""} ${line} ${next?.line || ""}`;
     const windowHasEnd = OFFICIAL_END_RE.test(windowText);
+
+    const localLines = [i];
+    if (!(info.times.length > 0 && info.mentions.length > 0)) {
+      const collectDirection = (direction) => {
+        const picked = [];
+        for (const distance of [1, 2]) {
+          const candidateIndex = i + direction * distance;
+          if (candidateIndex < 0 || candidateIndex >= lineInfo.length) continue;
+          const candidate = lineInfo[candidateIndex];
+          if (!candidate.line || (candidate.negative && !candidate.keyword)) continue;
+          if (candidate.tokens.length > 0) continue;
+          picked.push(candidateIndex);
+        }
+        return picked;
+      };
+      const useful = (indexes) =>
+        indexes.some(
+          (index) => lineInfo[index].times.length > 0 || lineInfo[index].mentions.length > 0,
+        );
+      const forward = collectDirection(1);
+      const backward = collectDirection(-1);
+      const chosen = useful(forward) ? forward : useful(backward) ? backward : [];
+      if (chosen.length > 0) localLines.push(...chosen);
+    }
+    for (const index of localLines) {
+      if (index !== i && (lineInfo[index].times.length > 0 || lineInfo[index].mentions.length > 0)) {
+        addContext(lineInfo[index].line);
+      }
+    }
+    const localMentions = localLines.flatMap((index) => lineInfo[index].mentions);
+    const localInvalidMention = localMentions.some((item) => item.invalid);
+    const localOffsets = [
+      ...new Set(localMentions.filter((item) => !item.invalid).map((item) => item.offset_minutes)),
+    ];
+    const localTimes = [
+      ...new Map(
+        localLines.flatMap((index) => lineInfo[index].times).map((time) => [time.value, time]),
+      ).values(),
+    ];
+    let neighborTime = null;
+    let timeAmbiguous = false;
+    if (localTimes.length === 1) {
+      neighborTime = localTimes[0];
+    } else if (localTimes.length > 1) {
+      timeAmbiguous = true;
+    }
+    let localOffset = null;
+    let offsetAmbiguous = false;
+    if (localInvalidMention || localOffsets.length > 1) {
+      offsetAmbiguous = true;
+    } else if (localOffsets.length === 1) {
+      localOffset = localOffsets[0];
+    } else if (timezoneSummary.timezone_confidence === "explicit") {
+      localOffset = timezoneSummary.timezone_offset_minutes;
+    } else if (timezoneSummary.timezone_confidence === "ambiguous") {
+      offsetAmbiguous = true;
+    }
+
     for (let t = 0; t < tokens.length; t += 1) {
       const token = tokens[t];
       const previousToken = tokens[t - 1];
@@ -583,17 +806,64 @@ function extractOfficialSchedule(text) {
       else if (OFFICIAL_END_RE.test(beforeClause)) kind = "end";
       else if (OFFICIAL_START_RE.test(beforeClause)) kind = "start";
       else if (windowHasEnd) kind = "end";
+
       let effective = token.date;
-      let converted = false;
-      if (timezone.id === "AoE" && kind === "end") {
+      let effectiveTime = null;
+      let conversionReason = null;
+      let convertedFromAoe = false;
+      let usedOffset = localOffset;
+      let usedTime = null;
+      if (kind === "start") {
+        usedTime = info.times.length === 1 ? info.times[0] : null;
+      } else if (info.times.length === 1) {
+        usedTime = info.times[0];
+      } else if (info.times.length > 1) {
+        usedTime = null;
+      } else {
+        usedTime = neighborTime;
+      }
+      const conversionAmbiguous =
+        offsetAmbiguous ||
+        (timeAmbiguous && kind !== "start") ||
+        (usedTime !== null && localOffset === null) ||
+        (kind === "end" &&
+          localOffset !== null &&
+          localOffset !== -720 &&
+          usedTime === null);
+      if (conversionAmbiguous) {
+        usedOffset = null;
+        usedTime = null;
+      } else if (usedOffset !== null && usedTime !== null) {
+        const converted = convertLocalTimeToShanghai(token.date, usedTime, usedOffset);
+        if (converted) {
+          effective = converted.date;
+          effectiveTime = converted.time;
+          conversionReason = "explicit_time_and_offset";
+        }
+      } else if (usedOffset === -720 && kind === "end") {
         effective = addDaysToDate(token.date, 1);
-        converted = true;
+        effectiveTime = "19:59";
+        conversionReason = "aoe_end_date_plus_one_day";
+        convertedFromAoe = true;
       }
       records.push({
         raw_date: token.date,
         effective_date: effective,
+        effective_time: effectiveTime,
         kind,
-        converted_from_aoe: converted,
+        converted_from_aoe: convertedFromAoe,
+        converted: Boolean(conversionReason),
+        date_changed: effective !== token.date,
+        conversion_reason: conversionReason,
+        conversion_ambiguous: conversionAmbiguous,
+        local_time: usedTime ? usedTime.value : null,
+        offset_minutes: usedOffset,
+        timezone:
+          usedOffset === null
+            ? timezoneSummary.timezone
+            : usedOffset === -720
+              ? "AoE"
+              : formatUtcOffsetLabel(usedOffset),
         context: truncateEvidence(line, 160),
       });
     }
@@ -603,14 +873,25 @@ function extractOfficialSchedule(text) {
   return {
     raw_dates: rawDates,
     effective_dates: effectiveDates,
-    timezone: timezone.id,
-    timezone_offset_minutes: timezone.offset_minutes,
-    timezone_confidence: timezone.confidence,
+    timezone: timezoneSummary.timezone,
+    timezone_offset_minutes: timezoneSummary.timezone_offset_minutes,
+    timezone_offsets: timezoneSummary.timezone_offsets,
+    timezone_confidence: timezoneSummary.timezone_confidence,
     converted_dates: records
-      .filter((item) => item.converted_from_aoe)
-      .map((item) => ({ raw_date: item.raw_date, effective_date: item.effective_date }))
+      .filter((item) => item.converted)
+      .map((item) => ({
+        raw_date: item.raw_date,
+        effective_date: item.effective_date,
+        effective_time: item.effective_time,
+        local_time: item.local_time,
+        offset_minutes: item.offset_minutes,
+        timezone: item.timezone,
+        reason: item.conversion_reason,
+        date_changed: item.date_changed,
+      }))
       .slice(0, 20),
-    records: records.slice(0, 30),
+    ambiguous_conversions: records.filter((item) => item.conversion_ambiguous).length,
+    records: records.slice(0, 40),
     context_lines: contextLines,
   };
 }

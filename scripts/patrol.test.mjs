@@ -2500,7 +2500,7 @@ describe("patrol official extraction, cache version and skip-state follow-ups", 
         "official:algonauts-2027": {
           id: "official:algonauts-2027",
           url: "https://algonautsproject.com/2027/",
-          configVersion: 2,
+          configVersion: 3,
           etag: '"old-etag"',
           lastModified: null,
           fetchedAt: now,
@@ -2548,7 +2548,7 @@ describe("patrol official extraction, cache version and skip-state follow-ups", 
     assert.equal(report.pending.length, 0);
     const state = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
     const entry = state.sources["official:algonauts-2027"];
-    assert.equal(entry.configVersion, 3);
+    assert.equal(entry.configVersion, 4);
     assert.equal(entry.snapshot.official.key_dates.includes("2026-12-02"), false);
     assert.deepEqual(entry.snapshot.official.key_dates, [
       "2026-12-14",
@@ -2744,5 +2744,228 @@ describe("patrol official extraction, cache version and skip-state follow-ups", 
     assert.equal(aliasReport.summary.sources_fetched, 1);
     assert.equal(aliasReport.source_status[0].url, "https://demo.example/contest/");
     assert.equal(aliasReport.unchanged.length, 2);
+  });
+});
+
+describe("patrol official timezone offset parsing regressions", () => {
+  function parseOfficialScheduleText(text) {
+    const body = `<!doctype html><html><head><title>Timezone Fixture</title></head><body><main>
+<h1>Timezone Fixture</h1>
+<p>Welcome to the official fixture page with enough readable content for schedule parsing and validation.</p>
+${text}
+</main></body></html>`;
+    const source = { id: "official:timezone-demo", kind: "official", slug: "timezone-demo", configVersion: 4 };
+    const parsed = parseSourcePayload(source, Buffer.from(body), {
+      source,
+      contest: { slug: "timezone-demo" },
+      headers: {},
+    });
+    assert.equal(parsed.ok, true);
+    return parsed.official.schedule_dates;
+  }
+
+  it("parses UTC+2 Paris time and converts 18:00 to 00:00 next day Shanghai without labeling UTC", async () => {
+    const schedule = parseOfficialScheduleText(
+      `<p>31 March 2027</p>
+<p>Submissions close</p>
+<p>18:00 · Paris time (UTC+2)</p>`,
+    );
+    assert.equal(schedule.timezone, "UTC+2");
+    assert.notEqual(schedule.timezone, "UTC");
+    assert.equal(schedule.timezone_offset_minutes, 120);
+    assert.equal(schedule.timezone_confidence, "explicit");
+    assert.deepEqual(schedule.raw_dates, ["2027-03-31"]);
+    assert.deepEqual(schedule.effective_dates, ["2027-04-01"]);
+    assert.equal(schedule.ambiguous_conversions, 0);
+    assert.equal(schedule.converted_dates.length, 1);
+    assert.equal(schedule.converted_dates[0].effective_date, "2027-04-01");
+    assert.equal(schedule.converted_dates[0].effective_time, "00:00");
+    assert.equal(schedule.converted_dates[0].offset_minutes, 120);
+    assert.equal(schedule.converted_dates[0].timezone, "UTC+2");
+
+    const dir = await freshDir("aphp-fixture");
+    const cacheDir = await freshDir("aphp-cache");
+    await writeFixture(
+      dir,
+      "official:aphp-demo",
+      `<!doctype html><html><head><title>MYOCARDIA</title></head><body><main>
+<h1>MYOCARDIA</h1>
+<p>Welcome to the MYOCARDIA official challenge timeline with readable information for participants and teams.</p>
+<p>31 March 2027</p>
+<p>Submissions close</p>
+<p>18:00 · Paris time (UTC+2)</p>
+</main></body></html>`,
+      { contentType: "text/html; charset=utf-8" },
+    );
+    const singleDateInput = [
+      {
+        slug: "aphp-demo",
+        name_zh: "MYOCARDIA 示例",
+        periodic: false,
+        official_url: "https://demo.example/aphp",
+        extra_links: [],
+        season: [{ year: 2027, phase: "contest", start: "2027-04-01", end: "2027-04-01" }],
+      },
+    ];
+    const matched = await runPatrol({
+      input: singleDateInput,
+      cacheDir,
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:aphp-demo"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(matched.summary.changed, 0);
+    assert.equal(matched.summary.conflict, 0);
+    assert.equal(matched.summary.unchanged, 1);
+    const state = JSON.parse(await readFile(join(cacheDir, "state.json"), "utf8"));
+    const snapshot = state.sources["official:aphp-demo"].snapshot.official.schedule_dates;
+    assert.equal(snapshot.timezone, "UTC+2");
+    assert.equal(snapshot.timezone_offset_minutes, 120);
+    assert.deepEqual(snapshot.effective_dates, ["2027-04-01"]);
+
+    const subsetInput = [
+      {
+        ...singleDateInput[0],
+        season: [
+          { year: 2026, phase: "registration", start: "2026-11-26", end: "2027-04-01" },
+        ],
+      },
+    ];
+    const subset = await runPatrol({
+      input: subsetInput,
+      cacheDir: await freshDir("aphp-subset-cache"),
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:aphp-demo"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(subset.summary.changed, 0);
+    assert.equal(subset.summary.conflict, 1);
+    assert.equal(subset.conflict[0].kind, "official_schedule_review");
+    assert.equal(subset.conflict[0].review_only, true);
+    assert.equal(subset.conflict[0].apply_allowed, false);
+    assert.equal(subset.conflict[0].timezone, "UTC+2");
+    assert.equal(subset.conflict[0].timezone_offset_minutes, 120);
+    assert.equal(subset.conflict[0].proposed_diffs.some((d) => d.path === "season.key_dates"), false);
+  });
+
+  it("handles plus/minus offsets, non-crossing times and GMT offsets accurately", () => {
+    const utcMinus = parseOfficialScheduleText(
+      `<p>Contest deadline: 31 March 2027</p><p>10:00 UTC-5</p>`,
+    );
+    assert.equal(utcMinus.timezone, "UTC-5");
+    assert.equal(utcMinus.timezone_offset_minutes, -300);
+    assert.deepEqual(utcMinus.effective_dates, ["2027-03-31"]);
+    assert.equal(utcMinus.converted_dates[0].effective_time, "23:00");
+    assert.equal(utcMinus.converted_dates[0].date_changed, false);
+
+    const crossing = parseOfficialScheduleText(
+      `<p>Contest deadline: 31 March 2027</p><p>23:00 UTC-5</p>`,
+    );
+    assert.deepEqual(crossing.effective_dates, ["2027-04-01"]);
+    assert.equal(crossing.converted_dates[0].effective_time, "12:00");
+    assert.equal(crossing.converted_dates[0].date_changed, true);
+
+    const gmtHalfHour = parseOfficialScheduleText(
+      `<p>Contest deadline: 31 March 2027</p><p>18:00 GMT+9:30</p>`,
+    );
+    assert.equal(gmtHalfHour.timezone, "UTC+9:30");
+    assert.equal(gmtHalfHour.timezone_offset_minutes, 570);
+    assert.deepEqual(gmtHalfHour.effective_dates, ["2027-03-31"]);
+    assert.equal(gmtHalfHour.converted_dates[0].effective_time, "16:30");
+
+    const utcZero = parseOfficialScheduleText(
+      `<p>Contest deadline: 31 March 2027</p><p>18:00 UTC</p>`,
+    );
+    assert.equal(utcZero.timezone, "UTC");
+    assert.equal(utcZero.timezone_offset_minutes, 0);
+    assert.deepEqual(utcZero.effective_dates, ["2027-04-01"]);
+
+    const plusTwo = parseOfficialScheduleText(
+      `<p>Contest deadline: 31 March 2027</p><p>18:00 UTC+02:00</p>`,
+    );
+    assert.equal(plusTwo.timezone, "UTC+2");
+    assert.equal(plusTwo.timezone_offset_minutes, 120);
+    assert.deepEqual(plusTwo.effective_dates, ["2027-04-01"]);
+  });
+
+  it("marks mixed or ambiguous timezones for manual review instead of guessing", async () => {
+    const mixed = parseOfficialScheduleText(
+      `<p>Submission close: 31 March 2027</p><p>18:00 Paris time (UTC+2) / 10:00 New York time (UTC-5)</p>`,
+    );
+    assert.equal(mixed.timezone, "multi");
+    assert.equal(mixed.timezone_offset_minutes, null);
+    assert.deepEqual(mixed.timezone_offsets, [-300, 120]);
+    assert.equal(mixed.timezone_confidence, "ambiguous");
+    assert.ok(mixed.ambiguous_conversions > 0);
+    assert.deepEqual(mixed.effective_dates, ["2027-03-31"]);
+    assert.deepEqual(mixed.converted_dates, []);
+
+    const unknownZone = parseOfficialScheduleText(
+      `<p>31 March 2027</p><p>Submissions close</p><p>18:00</p>`,
+    );
+    assert.equal(unknownZone.timezone, null);
+    assert.equal(unknownZone.timezone_offset_minutes, null);
+    assert.equal(unknownZone.timezone_confidence, "none");
+    assert.ok(unknownZone.ambiguous_conversions > 0);
+    assert.deepEqual(unknownZone.effective_dates, ["2027-03-31"]);
+
+    const plusMinus = parseOfficialScheduleText(
+      `<p>Submission close: 31 March 2027</p><p>18:00 UTC±2</p>`,
+    );
+    assert.equal(plusMinus.timezone, "unknown");
+    assert.equal(plusMinus.timezone_offset_minutes, null);
+    assert.equal(plusMinus.timezone_confidence, "ambiguous");
+    assert.deepEqual(plusMinus.effective_dates, ["2027-03-31"]);
+
+    const perDate = parseOfficialScheduleText(
+      `<p>31 March 2027</p><p>Submissions close</p><p>18:00 · Paris time (UTC+2)</p>
+<p>30 April 2027</p><p>Submissions close</p><p>10:00 · New York time (UTC-5)</p>`,
+    );
+    assert.equal(perDate.timezone, "multi");
+    assert.deepEqual(perDate.effective_dates, ["2027-04-01", "2027-04-30"]);
+    assert.equal(perDate.ambiguous_conversions, 0);
+    assert.ok(perDate.converted_dates.some((item) => item.raw_date === "2027-03-31" && item.effective_date === "2027-04-01"));
+    assert.ok(perDate.converted_dates.some((item) => item.raw_date === "2027-04-30" && item.effective_time === "23:00" && item.date_changed === false));
+
+    const dir = await freshDir("mixed-tz-fixture");
+    await writeFixture(
+      dir,
+      "official:mixed-demo",
+      `<!doctype html><html><head><title>Mixed TZ</title></head><body><main>
+<h1>Mixed TZ</h1>
+<p>Welcome to the official mixed timezone fixture with readable schedule details for all participants and teams.</p>
+<p>Submission close: 31 March 2027</p>
+<p>18:00 Paris time (UTC+2) / 10:00 New York time (UTC-5)</p>
+</main></body></html>`,
+      { contentType: "text/html; charset=utf-8" },
+    );
+    const report = await runPatrol({
+      input: [
+        {
+          slug: "mixed-demo",
+          name_zh: "混合时区示例",
+          periodic: false,
+          official_url: "https://demo.example/mixed",
+          extra_links: [],
+          season: [{ year: 2027, phase: "contest", start: "2027-03-31", end: "2027-03-31" }],
+        },
+      ],
+      cacheDir: await freshDir("mixed-tz-cache"),
+      fixtureDir: dir,
+      official: true,
+      sources: ["official:mixed-demo"],
+      now: "2026-12-29T10:00:00Z",
+    });
+    assert.equal(report.summary.changed, 0);
+    assert.equal(report.summary.conflict, 1);
+    assert.equal(report.conflict[0].kind, "official_schedule_review");
+    assert.equal(report.conflict[0].reason, "schedule_dates_timezone_or_time_ambiguous");
+    assert.equal(report.conflict[0].review_only, true);
+    assert.equal(report.conflict[0].timezone, "multi");
+    assert.equal(report.conflict[0].timezone_offset_minutes, null);
+    assert.deepEqual(report.conflict[0].timezone_offsets, [-300, 120]);
+    assert.equal(report.conflict[0].proposed_diffs.some((d) => d.path === "season.key_dates"), false);
   });
 });
