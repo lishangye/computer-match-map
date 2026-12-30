@@ -15,36 +15,10 @@ import { useAtlas } from "@/lib/atlas-state";
 import { useI18n } from "@/lib/i18n";
 import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
 import { PublicDataErrorComponent } from "@/lib/error-component";
-
-function positiveInt(value: unknown): number | undefined {
-  if (typeof value !== "number" && typeof value !== "string") return undefined;
-  if (typeof value === "string" && !value.trim()) return undefined;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
+import { readContestQuery } from "@/lib/query-params";
 
 function readQuery(search: Record<string, unknown>): ContestQuery {
-  const month = Number(search.month);
-  const year = Number(search.year);
-  const sort = search.sort;
-  return {
-    q: typeof search.q === "string" && search.q ? search.q : undefined,
-    category: typeof search.category === "string" ? search.category : undefined,
-    audience: typeof search.audience === "string" ? search.audience : undefined,
-    team: typeof search.team === "string" ? search.team : undefined,
-    venue: typeof search.venue === "string" ? search.venue : undefined,
-    status: typeof search.status === "string" ? search.status : undefined,
-    month: month >= 1 && month <= 12 ? month : undefined,
-    year: year >= 2020 && year <= 2035 ? year : undefined,
-    minPrize: positiveInt(search.minPrize),
-    closingDays: positiveInt(search.closingDays),
-    sort:
-      sort === "deadline" || sort === "hot" || sort === "start" || sort === "relevance" || sort === "prize"
-        ? sort
-        : undefined,
-    saved: search.saved === true || search.saved === "1" || search.saved === "true" ? true : undefined,
-    lang: search.lang === "zh" ? "zh" : undefined,
-  };
+  return readContestQuery(search);
 }
 
 export const Route = createFileRoute("/contest/")({

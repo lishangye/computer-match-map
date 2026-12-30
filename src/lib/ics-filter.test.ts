@@ -109,16 +109,65 @@ test("invalid year or month values are ignored rather than emptying the feed", (
   for (const query of [
     { year: "abc" },
     { year: "0", month: "11" },
+    { year: "2026.5" },
+    { year: "2026.5", month: "11" },
     { month: "nope" },
     { month: "" },
+    { month: "5.5" },
+    { month: "0" },
+    { month: "13" },
+    { month: "-1" },
+    { month: "  " },
   ]) {
     const slugs = selectIcsContests(catalog, query, "2026-12-25").map((c) => c.slug);
     assert.deepEqual(slugs, ["november", "december", "next-year"], JSON.stringify(query));
   }
   // An invalid month alongside a valid year falls back to the year filter,
   // matching the previous behavior.
+  for (const month of ["99", "5.5", "0", "nope", ""]) {
+    assert.deepEqual(
+      selectIcsContests(catalog, { year: "2026", month }, "2026-12-25").map((c) => c.slug),
+      ["november", "december"],
+      month,
+    );
+  }
+});
+
+test("integer month and year boundaries are enforced without truncation", () => {
   assert.deepEqual(
-    selectIcsContests(catalog, { year: "2026", month: "99" }, "2026-12-25").map((c) => c.slug),
-    ["november", "december"],
+    selectIcsContests(catalog, { year: "2026", month: "12" }, "2026-12-25").map((c) => c.slug),
+    ["december"],
+  );
+  assert.deepEqual(
+    selectIcsContests(catalog, { year: "2026", month: "1" }, "2026-12-25").map((c) => c.slug),
+    [],
+  );
+  assert.deepEqual(
+    selectIcsContests(catalog, { year: "2027", month: "1" }, "2026-12-25").map((c) => c.slug),
+    [],
+  );
+  // The feed accepts years from 2000 onward; lower years are ignored.
+  assert.deepEqual(selectIcsContests(catalog, { year: "2000" }, "2026-12-25").map((c) => c.slug), []);
+  assert.deepEqual(
+    selectIcsContests(catalog, { year: "1999" }, "2026-12-25").map((c) => c.slug),
+    ["november", "december", "next-year"],
+  );
+});
+
+test("month filters keep cross-month phases while periodic contests stay excluded", () => {
+  const crossMonth = contest("cross-month", [phase("2026-05-28", "2026-06-03")]);
+  const periodic = contest("periodic", [], { periodic: true });
+  const mixed = [november, december, nextYear, crossMonth, periodic];
+  assert.deepEqual(
+    selectIcsContests(mixed, { year: "2026", month: "5" }, "2026-12-25").map((c) => c.slug),
+    ["cross-month"],
+  );
+  assert.deepEqual(
+    selectIcsContests(mixed, { year: "2026", month: "6" }, "2026-12-25").map((c) => c.slug),
+    ["cross-month"],
+  );
+  assert.deepEqual(
+    selectIcsContests(mixed, {}, "2026-12-25").map((c) => c.slug),
+    ["november", "december", "next-year", "cross-month", "periodic"],
   );
 });

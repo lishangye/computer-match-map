@@ -1,5 +1,6 @@
 import type { Contest } from "../data/types.ts";
 import { overlapsMonth, todayISO } from "./contest.ts";
+import { parseIntegerInRange } from "./query-params.ts";
 
 /**
  * Query handling for the subscribable calendar feed (`/api/ics`).
@@ -24,8 +25,8 @@ export function selectIcsContests(
 ): Contest[] {
   const slug = query.contest ?? "";
   const category = query.category ?? "";
-  const month = query.month === null || query.month === undefined ? Number.NaN : Number(query.month);
-  const hasMonth = month >= 1 && month <= 12;
+  const month = parseIntegerInRange(query.month, 1, 12);
+  const hasMonth = month !== undefined;
   // Only a month filter implies a year. A bare feed (no month, no year) must
   // keep returning every year rather than quietly defaulting to this one.
   const yearSource =
@@ -34,8 +35,8 @@ export function selectIcsContests(
         ? today.slice(0, 4)
         : null
       : query.year;
-  const year = yearSource === null ? Number.NaN : Number(yearSource);
-  const validYear = Number.isInteger(year) && year >= 2000;
+  const year = parseIntegerInRange(yearSource, 2000);
+  const validYear = year !== undefined;
 
   let selected = [...contests];
   if (slug) {
@@ -44,11 +45,11 @@ export function selectIcsContests(
     selected = selected.filter((contest) => contest.category === category);
   }
 
-  if (!slug && hasMonth && validYear) {
+  if (!slug && month !== undefined && year !== undefined) {
     selected = selected.filter((contest) =>
       contest.season.some((phase) => overlapsMonth(phase, year, month)),
     );
-  } else if (!slug && validYear) {
+  } else if (!slug && year !== undefined) {
     selected = selected.filter((contest) =>
       contest.season.some((phase) => phase.start.startsWith(`${year}-`)),
     );
