@@ -47,6 +47,14 @@ npm test
 - SEO collection landing pages (`/closing-soon`, `/ai`, `/cash-prizes`, `/online`, `/open-to-all`) and a public `/sources` source-status page
 - **Ended contests auto-hide publicly** — once every phase is over on the Asia/Shanghai calendar day (`statusOf(contest, todayISO()) === "ended"`), a contest disappears from public pages, search/calendar, sitemap, `.ics` and detail routes (which return 404) at request time; it stays available in the Admin Console and Agent API for maintenance
 
+## Tabbit skill
+
+A ready-to-publish skill pack for the [Tabbit](https://www.tabbit.com/) Skills Market ships under [`skills/`](./skills/README.md): invoke 「计算机竞赛日历」 in Tabbit and it reads the public Contest Atlas pages (`/contest` filters, topic pages, `/contest/<slug>`) to list contests, deadlines, prizes and calendar subscription links.
+
+- Task skill (Agent Skill): [skills/contest-atlas-calendar/SKILL.md](skills/contest-atlas-calendar/SKILL.md)
+- Prompt skill (variable `{{需求}}`): [skills/contest-atlas-calendar/prompt.md](skills/contest-atlas-calendar/prompt.md)
+- Publishing notes (title, intro, cover tips and examples): [skills/README.md](./skills/README.md)
+
 ## Stack
 
 | Layer | Choice |
