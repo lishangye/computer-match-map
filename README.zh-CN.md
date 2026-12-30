@@ -120,7 +120,7 @@ src/
   lib/              # 鉴权、赛事存储、Agent 鉴权、管理端函数、数据库
   components/       # UI 组件
   i18n/             # 界面文案词典
-migrations/         # 0001_auth … 0012_auth_security
+migrations/         # 0001_auth … 0013_reminder_delivery_retries
 docs/               # 项目文档
 scripts/            # migrate、migration-plan、sign-out-plan、auth-config 测试
 ```
