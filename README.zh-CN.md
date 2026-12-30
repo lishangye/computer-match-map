@@ -47,6 +47,14 @@ npm test
 - SEO 集合落地页（`/closing-soon`、`/ai`、`/cash-prizes`、`/online`、`/open-to-all`）与公开 `/sources` 数据源状态页
 - **已结束赛事自动隐藏**：按 Asia/Shanghai 日历日，某赛事的全部赛段都已结束（`statusOf(contest, todayISO()) === "ended"`）后，会在请求时自动从公开页面、搜索/年历、sitemap、`.ics` 与详情路由（返回 404）中消失；仍保留在管理控制台和 Agent API 中供维护
 
+## Tabbit 妙招
+
+仓库内置了一份可直接发布到 [Tabbit](https://www.tabbit.com/) 妙招市场的技能包：在 Tabbit 对话框输入 `/` 选择「计算机竞赛日历」，说出方向或时间范围，就会读取赛图公开页面（`/contest` 筛选、专题页、`/contest/<slug>` 详情页），按截止日期列出赛事、奖金与日历订阅方式。
+
+- 任务妙招（Agent Skill）：[skills/contest-atlas-calendar/SKILL.md](skills/contest-atlas-calendar/SKILL.md)
+- 提示词妙招（变量 `{{需求}}`）：[skills/contest-atlas-calendar/prompt.md](skills/contest-atlas-calendar/prompt.md)
+- 发布说明（标题、简介、封面建议与使用示例）：[skills/README.md](./skills/README.md)
+
 ## 技术栈
 
 | 层级 | 选型 |
