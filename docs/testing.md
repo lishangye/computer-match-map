@@ -14,9 +14,11 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 
 分别以 `node --test`（`scripts/**/*.test.mjs`）和
 `node --experimental-strip-types --test`（`src/**/*.test.ts`）在裸 Node 上运行。
-**因此被测模块不能有 `@/` 别名的值导入**——裸 Node 解析不了别名，只有 `import type` 会被擦除。已按相对路径（`./site.ts`）写的模块：`contest.ts`、`export.ts`、`seo.ts`、`slug.ts`、`search.ts`。
+裸 Node 解析不了 `@/` 别名，只有 `import type` 会被擦除（可用别名）；因此被测模块的运行时值导入必须使用带 `.ts` 后缀的相对路径，例如 `./site.ts`、`./contest.ts`、`./seo.ts`（仅示例，不是完整清单）。需要在测试里加载依赖 `@/` 别名或 server 包装器的模块时，测试文件会用 `registerHooks` 注册本地解析钩子或替身，例如 `src/lib/contests-store.public.test.ts`、`src/lib/account-export.test.ts`、`src/lib/community.functions.admin.test.ts`、`src/lib/admin/source-store.test.ts`。
 
 `npm test` 通过 `scripts/run-tests.mjs` 自动递归发现这两类测试文件，新增测试不需要再手动往 `package.json` 的文件清单里加名字。
+
+下表是部分关键测试的示例，不是完整清单；实际测试文件由 `npm test` 自动发现：
 
 | 文件 | 覆盖 |
 | --- | --- |

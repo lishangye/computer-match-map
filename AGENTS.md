@@ -19,7 +19,7 @@ Contest Atlas (赛图) is a bilingual (zh-CN / en) computer-contest catalog and 
 - `src/data/` — Contest types, enums, and seed catalog (`contests.ts`, imported only when `contests` is empty)
 - `src/components/` — Shared UI components
 - `src/i18n/` — Bilingual UI dictionary (`dictionary.ts` — zh and en leaf paths must stay identical)
-- `migrations/` — Ordered SQL migrations (`0001_auth.sql` … `0008_contest_sources.sql`)
+- `migrations/` — Ordered SQL migrations (`0001_auth.sql` … `0013_reminder_delivery_retries.sql`)
 - `scripts/` — Migration runner (`migrate.mjs`, `migration-plan.mjs`), sign-out sequencing, and Node tests
 - `tests/e2e/` — Playwright E2E suite (`tests/e2e/run.mjs`)
 - `deploy/` — Reference `systemd` unit and `nginx` config for self-hosted deployments
