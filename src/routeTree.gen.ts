@@ -51,6 +51,7 @@ import { Route as ContestIndexRouteImport } from './routes/contest/index'
 import { Route as ContestSlugRouteImport } from './routes/contest/$slug'
 import { Route as YearYearRouteImport } from './routes/year/$year'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiPublicCatalogDotjsonRouteImport } from './routes/api/public/catalog[.]json'
 import { Route as ApiAgentV1ContestsRouteImport } from './routes/api/agent/v1/contests'
 import { Route as ApiAgentV1FavoritesRouteImport } from './routes/api/agent/v1/favorites'
 import { Route as ApiAgentV1FeedbackRouteImport } from './routes/api/agent/v1/feedback'
@@ -271,6 +272,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCatalogDotjsonRoute = ApiPublicCatalogDotjsonRouteImport.update({
+  id: '/api/public/catalog.json',
+  path: '/api/public/catalog.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentV1ContestsRoute = ApiAgentV1ContestsRouteImport.update({
   id: '/api/agent/v1/contests',
   path: '/api/agent/v1/contests',
@@ -360,6 +366,7 @@ export interface FileRoutesByFullPath {
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/public/catalog.json': typeof ApiPublicCatalogDotjsonRoute
   '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
   '/api/agent/v1/favorites': typeof ApiAgentV1FavoritesRoute
   '/api/agent/v1/feedback': typeof ApiAgentV1FeedbackRoute
@@ -412,6 +419,7 @@ export interface FileRoutesByTo {
   '/admin-console': typeof AdminConsoleIndexRoute
   '/contest': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/public/catalog.json': typeof ApiPublicCatalogDotjsonRoute
   '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
   '/api/agent/v1/favorites': typeof ApiAgentV1FavoritesRoute
   '/api/agent/v1/feedback': typeof ApiAgentV1FeedbackRoute
@@ -466,6 +474,7 @@ export interface FileRoutesById {
   '/admin-console/': typeof AdminConsoleIndexRoute
   '/contest/': typeof ContestIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/public/catalog.json': typeof ApiPublicCatalogDotjsonRoute
   '/api/agent/v1/contests': typeof ApiAgentV1ContestsRouteWithChildren
   '/api/agent/v1/favorites': typeof ApiAgentV1FavoritesRoute
   '/api/agent/v1/feedback': typeof ApiAgentV1FeedbackRoute
@@ -521,6 +530,7 @@ export interface FileRouteTypes {
     | '/admin-console/'
     | '/contest/'
     | '/api/auth/$'
+    | '/api/public/catalog.json'
     | '/api/agent/v1/contests'
     | '/api/agent/v1/favorites'
     | '/api/agent/v1/feedback'
@@ -573,6 +583,7 @@ export interface FileRouteTypes {
     | '/admin-console'
     | '/contest'
     | '/api/auth/$'
+    | '/api/public/catalog.json'
     | '/api/agent/v1/contests'
     | '/api/agent/v1/favorites'
     | '/api/agent/v1/feedback'
@@ -626,6 +637,7 @@ export interface FileRouteTypes {
     | '/admin-console/'
     | '/contest/'
     | '/api/auth/$'
+    | '/api/public/catalog.json'
     | '/api/agent/v1/contests'
     | '/api/agent/v1/favorites'
     | '/api/agent/v1/feedback'
@@ -668,6 +680,7 @@ export interface RootRouteChildren {
   YearYearRoute: typeof YearYearRoute
   ContestIndexRoute: typeof ContestIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiPublicCatalogDotjsonRoute: typeof ApiPublicCatalogDotjsonRoute
   ApiAgentV1ContestsRoute: typeof ApiAgentV1ContestsRouteWithChildren
   ApiAgentV1FavoritesRoute: typeof ApiAgentV1FavoritesRoute
   ApiAgentV1FeedbackRoute: typeof ApiAgentV1FeedbackRoute
@@ -973,6 +986,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/catalog.json': {
+      id: '/api/public/catalog.json'
+      path: '/api/public/catalog.json'
+      fullPath: '/api/public/catalog.json'
+      preLoaderRoute: typeof ApiPublicCatalogDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/v1/contests': {
       id: '/api/agent/v1/contests'
       path: '/api/agent/v1/contests'
@@ -1127,6 +1147,7 @@ const rootRouteChildren: RootRouteChildren = {
   YearYearRoute: YearYearRoute,
   ContestIndexRoute: ContestIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiPublicCatalogDotjsonRoute: ApiPublicCatalogDotjsonRoute,
   ApiAgentV1ContestsRoute: ApiAgentV1ContestsRouteWithChildren,
   ApiAgentV1FavoritesRoute: ApiAgentV1FavoritesRoute,
   ApiAgentV1FeedbackRoute: ApiAgentV1FeedbackRoute,
