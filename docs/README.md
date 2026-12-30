@@ -29,6 +29,7 @@ Bilingual index of project docs. Start from the root READMEs, then dive into top
 ## Related in-repo notes / 仓库内相关说明
 
 - `src/lib/agent/README.md` — Agent module extension points
+- [`skills/README.md`](../skills/README.md) — Tabbit 妙招（任务 / 提示词）发布说明与使用示例
 - `migrations/*.sql` — schema source of truth
 - `AGENTS.md` — workspace agent notes (if present)
 
