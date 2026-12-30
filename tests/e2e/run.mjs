@@ -42,6 +42,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { create as createXml } from "xmlbuilder2";
+import { suiteMonthCalendar } from "./month-calendar.mjs";
 
 const BASE = process.env.ATLAS_E2E_BASE ?? "http://127.0.0.1:8080";
 // Relative to this file, not an absolute path: a hardcoded `D:/...` makes the
@@ -5270,242 +5271,6 @@ async function communityMobile(browser, stamp, existingPostTitle) {
   }
 }
 
-// ============================================ month calendar overflow counts
-
-/**
- * A day cell shows at most 2 names below `sm` and 3 from `sm` up. Its "+N"
- * must count only the names actually hidden at the current breakpoint, so
- * `visible names + N === contests on that day` at 390px, at desktop, and
- * after resizing the same hydrated page. Synthetic contests live in one
- * future month and are deleted at the end of the suite.
- */
-async function suiteMonthCalendar(browser) {
-  group("month calendar");
-  if (!TOKEN) {
-    skip("month calendar", "suite", "ATLAS_E2E_TOKEN not set");
-    return;
-  }
-  const auth = { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" };
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  const year = Number(today.slice(0, 4)) + 1;
-  const month = 6;
-  const monthName = `${year}-06`;
-  const stamp = Date.now().toString(36);
-  const letters = ["A", "B", "C", "D"];
-  const zhNames = ["甲", "乙", "丙", "丁"];
-  const days = [
-    { day: 10, count: 2 },
-    { day: 11, count: 3 },
-    { day: 12, count: 4 },
-  ];
-  const docs = [];
-  for (const { day, count } of days) {
-    for (let index = 0; index < count; index += 1) {
-      const slug = `e2e-cal-${stamp}-${day}-${index}`;
-      docs.push({
-        slug,
-        day,
-        short_en: `MC${day}${letters[index]}`,
-        short_zh: `月历${day}${zhNames[index]}`,
-        body: {
-          slug,
-          name_zh: `月历夹具 ${day}-${index + 1}`,
-          name_en: `Calendar Fixture ${day}-${index + 1}`,
-          short_zh: `月历${day}${zhNames[index]}`,
-          short_en: `MC${day}${letters[index]}`,
-          category: "algorithm",
-          audience: "open",
-          format: { team: "individual", venue: "online" },
-          organizer_zh: "自动化",
-          organizer_en: "Automation",
-          summary_zh: "月历折叠数量回归夹具。",
-          summary_en: "Month calendar overflow regression fixture.",
-          rules_zh: "",
-          rules_en: "",
-          focus_zh: "",
-          focus_en: "",
-          awards_zh: "",
-          awards_en: "",
-          weight_zh: "",
-          weight_en: "",
-          official_url: `https://example.com/${slug}`,
-          extra_links: [],
-          sites_zh: [],
-          sites_en: [],
-          season: [
-            {
-              year,
-              phase: "contest",
-              start: `${monthName}-${String(day).padStart(2, "0")}`,
-              end: `${monthName}-${String(day).padStart(2, "0")}`,
-              note_zh: "月历折叠数量回归。",
-              note_en: "Month calendar overflow regression.",
-            },
-          ],
-          periodic: false,
-          featured: false,
-          popularity: 90 - index,
-          tags: ["e2e-calendar"],
-        },
-      });
-    }
-  }
-
-  const created = [];
-  const cellSnapshot = (page, day) =>
-    page.evaluate((dayNumber) => {
-      const root = document.querySelector('[data-testid="month-calendar"]');
-      if (!root) return null;
-      const button = [...root.querySelectorAll("button")].find(
-        (candidate) => candidate.firstElementChild?.textContent?.trim() === String(dayNumber),
-      );
-      if (!button) return null;
-      const visible = (el) => {
-        const rect = el.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden";
-      };
-      const names = [...button.querySelectorAll("span.truncate")]
-        .filter(visible)
-        .map((el) => el.textContent?.trim() ?? "");
-      const overflow = [...button.querySelectorAll("span")]
-        .filter((el) => /^\+\d+$/.test(el.textContent?.trim() ?? "") && visible(el))
-        .map((el) => el.textContent?.trim() ?? "");
-      return { aria: button.getAttribute("aria-label") ?? "", names, overflow };
-    }, day);
-
-  const openMonth = async (page, lang) => {
-    await page.goto(`${BASE}/calendar${lang === "zh" ? "?lang=zh" : ""}`, {
-      waitUntil: "domcontentloaded",
-      timeout: 30000,
-    });
-    const settled = await settle(page);
-    await page.getByRole("button", { name: lang === "zh" ? "下一年" : "Next year", exact: true }).click();
-    await page
-      .waitForFunction((expected) => document.querySelector('[data-testid="calendar-year"]')?.textContent?.trim() === String(expected), year, { timeout: 8000 })
-      .catch(() => {});
-    await page.locator('[data-testid="calendar-months"] button').nth(month - 1).click();
-    const label = lang === "zh" ? `${month}月` : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1];
-    await page
-      .waitForFunction(
-        ({ text, expectedYear }) =>
-          document.querySelector('[data-testid="month-calendar"] h2')?.textContent?.includes(text) &&
-          document.querySelector('[data-testid="calendar-year"]')?.textContent?.trim() === String(expectedYear),
-        { text: label, expectedYear: year },
-        { timeout: 8000 },
-      )
-      .catch(() => {});
-    return settled;
-  };
-
-  const checkDay = async (page, lang, spec, viewport, state, maxNames) => {
-    const snapshot = await cellSnapshot(page, spec.day);
-    const source = docs.filter((doc) => doc.day === spec.day);
-    const expectedNames = source.slice(0, maxNames).map((doc) => (lang === "zh" ? doc.short_zh : doc.short_en));
-    const expectedOverflow = spec.count > maxNames ? `+${spec.count - maxNames}` : null;
-    const actualOverflow = snapshot?.overflow[0] ?? null;
-    const ariaCount = lang === "zh" ? `${spec.count} 场赛事` : `${spec.count} events`;
-    const ok =
-      Boolean(snapshot) &&
-      snapshot.names.join("|") === expectedNames.join("|") &&
-      snapshot.overflow.length === (expectedOverflow ? 1 : 0) &&
-      actualOverflow === expectedOverflow &&
-      snapshot.aria.includes(ariaCount) &&
-      snapshot.names.length + Number(actualOverflow?.slice(1) ?? 0) === spec.count;
-    record(
-      "month calendar",
-      `${lang} ${viewport} ${state} day with ${spec.count} contests shows ${maxNames} names ${expectedOverflow ?? "without overflow"}`,
-      ok,
-      JSON.stringify({ snapshot, expectedNames, expectedOverflow, ariaCount }),
-    );
-  };
-
-  try {
-    for (const doc of docs) {
-      const res = await fetch(`${BASE}/api/agent/v1/contests`, {
-        method: "POST",
-        headers: auth,
-        body: JSON.stringify(doc.body),
-      });
-      if (res.status === 201) created.push(doc.slug);
-    }
-    record("month calendar", "synthetic fixture creates 9 contests on 2/3/4-contest days", created.length === docs.length, `${created.length}/${docs.length} created`);
-
-    if (created.length === docs.length) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      const page = await context.newPage();
-      const errors = [];
-      page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
-      page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-      try {
-        await openMonth(page, "zh");
-        for (const spec of days) await checkDay(page, "zh", spec, "desktop 1440", "initial load", 3);
-
-        await page.setViewportSize({ width: 390, height: 844 });
-        for (const spec of days) await checkDay(page, "zh", spec, "mobile 390", "same page after resize", 2);
-
-        await page.setViewportSize({ width: 1440, height: 900 });
-        for (const spec of days) await checkDay(page, "zh", spec, "desktop 1440", "same page after resize back", 3);
-
-        await page.evaluate(() => {
-          const root = document.querySelector('[data-testid="month-calendar"]');
-          const button = [...root.querySelectorAll("button")].find(
-            (candidate) => candidate.firstElementChild?.textContent?.trim() === "12",
-          );
-          button?.click();
-        });
-        await page
-          .waitForFunction(() => document.querySelectorAll('[data-testid="month-calendar"] ul li').length === 4, { timeout: 5000 })
-          .catch(() => {});
-        const agenda = await page.locator('[data-testid="month-calendar"] ul li').allInnerTexts();
-        const selected = await page.evaluate(() => {
-          const root = document.querySelector('[data-testid="month-calendar"]');
-          const button = [...root.querySelectorAll("button")].find(
-            (candidate) => candidate.firstElementChild?.textContent?.trim() === "12",
-          );
-          return button?.getAttribute("aria-pressed") === "true";
-        });
-        const day12Names = docs.filter((doc) => doc.day === 12).map((doc) => doc.short_zh);
-        record(
-          "month calendar",
-          "clicking the 4-contest day opens an agenda listing all four names",
-          selected && agenda.length === 4 && day12Names.every((name) => agenda.join(" ").includes(name)),
-          JSON.stringify({ selected, rows: agenda.length, agenda: agenda.map((row) => row.split("\n")[0]) }),
-        );
-        record("month calendar", "calendar page has no console errors", errors.length === 0, [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160));
-      } finally {
-        await context.close();
-      }
-
-      const enContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
-      const enPage = await enContext.newPage();
-      const enErrors = [];
-      enPage.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && enErrors.push(m.text()));
-      enPage.on("pageerror", (e) => enErrors.push(`pageerror: ${e.message}`));
-      try {
-        await openMonth(enPage, "en");
-        for (const spec of days) await checkDay(enPage, "en", spec, "mobile 390", "fresh load", 2);
-        await enPage.setViewportSize({ width: 1440, height: 900 });
-        for (const spec of days) await checkDay(enPage, "en", spec, "desktop 1440", "same page after resize", 3);
-        record("month calendar", "English calendar page has no console errors", enErrors.length === 0, [...new Set(enErrors)].slice(0, 2).join(" | ").slice(0, 160));
-      } finally {
-        await enContext.close();
-      }
-    }
-  } catch (err) {
-    record("month calendar", "suite", false, err.message.slice(0, 160));
-  } finally {
-    for (const slug of created) {
-      await fetch(`${BASE}/api/agent/v1/contests/${slug}`, { method: "DELETE", headers: auth }).catch(() => {});
-    }
-  }
-}
-
 async function suiteAgentPersonal() {
   group("agent personal api");
 
@@ -6201,38 +5966,33 @@ async function launchBrowser() {
 }
 
 const browser = await launchBrowser();
-const CALENDAR_ONLY = process.env.ATLAS_E2E_ONLY === "month-calendar";
 try {
-  if (CALENDAR_ONLY) {
-    await suiteMonthCalendar(browser);
-  } else {
-    await suiteRoutes(browser);
-    await suiteLanguage(browser);
-    await suiteSeo(browser);
-    await suiteSeoFailure();
-    await suiteIcs();
-    await suitePublicVisibility();
-    await suiteMailStatus();
-    await suiteAgent();
-    await suiteRateLimit();
-    await suiteCommunity(browser);
-    await suiteSignedIn(browser);
-    await suitePasswordReset(browser);
-    await suiteAdmin(browser);
-    await suiteAuthSecurity(browser);
-    await suiteUiCopyAudit(browser);
-    await suiteSubmission(browser);
-    await suiteFeeds();
-    await suiteTrust();
-    await suiteSources(browser);
-    await suiteReminders();
-    await suitePackageA(browser);
-    await suiteStarInvite(browser);
-    await suitePackageB(browser);
-    await suitePackageC(browser);
-    await suiteMonthCalendar(browser);
-    await suiteAgentPersonal();
-  }
+  await suiteRoutes(browser);
+  await suiteLanguage(browser);
+  await suiteSeo(browser);
+  await suiteSeoFailure();
+  await suiteIcs();
+  await suitePublicVisibility();
+  await suiteMailStatus();
+  await suiteAgent();
+  await suiteRateLimit();
+  await suiteCommunity(browser);
+  await suiteSignedIn(browser);
+  await suitePasswordReset(browser);
+  await suiteAdmin(browser);
+  await suiteAuthSecurity(browser);
+  await suiteUiCopyAudit(browser);
+  await suiteSubmission(browser);
+  await suiteFeeds();
+  await suiteTrust();
+  await suiteSources(browser);
+  await suiteReminders();
+  await suitePackageA(browser);
+  await suiteStarInvite(browser);
+  await suitePackageB(browser);
+  await suitePackageC(browser);
+  await suiteMonthCalendar(browser, { record, group, ignoreConsole: IGNORE_CONSOLE, downloads: DOWNLOADS });
+  await suiteAgentPersonal();
 } finally {
   await browser.close();
 }
