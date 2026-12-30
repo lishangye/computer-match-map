@@ -36,7 +36,6 @@ export function selectIcsContests(
         : null
       : query.year;
   const year = parseIntegerInRange(yearSource, 2000);
-  const validYear = year !== undefined;
 
   let selected = [...contests];
   if (slug) {

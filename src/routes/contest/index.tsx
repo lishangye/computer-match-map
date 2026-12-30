@@ -17,12 +17,8 @@ import { catalogErrorHeaders, loadPublicDataOrThrow } from "@/lib/catalog-load";
 import { PublicDataErrorComponent } from "@/lib/error-component";
 import { readContestQuery } from "@/lib/query-params";
 
-function readQuery(search: Record<string, unknown>): ContestQuery {
-  return readContestQuery(search);
-}
-
 export const Route = createFileRoute("/contest/")({
-  validateSearch: (search: Record<string, unknown>): ContestQuery => readQuery(search),
+  validateSearch: readContestQuery,
   errorComponent: PublicDataErrorComponent,
   headers: catalogErrorHeaders,
   loader: async (): Promise<{ contests: Awaited<ReturnType<typeof listPublicContests>>; origin: string }> => {

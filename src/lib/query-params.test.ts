@@ -139,6 +139,21 @@ describe("contest directory route query", () => {
     assert.equal(ordinary.year, 2027);
   });
 
+  it("parses minPrize and closingDays as positive integers only", () => {
+    for (const field of ["minPrize", "closingDays"] as const) {
+      assert.equal(readContestQuery({ [field]: "1" })[field], 1);
+      assert.equal(readContestQuery({ [field]: "2500" })[field], 2500);
+      assert.equal(readContestQuery({ [field]: 7 })[field], 7);
+      for (const value of ["0", 0, "", "  ", "5.5", 5.5, "-1", "abc", undefined, null]) {
+        assert.equal(
+          readContestQuery({ [field]: value })[field],
+          undefined,
+          `${field}=${JSON.stringify(value)}`,
+        );
+      }
+    }
+  });
+
   it("drops only the invalid half when month and year are mixed", () => {
     const invalidMonth = readContestQuery({ year: "2027", month: "5.5" });
     assert.equal(invalidMonth.month, undefined);

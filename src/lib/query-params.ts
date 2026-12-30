@@ -18,13 +18,6 @@ export function parseIntegerInRange(
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : undefined;
 }
 
-function positiveInt(value: unknown): number | undefined {
-  if (typeof value !== "number" && typeof value !== "string") return undefined;
-  if (typeof value === "string" && !value.trim()) return undefined;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
 /**
  * Validate the public contest directory search params (`/contest`).
  *
@@ -42,8 +35,8 @@ export function readContestQuery(search: Record<string, unknown>): ContestQuery 
     status: typeof search.status === "string" ? search.status : undefined,
     month: parseIntegerInRange(search.month, 1, 12),
     year: parseIntegerInRange(search.year, 2020, 2035),
-    minPrize: positiveInt(search.minPrize),
-    closingDays: positiveInt(search.closingDays),
+    minPrize: parseIntegerInRange(search.minPrize, 1),
+    closingDays: parseIntegerInRange(search.closingDays, 1),
     sort:
       sort === "deadline" || sort === "hot" || sort === "start" || sort === "relevance" || sort === "prize"
         ? sort
