@@ -10,7 +10,7 @@ import {
   icsTimingFor,
   type IcsEvent,
 } from "./contest.ts";
-import { selectIcsContests } from "./ics-filter.ts";
+import { selectIcsContests, selectIcsEvents } from "./ics-filter.ts";
 import { personalIcsFeedResponse } from "./personal-ics-response.ts";
 import { buildSavedExport, savedIcsEvents } from "./export.ts";
 import { buildContestGoogleEventUrl } from "./calendar-links.ts";
@@ -269,6 +269,33 @@ describe("calendar identity regressions", () => {
     assert.deepEqual(saved.map((e) => e.uid), ctf.season.length ? contestIcsEvents(ctf, "zh", label).map((e) => e.uid) : []);
     const exported = buildSavedExport(["ctf-calendar"], catalog, "zh");
     assert.equal(exported.contests[0]?.season[0]?.event_id, undefined);
+  });
+
+  it("filters multi-stage contests to the requested month without changing UIDs or timing", () => {
+    const catalog = [atcoder, ctf];
+    const all = catalogIcsEvents(catalog, "zh", label);
+    const january = selectIcsEvents(catalog, { year: "2027", month: "1" }, "zh", label, "2026-12-29");
+    const januaryFull = all.filter((event) => event.start.startsWith("2027-01-"));
+    assert.equal(january.length, 4);
+    assert.deepEqual(january, januaryFull);
+    assert.equal(january.every((event) => event.start === "2027-01-09"), true);
+    assert.ok(january.some((event) => event.uid === "atcoder-2027-01-09-contest@contest-atlas"));
+    assert.ok(january.some((event) => event.uid === "ctf-calendar-2027-01-09-contest@contest-atlas"));
+    assert.ok(january.some((event) => event.uid.startsWith("phase:atcoder:")));
+    assert.ok(january.some((event) => event.uid.startsWith("phase:ctf-calendar:")));
+    const januaryIcs = buildIcs(january);
+    assert.match(januaryIcs, /DTSTART:20270109T000000Z/);
+    assert.match(januaryIcs, /DTSTART:20270109T120000Z/);
+    assert.match(januaryIcs, /DTEND:20270111T000000Z/);
+
+    const december = selectIcsEvents(catalog, { year: "2026", month: "12" }, "zh", label, "2026-12-29");
+    assert.deepEqual(
+      december,
+      all.filter((event) => event.start.startsWith("2026-12-")),
+    );
+    assert.equal(december.length, 4);
+    const decemberIcs = buildIcs(december);
+    assert.equal(decemberIcs.includes("DTSTART:20270109"), false);
   });
 
   it("passes event_id through saved JSON export", () => {

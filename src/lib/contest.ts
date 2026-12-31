@@ -159,7 +159,11 @@ export function isPublicContest(contest: Contest, today = todayISO()): boolean {
   return !isEnded(contest, today);
 }
 
-export function overlapsMonth(phase: SeasonPhase, year: number, month: number): boolean {
+export function overlapsMonth(
+  phase: Pick<SeasonPhase, "start" | "end">,
+  year: number,
+  month: number,
+): boolean {
   const monthStart = `${year}-${pad(month)}-01`;
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const monthEnd = `${year}-${pad(month)}-${pad(last)}`;
