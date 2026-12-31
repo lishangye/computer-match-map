@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { Lang } from "@/data/types";
-import { catalogIcsEvents, buildIcs } from "@/lib/contest";
-import { selectIcsContests } from "@/lib/ics-filter";
+import { buildIcs } from "@/lib/contest";
+import { selectIcsEvents } from "@/lib/ics-filter";
 import { PUBLIC_ICS_CACHE_CONTROL, personalIcsFeedResponse } from "@/lib/personal-ics-response";
 import { listPublicContests } from "@/lib/admin/console.functions";
 import { dictionary } from "@/i18n/dictionary";
@@ -20,6 +20,8 @@ import { dictionary } from "@/i18n/dictionary";
  *   `category=<key>`  only one category (oi | algorithm | ctf | systems | dev | online | ai)
  *   `year=YYYY`       only phases starting in this year
  *   `month=1..12`     only phases overlapping this month (defaults to the current year)
+ *                     Period filters apply per phase after full-season event
+ *                     generation, so UIDs stay stable across filters.
  *   `token=<token>`   personal feed: only the token owner's public favorites.
  *                     Invalid tokens return 401. Private responses carry
  *                     `Cache-Control: private, no-store` so a shared CDN never
@@ -50,13 +52,17 @@ export const Route = createFileRoute("/api/ics")({
           });
         }
 
-        const contests = selectIcsContests(catalog, {
-          contest: url.searchParams.get("contest"),
-          category: url.searchParams.get("category"),
-          year: url.searchParams.get("year"),
-          month: url.searchParams.get("month"),
-        });
-        const events = catalogIcsEvents(contests, lang, (phase) => t.phase[phase] ?? phase);
+        const events = selectIcsEvents(
+          catalog,
+          {
+            contest: url.searchParams.get("contest"),
+            category: url.searchParams.get("category"),
+            year: url.searchParams.get("year"),
+            month: url.searchParams.get("month"),
+          },
+          lang,
+          (phase) => t.phase[phase] ?? phase,
+        );
         const body = buildIcs(events, { name: lang.toUpperCase(), refresh: "P1D" });
 
         return new Response(body, {
