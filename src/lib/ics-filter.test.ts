@@ -318,7 +318,6 @@ test("no period query keeps every event and empty periodic contests emit none", 
   assert.equal(buildIcs(all).match(/BEGIN:VEVENT/g)?.length, 6);
   assert.deepEqual(feedEvents([periodicEmpty], { year: "2027", month: "1" }), []);
   assert.deepEqual(feedEvents([periodicEmpty], {}), []);
-  assert.deepEqual(feedEvents([periodicEmpty], {}), []);
 });
 
 test("invalid months and years keep the previous fallback behavior for events", () => {

@@ -47,6 +47,25 @@ function parseIcsQuery(query: IcsQuery, today: string): ParsedIcsQuery {
   return { slug, category, year, month };
 }
 
+/**
+ * Whether a phase or generated event belongs to the requested feed period.
+ *
+ * Matching uses the source calendar-day range in Asia/Shanghai, never the
+ * UTC-converted ICS instants: a month includes any inclusive range that
+ * overlaps it, and a year-only filter keeps ranges starting in that year.
+ * An absent/invalid explicit year leaves the period unfiltered, matching the
+ * existing fallback behavior.
+ */
+function matchesIcsPeriod(
+  range: Pick<SeasonPhase, "start" | "end">,
+  year: number | undefined,
+  month: number | undefined,
+): boolean {
+  if (year === undefined) return true;
+  if (month !== undefined) return overlapsMonth(range, year, month);
+  return range.start.startsWith(`${year}-`);
+}
+
 function selectContestsByQuery(
   contests: readonly Contest[],
   parsed: ParsedIcsQuery,
@@ -58,16 +77,10 @@ function selectContestsByQuery(
     selected = selected.filter((contest) => contest.category === parsed.category);
   }
 
-  if (!parsed.slug && parsed.month !== undefined && parsed.year !== undefined) {
-    const year = parsed.year;
-    const month = parsed.month;
+  if (!parsed.slug && parsed.year !== undefined) {
+    const { year, month } = parsed;
     selected = selected.filter((contest) =>
-      contest.season.some((phase) => overlapsMonth(phase, year, month)),
-    );
-  } else if (!parsed.slug && parsed.year !== undefined) {
-    const year = parsed.year;
-    selected = selected.filter((contest) =>
-      contest.season.some((phase) => phase.start.startsWith(`${year}-`)),
+      contest.season.some((phase) => matchesIcsPeriod(phase, year, month)),
     );
   }
   return selected;
@@ -79,16 +92,6 @@ export function selectIcsContests(
   today = todayISO(),
 ): Contest[] {
   return selectContestsByQuery(contests, parseIcsQuery(query, today));
-}
-
-function eventOverlapsMonth(
-  event: Pick<IcsEvent, "start" | "end">,
-  year: number,
-  month: number,
-): boolean {
-  // overlapsMonth only reads start/end; event dates use the same inclusive
-  // Asia/Shanghai calendar-day range as phases.
-  return overlapsMonth({ start: event.start, end: event.end } as SeasonPhase, year, month);
 }
 
 /**
@@ -112,11 +115,5 @@ export function selectIcsEvents(
   if (parsed.slug) return events;
 
   const { year, month } = parsed;
-  if (month !== undefined && year !== undefined) {
-    return events.filter((event) => eventOverlapsMonth(event, year, month));
-  }
-  if (year !== undefined) {
-    return events.filter((event) => event.start.startsWith(`${year}-`));
-  }
-  return events;
+  return events.filter((event) => matchesIcsPeriod(event, year, month));
 }
