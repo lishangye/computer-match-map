@@ -9,6 +9,7 @@ import { langSearch } from "@/lib/site";
 
 /** Names per cell before the "+N" overflow. The 3rd only shows from `sm` up. */
 const MAX_NAMES = 3;
+const MOBILE_MAX_NAMES = 2;
 
 type Props = {
   year: number;
@@ -64,7 +65,11 @@ export function MonthCalendar({ year, month, contests }: Props) {
             const named = events ? uniqueContests(events) : [];
             const isSelected = cell.iso === selected;
             const isToday = cell.iso === today;
-            const overflow = named.length - MAX_NAMES;
+            // Mobile hides the third name (`hidden sm:flex`), so its "+N" must
+            // count from what is actually visible there; desktop keeps the
+            // three-name cap. CSS-only keeps SSR and hydration identical.
+            const mobileOverflow = named.length - MOBILE_MAX_NAMES;
+            const desktopOverflow = named.length - MAX_NAMES;
 
             const body = (
               <>
@@ -106,8 +111,15 @@ export function MonthCalendar({ year, month, contests }: Props) {
                         </span>
                       </span>
                     ))}
-                    {overflow > 0 ? (
-                      <span className="text-[0.625rem] leading-tight text-muted">+{overflow}</span>
+                    {mobileOverflow > 0 ? (
+                      <span className="text-[0.625rem] leading-tight text-muted sm:hidden">
+                        +{mobileOverflow}
+                      </span>
+                    ) : null}
+                    {desktopOverflow > 0 ? (
+                      <span className="hidden text-[0.625rem] leading-tight text-muted sm:block">
+                        +{desktopOverflow}
+                      </span>
                     ) : null}
                   </span>
                 ) : null}
