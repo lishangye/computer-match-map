@@ -120,7 +120,7 @@ src/
   lib/              # auth, contests store, agent auth, admin functions, db
   components/       # UI pieces
   i18n/             # bilingual UI dictionary
-migrations/         # 0001_auth … 0012_auth_security
+migrations/         # 0001_auth … 0013_reminder_delivery_retries
 docs/               # project documentation
 scripts/            # migrate, migration-plan, sign-out-plan, auth-config tests
 ```

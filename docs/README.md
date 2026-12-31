@@ -21,7 +21,7 @@ Bilingual index of project docs. Start from the root READMEs, then dive into top
 | [agent-api.md](./agent-api.md) | Agent HTTP API + Bearer auth | Agent API |
 | [deployment.md](./deployment.md) | Env vars, production fail-closed | 部署与环境变量 |
 | [seo.md](./seo.md) | Bilingual SEO URLs, topics, sitemap, Search Console submission, verification and rollback | 双语 SEO URL、专题、站点地图、站长工具提交、验证与回滚 |
-| [data-model.md](./data-model.md) | Tables, overrides, migrations 0001–0012 | 数据模型 |
+| [data-model.md](./data-model.md) | Tables, overrides, migrations 0001–0013 | 数据模型 |
 | [calendar.md](./calendar.md) | Calendar feeds, stable UIDs, `event_id`, timezone export policy | 日历订阅、稳定 UID、event_id 与时区导出规则 |
 | [security.md](./security.md) | Bootstrap rotation, token hashing, no client secrets | 安全要点 |
 | [community-growth.md](./community-growth.md) | Good-first-issue ideas and data-contribution onboarding | 新手任务与社区增长 |
