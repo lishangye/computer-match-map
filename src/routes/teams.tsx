@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Contest, Lang } from "@/data/types";
 import {
@@ -33,14 +33,38 @@ type TeamsSearch = {
   contest?: string;
   role?: TeamRole;
   goal?: TeamGoal;
-  timezone?: string;
+  timezone?: string | number;
   mode?: TeamMode;
   status?: "open" | "all";
   tab?: "browse" | "mine";
 };
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const NUMERIC_TIMEZONE_RE = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const selectClass = "mt-1 h-11 w-full min-w-0 rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg";
+
+/**
+ * Read a timezone query value without coercing arbitrary types.
+ *
+ * The router's default search parser JSON-parses values that look numeric, so
+ * `?timezone=8`, `-5` and `0` arrive as numbers. Keep those numbers as numbers
+ * so serialization writes them back unquoted; a numeric string would be
+ * JSON-quoted and gain another quote layer on each language switch. Strings
+ * such as `+8` and `Asia/Shanghai` stay strings, and booleans/objects are
+ * rejected instead of being stringified.
+ */
+function readTimezoneParam(value: unknown): string | number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const capped = trimmed.slice(0, 64);
+  if (NUMERIC_TIMEZONE_RE.test(capped)) {
+    const numeric = Number(capped);
+    if (Number.isFinite(numeric)) return numeric;
+  }
+  return capped;
+}
 
 export const Route = createFileRoute("/teams")({
   validateSearch: (search: Record<string, unknown>): TeamsSearch => ({
@@ -48,7 +72,7 @@ export const Route = createFileRoute("/teams")({
     contest: typeof search.contest === "string" && SLUG_RE.test(search.contest) ? search.contest : undefined,
     role: isTeamRole(search.role) ? search.role : undefined,
     goal: isTeamGoal(search.goal) ? search.goal : undefined,
-    timezone: typeof search.timezone === "string" ? search.timezone.slice(0, 64) : undefined,
+    timezone: readTimezoneParam(search.timezone),
     mode: isTeamMode(search.mode) ? search.mode : undefined,
     status: search.status === "all" ? "all" : search.status === "open" ? "open" : undefined,
     tab: search.tab === "mine" ? "mine" : undefined,
@@ -90,7 +114,7 @@ export const Route = createFileRoute("/teams")({
 function TeamsPage() {
   const { lang, t } = useI18n();
   const search = Route.useSearch();
-  const navigate = useNavigate();
+  const navigate = Route.useNavigate();
   const { contests } = Route.useLoaderData();
   const { user, isPending } = useCurrentUserState();
   const signedIn = Boolean(user);
@@ -100,14 +124,37 @@ function TeamsPage() {
   const contest = search.contest ?? "";
   const role = search.role ?? "";
   const goal = search.goal ?? "";
-  const timezone = search.timezone ?? "";
+  const timezone =
+    typeof search.timezone === "string"
+      ? search.timezone
+      : typeof search.timezone === "number" && Number.isFinite(search.timezone)
+        ? String(search.timezone)
+        : "";
   const mode = search.mode ?? "";
   const status = search.status ?? "open";
+  const [timezoneDraft, setTimezoneDraft] = useState(timezone);
+  const lastTimezoneRef = useRef(timezone);
+
+  useEffect(() => {
+    if (lastTimezoneRef.current !== timezone) {
+      lastTimezoneRef.current = timezone;
+      setTimezoneDraft(timezone);
+      return;
+    }
+    const nextTimezone = timezoneDraft.trim();
+    if (nextTimezone === timezone) return;
+    const timer = window.setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, timezone: nextTimezone || undefined }),
+        replace: true,
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [navigate, timezone, timezoneDraft]);
 
   const patchSearch = (patch: Partial<TeamsSearch>) => {
     void navigate({
-      to: "/teams",
-      search: { ...search, ...patch },
+      search: (prev) => ({ ...prev, ...patch }),
       replace: true,
     });
   };
@@ -141,7 +188,13 @@ function TeamsPage() {
     void queryClient.invalidateQueries({ queryKey: ["my-teams"] });
   };
 
+  const hasActiveFilters = Boolean(
+    contest || role || goal || timezone || mode || search.status !== undefined,
+  );
+
   const resetFilters = () => {
+    setTimezoneDraft("");
+    if (!hasActiveFilters) return;
     patchSearch({
       contest: undefined,
       role: undefined,
@@ -150,6 +203,11 @@ function TeamsPage() {
       mode: undefined,
       status: undefined,
     });
+  };
+
+  const selectTab = (nextTab: "browse" | "mine") => {
+    if (nextTab === tab) return;
+    patchSearch({ tab: nextTab === "mine" ? "mine" : undefined });
   };
 
   const posts = postsQuery.data?.posts ?? [];
@@ -172,7 +230,7 @@ function TeamsPage() {
           type="button"
           data-testid="teams-tab-browse"
           aria-pressed={tab === "browse"}
-          onClick={() => patchSearch({ tab: undefined })}
+          onClick={() => selectTab("browse")}
           className={
             tab === "browse"
               ? "min-h-11 min-w-0 flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-bg"
@@ -185,7 +243,7 @@ function TeamsPage() {
           type="button"
           data-testid="teams-tab-mine"
           aria-pressed={tab === "mine"}
-          onClick={() => patchSearch({ tab: "mine" })}
+          onClick={() => selectTab("mine")}
           className={
             tab === "mine"
               ? "min-h-11 min-w-0 flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-bg"
@@ -285,8 +343,8 @@ function TeamsPage() {
               <input
                 name="teamsTimezone"
                 data-testid="teams-filter-timezone"
-                value={timezone}
-                onChange={(event) => patchSearch({ timezone: event.target.value || undefined })}
+                value={timezoneDraft}
+                onChange={(event) => setTimezoneDraft(event.target.value)}
                 maxLength={64}
                 placeholder="Asia/Shanghai"
                 className="mt-1 h-11 w-full min-w-0 rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg"

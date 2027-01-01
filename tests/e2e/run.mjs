@@ -4738,6 +4738,35 @@ async function teamFilterState(target) {
   });
 }
 
+async function waitTeamState(target, expected) {
+  return target
+    .waitForFunction(
+      (wanted) => {
+        const params = new URL(location.href).searchParams;
+        const paramsOk = Object.entries(wanted.params ?? {}).every(([key, value]) =>
+          value === null ? !params.has(key) : params.get(key) === value,
+        );
+        const valuesOk = Object.entries(wanted.values ?? {}).every(
+          ([id, value]) => (document.querySelector(`[data-testid="${id}"]`)?.value ?? null) === value,
+        );
+        const pressedOk = Object.entries(wanted.pressed ?? {}).every(
+          ([id, value]) =>
+            document.querySelector(`[data-testid="${id}"]`)?.getAttribute("aria-pressed") === value,
+        );
+        const langOk = !wanted.lang || document.documentElement.lang === wanted.lang;
+        const headingOk =
+          !wanted.heading ||
+          (document.querySelector("h1")?.innerText ?? "").trim() === wanted.heading;
+        const pathOk = !wanted.pathname || location.pathname === wanted.pathname;
+        return paramsOk && valuesOk && pressedOk && langOk && headingOk && pathOk;
+      },
+      expected,
+      { timeout: 8000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+}
+
 async function suiteCommunityTeamFilters(browser) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -4748,19 +4777,6 @@ async function suiteCommunityTeamFilters(browser) {
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) navigations += 1;
   });
-
-  const waitParams = (expected) =>
-    page
-      .waitForFunction(
-        (entries) => {
-          const params = new URL(location.href).searchParams;
-          return entries.every(([key, value]) => (value === null ? !params.has(key) : params.get(key) === value));
-        },
-        Object.entries(expected),
-        { timeout: 8000 },
-      )
-      .then(() => true)
-      .catch(() => false);
 
   try {
     // 1. A shared link opens with its filters in the URL and reflected in controls.
@@ -4789,17 +4805,30 @@ async function suiteCommunityTeamFilters(browser) {
 
     // 2. Changing filters updates the shareable URL; refresh/new tab keep them.
     await page.locator('[data-testid="teams-filter-role"]').selectOption("frontend");
-    const roleSynced = await waitParams({ role: "frontend" });
+    const roleSynced = await waitTeamState(page, {
+      params: { role: "frontend" },
+      values: { "teams-filter-role": "frontend" },
+    });
     await page.locator('[data-testid="teams-filter-goal"]').selectOption("award");
     await page.locator('[data-testid="teams-filter-mode"]').selectOption("study_buddy");
     await page.locator('[data-testid="teams-filter-timezone"]').fill("Asia/Tokyo");
-    const modifiedSynced = await waitParams({
-      contest: "lanqiao",
-      role: "frontend",
-      goal: "award",
-      mode: "study_buddy",
-      timezone: "Asia/Tokyo",
-      status: "all",
+    const modifiedSynced = await waitTeamState(page, {
+      params: {
+        contest: "lanqiao",
+        role: "frontend",
+        goal: "award",
+        mode: "study_buddy",
+        timezone: "Asia/Tokyo",
+        status: "all",
+      },
+      values: {
+        "teams-filter-contest": "lanqiao",
+        "teams-filter-role": "frontend",
+        "teams-filter-goal": "award",
+        "teams-filter-mode": "study_buddy",
+        "teams-filter-timezone": "Asia/Tokyo",
+        "teams-filter-status": "all",
+      },
     });
     const modified = await teamFilterState(page);
     record(
@@ -4841,7 +4870,20 @@ async function suiteCommunityTeamFilters(browser) {
 
     // 3. Language switch preserves filters and language; reset clears filters but keeps lang.
     await page.getByRole("button", { name: "中文", exact: true }).click();
-    const zhSynced = await waitParams({ lang: "zh", role: "frontend", goal: "award", mode: "study_buddy" });
+    const zhSynced = await waitTeamState(page, {
+      params: {
+        lang: "zh",
+        contest: "lanqiao",
+        role: "frontend",
+        goal: "award",
+        mode: "study_buddy",
+        timezone: "Asia/Tokyo",
+        status: "all",
+      },
+      values: { "teams-filter-timezone": "Asia/Tokyo" },
+      lang: "zh-CN",
+      heading: "组队大厅",
+    });
     const zhState = await teamFilterState(page);
     record(
       "community",
@@ -4851,14 +4893,26 @@ async function suiteCommunityTeamFilters(browser) {
     );
 
     await page.locator('[data-testid="teams-filter-reset"]').click();
-    const resetSynced = await waitParams({
-      lang: "zh",
-      contest: null,
-      role: null,
-      goal: null,
-      mode: null,
-      timezone: null,
-      status: null,
+    const resetSynced = await waitTeamState(page, {
+      params: {
+        lang: "zh",
+        contest: null,
+        role: null,
+        goal: null,
+        mode: null,
+        timezone: null,
+        status: null,
+      },
+      values: {
+        "teams-filter-contest": "",
+        "teams-filter-role": "",
+        "teams-filter-goal": "",
+        "teams-filter-mode": "",
+        "teams-filter-timezone": "",
+        "teams-filter-status": "open",
+      },
+      lang: "zh-CN",
+      heading: "组队大厅",
     });
     const resetState = await teamFilterState(page);
     record(
@@ -4893,7 +4947,12 @@ async function suiteCommunityTeamFilters(browser) {
     );
 
     await page.getByRole("button", { name: "English", exact: true }).click();
-    const enSynced = await waitParams({ lang: null });
+    const enSynced = await waitTeamState(page, {
+      params: { lang: null },
+      values: { "teams-filter-contest": "", "teams-filter-role": "", "teams-filter-status": "open" },
+      lang: "en",
+      heading: "Team Up Board",
+    });
     const enState = await teamFilterState(page);
     record(
       "community",
@@ -4914,18 +4973,26 @@ async function suiteCommunityTeamFilters(browser) {
     });
     await settle(page);
     await page.locator('[data-testid="teams-filter-role"]').selectOption("frontend");
-    const changedBeforeNav = await waitParams({ contest: "lanqiao", role: "frontend" });
+    const changedBeforeNav = await waitTeamState(page, {
+      params: { contest: "lanqiao", role: "frontend" },
+      values: { "teams-filter-contest": "lanqiao", "teams-filter-role": "frontend" },
+    });
     await page.locator('header a[href="/contest"]').first().click();
     await page.waitForFunction(() => location.pathname === "/contest", null, { timeout: 10000 });
     await settle(page);
     await page.goBack();
-    await page.waitForFunction(() => location.pathname === "/teams", null, { timeout: 10000 });
+    const backSynced = await waitTeamState(page, {
+      pathname: "/teams",
+      params: { contest: "lanqiao", role: "frontend" },
+      values: { "teams-filter-contest": "lanqiao", "teams-filter-role": "frontend" },
+    });
     await settle(page);
     const backState = await teamFilterState(page);
     record(
       "community",
       "browser back restores /teams filters from the URL without stale controls",
       changedBeforeNav &&
+        backSynced &&
         backState.params.contest === "lanqiao" &&
         backState.params.role === "frontend" &&
         backState.contest === "lanqiao" &&
@@ -4935,10 +5002,17 @@ async function suiteCommunityTeamFilters(browser) {
 
     // 5. Tab state is also URL-driven and preserves filters when toggled.
     await page.locator('[data-testid="teams-tab-mine"]').click();
-    const mineSynced = await waitParams({ tab: "mine", contest: "lanqiao", role: "frontend" });
+    const mineSynced = await waitTeamState(page, {
+      params: { tab: "mine", contest: "lanqiao", role: "frontend" },
+      pressed: { "teams-tab-mine": "true", "teams-tab-browse": "false" },
+    });
     const mineState = await teamFilterState(page);
     await page.locator('[data-testid="teams-tab-browse"]').click();
-    const browseSynced = await waitParams({ tab: null, contest: "lanqiao", role: "frontend" });
+    const browseSynced = await waitTeamState(page, {
+      params: { tab: null, contest: "lanqiao", role: "frontend" },
+      values: { "teams-filter-contest": "lanqiao", "teams-filter-role": "frontend" },
+      pressed: { "teams-tab-browse": "true", "teams-tab-mine": "false" },
+    });
     const browseState = await teamFilterState(page);
     record(
       "community",
@@ -4952,7 +5026,292 @@ async function suiteCommunityTeamFilters(browser) {
       `mine=${JSON.stringify(mineState.params)} browse=${JSON.stringify(browseState.params)}`,
     );
 
-    // 6. No navigation loop or console errors after settling.
+    // 6. Rapid consecutive filter changes must merge into the latest search, not a stale snapshot.
+    await page.goto(`${BASE}/teams?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    await page.evaluate(() => {
+      const role = document.querySelector('[data-testid="teams-filter-role"]');
+      const goal = document.querySelector('[data-testid="teams-filter-goal"]');
+      if (!(role instanceof HTMLSelectElement) || !(goal instanceof HTMLSelectElement)) {
+        throw new Error("team filters missing");
+      }
+      role.value = "frontend";
+      role.dispatchEvent(new Event("change", { bubbles: true }));
+      goal.value = "award";
+      goal.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const quickSynced = await waitTeamState(page, {
+      params: { role: "frontend", goal: "award" },
+      values: { "teams-filter-role": "frontend", "teams-filter-goal": "award" },
+    });
+    const quick = await teamFilterState(page);
+    record(
+      "community",
+      "rapid consecutive filter changes keep both URL and controls",
+      quickSynced &&
+        quick.params.role === "frontend" &&
+        quick.params.goal === "award" &&
+        quick.role === "frontend" &&
+        quick.goal === "award",
+      JSON.stringify(quick.params),
+    );
+
+    // 7. Timezone draft is immediate, cursor-safe, debounced, and whitespace never enters the URL.
+    await page.goto(`${BASE}/teams?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const tzInput = page.locator('[data-testid="teams-filter-timezone"]');
+    await tzInput.click();
+    await tzInput.pressSequentially("Asia/Tokyo", { delay: 0 });
+    const draftValue = await tzInput.inputValue();
+    const draftCursor = await tzInput.evaluate((el) => el.selectionStart);
+    const draftUrlHasTimezone = new URL(page.url()).searchParams.has("timezone");
+    const typedSynced = await waitTeamState(page, {
+      params: { timezone: "Asia/Tokyo" },
+      values: { "teams-filter-timezone": "Asia/Tokyo" },
+    });
+    record(
+      "community",
+      "typing a timezone keeps the full draft immediately and commits after a short debounce",
+      draftValue === "Asia/Tokyo" &&
+        draftCursor === "Asia/Tokyo".length &&
+        !draftUrlHasTimezone &&
+        typedSynced,
+      JSON.stringify({ draftValue, draftCursor, draftUrlHasTimezone, url: page.url() }),
+    );
+
+    await tzInput.evaluate((el) => {
+      el.focus();
+      el.setSelectionRange(7, 7);
+    });
+    await page.keyboard.type("X");
+    const midDraft = await tzInput.inputValue();
+    const midCursor = await tzInput.evaluate((el) => el.selectionStart);
+    const midPendingTimezone = new URL(page.url()).searchParams.get("timezone");
+    const midSynced = await waitTeamState(page, {
+      params: { timezone: "Asia/ToXkyo" },
+      values: { "teams-filter-timezone": "Asia/ToXkyo" },
+    });
+    record(
+      "community",
+      "editing a timezone in the middle preserves draft, cursor and debounced URL",
+      midDraft === "Asia/ToXkyo" &&
+        midCursor === 8 &&
+        midPendingTimezone === "Asia/Tokyo" &&
+        midSynced,
+      JSON.stringify({ midDraft, midCursor, midPendingTimezone, url: page.url() }),
+    );
+
+    await tzInput.fill("   ");
+    const blankDraft = await tzInput.inputValue();
+    const blankSynced = await waitTeamState(page, {
+      params: { timezone: null },
+      values: { "teams-filter-timezone": "" },
+    });
+    record(
+      "community",
+      "whitespace timezone stays out of the URL and clears after debounce",
+      blankDraft === "   " && blankSynced,
+      JSON.stringify({ blankDraft, params: new URL(page.url()).searchParams.toString() }),
+    );
+
+    await tzInput.click();
+    await tzInput.pressSequentially("亚洲/上海", { delay: 0 });
+    const cjkDraft = await tzInput.inputValue();
+    const cjkSynced = await waitTeamState(page, {
+      params: { timezone: "亚洲/上海" },
+      values: { "teams-filter-timezone": "亚洲/上海" },
+    });
+    record(
+      "community",
+      "non-ASCII timezone draft and URL round-trip through debounce",
+      cjkDraft === "亚洲/上海" && cjkSynced,
+      JSON.stringify({ cjkDraft, url: page.url() }),
+    );
+
+    // 8. Numeric timezone links survive both language switches without quoting or dropping values.
+    const numericCases = [
+      { query: "timezone=8", value: "8" },
+      { query: "timezone=-5", value: "-5" },
+      { query: "timezone=0", value: "0" },
+      { query: "timezone=%2B8", value: "+8" },
+    ];
+    const numericProblems = [];
+    for (const item of numericCases) {
+      await page.goto(`${BASE}/teams?${item.query}&lang=en`, {
+        waitUntil: "domcontentloaded",
+        timeout: 30000,
+      });
+      await settle(page);
+      const initialOk = await waitTeamState(page, {
+        params: { timezone: item.value },
+        values: { "teams-filter-timezone": item.value },
+        lang: "en",
+      });
+      const initial = await teamFilterState(page);
+      await page.getByRole("button", { name: "中文", exact: true }).click();
+      const zhOk = await waitTeamState(page, {
+        params: { timezone: item.value, lang: "zh" },
+        values: { "teams-filter-timezone": item.value },
+        lang: "zh-CN",
+        heading: "组队大厅",
+      });
+      const zh = await teamFilterState(page);
+      await page.getByRole("button", { name: "English", exact: true }).click();
+      const enOk = await waitTeamState(page, {
+        params: { timezone: item.value, lang: null },
+        values: { "teams-filter-timezone": item.value },
+        lang: "en",
+        heading: "Team Up Board",
+      });
+      const en = await teamFilterState(page);
+      if (
+        !(
+          initialOk &&
+          zhOk &&
+          enOk &&
+          initial.timezone === item.value &&
+          initial.params.timezone === item.value &&
+          zh.timezone === item.value &&
+          zh.params.timezone === item.value &&
+          en.timezone === item.value &&
+          en.params.timezone === item.value
+        )
+      ) {
+        numericProblems.push(
+          `${item.query}: initial=${initialOk}/${JSON.stringify(initial.params)} zh=${zhOk}/${JSON.stringify(zh.params)} en=${enOk}/${JSON.stringify(en.params)}`,
+        );
+      }
+    }
+    record(
+      "community",
+      "numeric timezones survive direct links and language toggles without quoting",
+      numericProblems.length === 0,
+      numericProblems.join(" | ") || "8,-5,0,+8",
+    );
+
+    await page.goto(`${BASE}/teams?timezone=true&lang=en`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
+    });
+    await settle(page);
+    const rejectedSynced = await waitTeamState(page, {
+      params: { timezone: null },
+      values: { "teams-filter-timezone": "" },
+    });
+    const rejected = await teamFilterState(page);
+    record(
+      "community",
+      "non-string non-number timezone values are ignored rather than coerced",
+      rejectedSynced && rejected.timezone === "" && rejected.params.timezone === undefined,
+      JSON.stringify(rejected.params),
+    );
+
+    // 9. Quick reset and browser navigation cancel pending timezone timers with no backfill.
+    await page.goto(`${BASE}/teams?role=backend&lang=en`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
+    });
+    await settle(page);
+    await tzInput.click();
+    await tzInput.pressSequentially("Europe/Paris", { delay: 0 });
+    await page.locator('[data-testid="teams-filter-reset"]').click();
+    const resetQuickOk = await waitTeamState(page, {
+      params: { role: null, timezone: null },
+      values: { "teams-filter-role": "", "teams-filter-timezone": "" },
+    });
+    await page.waitForTimeout(400);
+    const afterQuickReset = await teamFilterState(page);
+    record(
+      "community",
+      "quick reset cancels a pending timezone debounce with no backfill",
+      resetQuickOk &&
+        afterQuickReset.params.timezone === undefined &&
+        afterQuickReset.timezone === "" &&
+        afterQuickReset.role === "",
+      JSON.stringify(afterQuickReset.params),
+    );
+
+    await page.goto(`${BASE}/teams?timezone=Asia/Tokyo&lang=en`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
+    });
+    await settle(page);
+    await page.locator('[data-testid="footer-teams"]').click();
+    const leftTimezoneOk = await waitTeamState(page, {
+      pathname: "/teams",
+      params: { timezone: null },
+      values: { "teams-filter-timezone": "" },
+    });
+    await tzInput.click();
+    await tzInput.pressSequentially("Europe/Paris", { delay: 0 });
+    const draftBeforeBack = await tzInput.inputValue();
+    await page.goBack();
+    const backOk = await waitTeamState(page, {
+      params: { timezone: "Asia/Tokyo" },
+      values: { "teams-filter-timezone": "Asia/Tokyo" },
+    });
+    await page.waitForTimeout(400);
+    const backSettled = await teamFilterState(page);
+    await page.goForward();
+    const forwardOk = await waitTeamState(page, {
+      params: { timezone: null },
+      values: { "teams-filter-timezone": "" },
+    });
+    await page.waitForTimeout(400);
+    const forwardSettled = await teamFilterState(page);
+    record(
+      "community",
+      "browser navigation cancels a pending timezone debounce and restores URL state",
+      leftTimezoneOk &&
+        draftBeforeBack === "Europe/Paris" &&
+        backOk &&
+        forwardOk &&
+        backSettled.params.timezone === "Asia/Tokyo" &&
+        backSettled.timezone === "Asia/Tokyo" &&
+        forwardSettled.params.timezone === undefined &&
+        forwardSettled.timezone === "",
+      JSON.stringify({
+        draftBeforeBack,
+        back: backSettled.params,
+        forward: forwardSettled.params,
+      }),
+    );
+
+    // 10. Active tab and empty reset should be no-ops, including when only a draft exists.
+    await page.goto(`${BASE}/teams?lang=en`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    await page.evaluate(() => {
+      window.__teamHistoryWrites = 0;
+      const replace = history.replaceState.bind(history);
+      const push = history.pushState.bind(history);
+      history.replaceState = (...args) => {
+        window.__teamHistoryWrites += 1;
+        return replace(...args);
+      };
+      history.pushState = (...args) => {
+        window.__teamHistoryWrites += 1;
+        return push(...args);
+      };
+    });
+    await page.locator('[data-testid="teams-tab-browse"]').click();
+    await page.locator('[data-testid="teams-filter-reset"]').click();
+    await tzInput.click();
+    await tzInput.pressSequentially("Asia/Tokyo", { delay: 0 });
+    await page.locator('[data-testid="teams-filter-reset"]').click();
+    await page.waitForTimeout(400);
+    const noopWrites = await page.evaluate(() => window.__teamHistoryWrites);
+    const noopState = await teamFilterState(page);
+    record(
+      "community",
+      "active tab and empty reset do not trigger redundant navigation or backfill",
+      noopWrites === 0 &&
+        noopState.params.timezone === undefined &&
+        noopState.timezone === "" &&
+        noopState.browse === "true",
+      JSON.stringify({ noopWrites, params: noopState.params, timezone: noopState.timezone }),
+    );
+
+    // 11. No navigation loop or console errors after settling.
     await page.waitForTimeout(400);
     const stableNavigations = navigations;
     await page.waitForTimeout(400);
