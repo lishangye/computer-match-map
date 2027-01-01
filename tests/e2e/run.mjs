@@ -4716,8 +4716,262 @@ async function communitySignUpOrIn(page, name, email, password) {
   return communitySessionReady(page);
 }
 
+async function teamFilterState(target) {
+  return target.evaluate(() => {
+    const params = Object.fromEntries(new URL(location.href).searchParams.entries());
+    const value = (id) => document.querySelector(`[data-testid="${id}"]`)?.value ?? null;
+    const pressed = (id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute("aria-pressed") ?? null;
+    return {
+      pathname: location.pathname,
+      params,
+      contest: value("teams-filter-contest"),
+      role: value("teams-filter-role"),
+      goal: value("teams-filter-goal"),
+      mode: value("teams-filter-mode"),
+      status: value("teams-filter-status"),
+      timezone: value("teams-filter-timezone"),
+      browse: pressed("teams-tab-browse"),
+      mine: pressed("teams-tab-mine"),
+      htmlLang: document.documentElement.lang,
+      heading: document.querySelector("h1")?.innerText?.trim() ?? "",
+    };
+  });
+}
+
+async function suiteCommunityTeamFilters(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  let navigations = 0;
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) navigations += 1;
+  });
+
+  const waitParams = (expected) =>
+    page
+      .waitForFunction(
+        (entries) => {
+          const params = new URL(location.href).searchParams;
+          return entries.every(([key, value]) => (value === null ? !params.has(key) : params.get(key) === value));
+        },
+        Object.entries(expected),
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+
+  try {
+    // 1. A shared link opens with its filters in the URL and reflected in controls.
+    await page.goto(`${BASE}/teams?contest=lanqiao&role=backend&status=all&lang=en`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
+    });
+    await settle(page);
+    const entered = await teamFilterState(page);
+    record(
+      "community",
+      "shared /teams link restores every filter into controls",
+      entered.pathname === "/teams" &&
+        entered.params.contest === "lanqiao" &&
+        entered.params.role === "backend" &&
+        entered.params.status === "all" &&
+        entered.contest === "lanqiao" &&
+        entered.role === "backend" &&
+        entered.status === "all" &&
+        entered.goal === "" &&
+        entered.mode === "" &&
+        entered.timezone === "" &&
+        entered.heading === "Team Up Board",
+      JSON.stringify(entered),
+    );
+
+    // 2. Changing filters updates the shareable URL; refresh/new tab keep them.
+    await page.locator('[data-testid="teams-filter-role"]').selectOption("frontend");
+    const roleSynced = await waitParams({ role: "frontend" });
+    await page.locator('[data-testid="teams-filter-goal"]').selectOption("award");
+    await page.locator('[data-testid="teams-filter-mode"]').selectOption("study_buddy");
+    await page.locator('[data-testid="teams-filter-timezone"]').fill("Asia/Tokyo");
+    const modifiedSynced = await waitParams({
+      contest: "lanqiao",
+      role: "frontend",
+      goal: "award",
+      mode: "study_buddy",
+      timezone: "Asia/Tokyo",
+      status: "all",
+    });
+    const modified = await teamFilterState(page);
+    record(
+      "community",
+      "changing team filters updates the URL and keeps it shareable",
+      roleSynced &&
+        modifiedSynced &&
+        modified.contest === "lanqiao" &&
+        modified.role === "frontend" &&
+        modified.goal === "award" &&
+        modified.mode === "study_buddy" &&
+        modified.timezone === "Asia/Tokyo" &&
+        modified.status === "all",
+      JSON.stringify(modified.params),
+    );
+
+    const sharedUrl = page.url();
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const refreshed = await teamFilterState(page);
+    const sharedPage = await context.newPage();
+    await sharedPage.goto(sharedUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(sharedPage);
+    const shared = await teamFilterState(sharedPage);
+    await sharedPage.close();
+    const sameFilters = (state) =>
+      state.contest === "lanqiao" &&
+      state.role === "frontend" &&
+      state.goal === "award" &&
+      state.mode === "study_buddy" &&
+      state.timezone === "Asia/Tokyo" &&
+      state.status === "all";
+    record(
+      "community",
+      "shared or refreshed /teams URL keeps modified filters after reload",
+      sameFilters(refreshed) && sameFilters(shared),
+      `reload=${JSON.stringify(refreshed.params)} shared=${JSON.stringify(shared.params)}`,
+    );
+
+    // 3. Language switch preserves filters and language; reset clears filters but keeps lang.
+    await page.getByRole("button", { name: "中文", exact: true }).click();
+    const zhSynced = await waitParams({ lang: "zh", role: "frontend", goal: "award", mode: "study_buddy" });
+    const zhState = await teamFilterState(page);
+    record(
+      "community",
+      "switching /teams to Chinese preserves filters and sets lang=zh",
+      zhSynced && zhState.htmlLang === "zh-CN" && zhState.heading === "组队大厅" && sameFilters(zhState),
+      JSON.stringify(zhState.params),
+    );
+
+    await page.locator('[data-testid="teams-filter-reset"]').click();
+    const resetSynced = await waitParams({
+      lang: "zh",
+      contest: null,
+      role: null,
+      goal: null,
+      mode: null,
+      timezone: null,
+      status: null,
+    });
+    const resetState = await teamFilterState(page);
+    record(
+      "community",
+      "resetting team filters clears URL conditions and preserves lang",
+      resetSynced &&
+        resetState.contest === "" &&
+        resetState.role === "" &&
+        resetState.goal === "" &&
+        resetState.mode === "" &&
+        resetState.timezone === "" &&
+        resetState.status === "open" &&
+        resetState.params.lang === "zh",
+      JSON.stringify(resetState.params),
+    );
+
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
+    const resetReloaded = await teamFilterState(page);
+    record(
+      "community",
+      "reset team filters stay empty after refresh",
+      resetReloaded.contest === "" &&
+        resetReloaded.role === "" &&
+        resetReloaded.goal === "" &&
+        resetReloaded.mode === "" &&
+        resetReloaded.timezone === "" &&
+        resetReloaded.status === "open" &&
+        resetReloaded.params.lang === "zh" &&
+        Object.keys(resetReloaded.params).every((key) => key === "lang"),
+      JSON.stringify(resetReloaded.params),
+    );
+
+    await page.getByRole("button", { name: "English", exact: true }).click();
+    const enSynced = await waitParams({ lang: null });
+    const enState = await teamFilterState(page);
+    record(
+      "community",
+      "switching reset /teams back to English keeps filters empty",
+      enSynced &&
+        enState.htmlLang === "en" &&
+        enState.heading === "Team Up Board" &&
+        enState.contest === "" &&
+        enState.role === "" &&
+        enState.status === "open",
+      JSON.stringify(enState.params),
+    );
+
+    // 4. Browser back restores the URL's current filter state, not stale component state.
+    await page.goto(`${BASE}/teams?contest=lanqiao&role=backend&lang=en`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
+    });
+    await settle(page);
+    await page.locator('[data-testid="teams-filter-role"]').selectOption("frontend");
+    const changedBeforeNav = await waitParams({ contest: "lanqiao", role: "frontend" });
+    await page.locator('header a[href="/contest"]').first().click();
+    await page.waitForFunction(() => location.pathname === "/contest", null, { timeout: 10000 });
+    await settle(page);
+    await page.goBack();
+    await page.waitForFunction(() => location.pathname === "/teams", null, { timeout: 10000 });
+    await settle(page);
+    const backState = await teamFilterState(page);
+    record(
+      "community",
+      "browser back restores /teams filters from the URL without stale controls",
+      changedBeforeNav &&
+        backState.params.contest === "lanqiao" &&
+        backState.params.role === "frontend" &&
+        backState.contest === "lanqiao" &&
+        backState.role === "frontend",
+      JSON.stringify(backState),
+    );
+
+    // 5. Tab state is also URL-driven and preserves filters when toggled.
+    await page.locator('[data-testid="teams-tab-mine"]').click();
+    const mineSynced = await waitParams({ tab: "mine", contest: "lanqiao", role: "frontend" });
+    const mineState = await teamFilterState(page);
+    await page.locator('[data-testid="teams-tab-browse"]').click();
+    const browseSynced = await waitParams({ tab: null, contest: "lanqiao", role: "frontend" });
+    const browseState = await teamFilterState(page);
+    record(
+      "community",
+      "team tab selection follows the URL and keeps filters",
+      mineSynced &&
+        browseSynced &&
+        mineState.mine === "true" &&
+        browseState.browse === "true" &&
+        browseState.contest === "lanqiao" &&
+        browseState.role === "frontend",
+      `mine=${JSON.stringify(mineState.params)} browse=${JSON.stringify(browseState.params)}`,
+    );
+
+    // 6. No navigation loop or console errors after settling.
+    await page.waitForTimeout(400);
+    const stableNavigations = navigations;
+    await page.waitForTimeout(400);
+    record(
+      "community",
+      "team filter URL updates settle without a navigation loop",
+      navigations === stableNavigations && errors.length === 0,
+      `navigations=${stableNavigations}->${navigations} errors=${errors.length}`,
+    );
+  } catch (err) {
+    record("community", "team filter URL regression", false, err.message.slice(0, 180));
+  } finally {
+    await context.close();
+  }
+}
+
 async function suiteCommunity(browser) {
   group("community comments & teams");
+  await suiteCommunityTeamFilters(browser);
   const stamp = Date.now().toString().slice(-7);
   const secretOwner = "secret-wx-e2e-9988";
   const secretApplicant = "applicant-secret-e2e-7766";

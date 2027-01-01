@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { useMemo } from "react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Contest, Lang } from "@/data/types";
 import {
@@ -90,18 +90,27 @@ export const Route = createFileRoute("/teams")({
 function TeamsPage() {
   const { lang, t } = useI18n();
   const search = Route.useSearch();
+  const navigate = useNavigate();
   const { contests } = Route.useLoaderData();
   const { user, isPending } = useCurrentUserState();
   const signedIn = Boolean(user);
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState<"browse" | "mine">(search.tab === "mine" ? "mine" : "browse");
-  const [contest, setContest] = useState(search.contest ?? "");
-  const [role, setRole] = useState<TeamRole | "">(search.role ?? "");
-  const [goal, setGoal] = useState<TeamGoal | "">(search.goal ?? "");
-  const [timezone, setTimezone] = useState(search.timezone ?? "");
-  const [mode, setMode] = useState<TeamMode | "">(search.mode ?? "");
-  const [status, setStatus] = useState<"open" | "all">(search.status ?? "open");
+  const tab = search.tab === "mine" ? "mine" : "browse";
+  const contest = search.contest ?? "";
+  const role = search.role ?? "";
+  const goal = search.goal ?? "";
+  const timezone = search.timezone ?? "";
+  const mode = search.mode ?? "";
+  const status = search.status ?? "open";
+
+  const patchSearch = (patch: Partial<TeamsSearch>) => {
+    void navigate({
+      to: "/teams",
+      search: { ...search, ...patch },
+      replace: true,
+    });
+  };
 
   const contestNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -133,12 +142,14 @@ function TeamsPage() {
   };
 
   const resetFilters = () => {
-    setContest("");
-    setRole("");
-    setGoal("");
-    setTimezone("");
-    setMode("");
-    setStatus("open");
+    patchSearch({
+      contest: undefined,
+      role: undefined,
+      goal: undefined,
+      timezone: undefined,
+      mode: undefined,
+      status: undefined,
+    });
   };
 
   const posts = postsQuery.data?.posts ?? [];
@@ -161,7 +172,7 @@ function TeamsPage() {
           type="button"
           data-testid="teams-tab-browse"
           aria-pressed={tab === "browse"}
-          onClick={() => setTab("browse")}
+          onClick={() => patchSearch({ tab: undefined })}
           className={
             tab === "browse"
               ? "min-h-11 min-w-0 flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-bg"
@@ -174,7 +185,7 @@ function TeamsPage() {
           type="button"
           data-testid="teams-tab-mine"
           aria-pressed={tab === "mine"}
-          onClick={() => setTab("mine")}
+          onClick={() => patchSearch({ tab: "mine" })}
           className={
             tab === "mine"
               ? "min-h-11 min-w-0 flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-bg"
@@ -194,7 +205,7 @@ function TeamsPage() {
                 name="teamsContest"
                 data-testid="teams-filter-contest"
                 value={contest}
-                onChange={(event) => setContest(event.target.value)}
+                onChange={(event) => patchSearch({ contest: event.target.value || undefined })}
                 className={selectClass}
               >
                 <option value="">{t.teamsAll}</option>
@@ -211,7 +222,7 @@ function TeamsPage() {
                 name="teamsRole"
                 data-testid="teams-filter-role"
                 value={role}
-                onChange={(event) => setRole(event.target.value as TeamRole | "")}
+                onChange={(event) => patchSearch({ role: event.target.value ? (event.target.value as TeamRole) : undefined })}
                 className={selectClass}
               >
                 <option value="">{t.teamsAll}</option>
@@ -228,7 +239,7 @@ function TeamsPage() {
                 name="teamsGoal"
                 data-testid="teams-filter-goal"
                 value={goal}
-                onChange={(event) => setGoal(event.target.value as TeamGoal | "")}
+                onChange={(event) => patchSearch({ goal: event.target.value ? (event.target.value as TeamGoal) : undefined })}
                 className={selectClass}
               >
                 <option value="">{t.teamsAll}</option>
@@ -245,7 +256,7 @@ function TeamsPage() {
                 name="teamsMode"
                 data-testid="teams-filter-mode"
                 value={mode}
-                onChange={(event) => setMode(event.target.value as TeamMode | "")}
+                onChange={(event) => patchSearch({ mode: event.target.value ? (event.target.value as TeamMode) : undefined })}
                 className={selectClass}
               >
                 <option value="">{t.teamModeAll}</option>
@@ -262,7 +273,7 @@ function TeamsPage() {
                 name="teamsStatus"
                 data-testid="teams-filter-status"
                 value={status}
-                onChange={(event) => setStatus(event.target.value as "open" | "all")}
+                onChange={(event) => patchSearch({ status: event.target.value === "all" ? "all" : undefined })}
                 className={selectClass}
               >
                 <option value="open">{t.teamStatusOpen}</option>
@@ -275,7 +286,7 @@ function TeamsPage() {
                 name="teamsTimezone"
                 data-testid="teams-filter-timezone"
                 value={timezone}
-                onChange={(event) => setTimezone(event.target.value)}
+                onChange={(event) => patchSearch({ timezone: event.target.value || undefined })}
                 maxLength={64}
                 placeholder="Asia/Shanghai"
                 className="mt-1 h-11 w-full min-w-0 rounded-lg border border-fg/15 bg-bg px-3 text-base text-fg"
