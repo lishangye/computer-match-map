@@ -43,6 +43,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { create as createXml } from "xmlbuilder2";
 import { suiteMonthCalendar } from "./month-calendar.mjs";
+import { suiteMobileSearchLabel } from "./mobile-search-label.mjs";
 
 const BASE = process.env.ATLAS_E2E_BASE ?? "http://127.0.0.1:8080";
 // Relative to this file, not an absolute path: a hardcoded `D:/...` makes the
@@ -5992,6 +5993,7 @@ try {
   await suitePackageB(browser);
   await suitePackageC(browser);
   await suiteMonthCalendar(browser, { record, group, ignoreConsole: IGNORE_CONSOLE, downloads: DOWNLOADS });
+  await suiteMobileSearchLabel(browser, { record, group, ignoreConsole: IGNORE_CONSOLE });
   await suiteAgentPersonal();
 } finally {
   await browser.close();
