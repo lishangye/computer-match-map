@@ -1893,14 +1893,17 @@ async function suiteContestSearchTyping(browser) {
   const read = () =>
     page.evaluate(() => {
       const url = new URL(location.href);
-      const hrefs = [...document.querySelectorAll('a[href^="/contest/"]')].map((a) => a.getAttribute("href"));
-      const unique = [...new Set(hrefs)].filter((href) => href !== "/contest");
+      const slugs = [...document.querySelectorAll('article[data-testid="contest-card"][data-slug]')]
+        .map((card) => card.getAttribute("data-slug"))
+        .filter(Boolean)
+        .sort();
       return {
         input: document.querySelector('main input[placeholder]')?.value ?? null,
         q: url.searchParams.get("q"),
         lang: url.searchParams.get("lang"),
         category: url.searchParams.get("category"),
-        count: unique.length,
+        slugs,
+        count: slugs.length,
         skeletons: document.querySelectorAll(".animate-pulse").length,
         navCount: window.__atlasNavCalls.length,
       };
@@ -1917,7 +1920,23 @@ async function suiteContestSearchTyping(browser) {
     }
   };
 
+  const readAt = async (q) => {
+    const url = new URL(`${BASE}/contest`);
+    url.searchParams.set("lang", "zh");
+    url.searchParams.set("category", "algorithm");
+    if (q !== undefined) url.searchParams.set("q", q);
+    await page.goto(url.href, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    return read();
+  };
+
   try {
+    // Same-condition controls: the multi-word result set must be the exact
+    // intersection of the two single-term result sets, not a hardcoded count.
+    const programResults = await readAt("程序设计");
+    const studentResults = await readAt("大学生");
+    const expectedAndSlugs = programResults.slugs.filter((slug) => studentResults.slugs.includes(slug));
+
     // 1. First word + space, pause past the debounce, then the second word.
     await page.goto(`${BASE}/contest?lang=zh&category=algorithm`, { waitUntil: "domcontentloaded" });
     await settle(page);
@@ -1953,9 +1972,14 @@ async function suiteContestSearchTyping(browser) {
     );
     record(
       "contest search typing",
-      "multi-word query keeps AND results",
-      state.count === 2,
-      `count=${state.count}`,
+      "multi-word query matches the same-condition AND result set",
+      expectedAndSlugs.length > 0 && JSON.stringify(state.slugs) === JSON.stringify(expectedAndSlugs),
+      JSON.stringify({
+        actual: state.slugs,
+        program: programResults.slugs,
+        student: studentResults.slugs,
+        expectedAnd: expectedAndSlugs,
+      }),
     );
     record(
       "contest search typing",
@@ -1986,6 +2010,7 @@ async function suiteContestSearchTyping(browser) {
       waitUntil: "domcontentloaded",
     });
     await settle(page);
+    const appliedBefore = await read();
     await page.evaluate(() => {
       window.__atlasNavCalls = [];
     });
@@ -2004,8 +2029,16 @@ async function suiteContestSearchTyping(browser) {
     record(
       "contest search typing",
       "trailing space on an applied query adds no navigation or result churn",
-      state.navCount === 0 && state.count === 2 && state.skeletons === 0,
-      JSON.stringify({ navCount: state.navCount, count: state.count, skeletons: state.skeletons }),
+      state.navCount === 0 &&
+        appliedBefore.slugs.length > 0 &&
+        JSON.stringify(state.slugs) === JSON.stringify(appliedBefore.slugs) &&
+        state.skeletons === 0,
+      JSON.stringify({
+        navCount: state.navCount,
+        before: appliedBefore.slugs,
+        after: state.slugs,
+        skeletons: state.skeletons,
+      }),
     );
 
     // 3. Clearing the input removes q while keeping lang and filters.
@@ -2046,13 +2079,20 @@ async function suiteContestSearchTyping(browser) {
       externalQ && state.q === "ccpc" && state.input === "ccpc",
       JSON.stringify({ input: state.input, q: state.q }),
     );
+    await page.evaluate(() => {
+      window.__atlasNavCalls = [];
+    });
     await page.goBack();
     const backQ = await waitForQ("lanqiao");
-    await page.waitForTimeout(150);
+    // Wait past the 180ms debounce so a stale draft navigation would surface.
+    await page.waitForTimeout(300);
     const backState = await read();
+    await page.evaluate(() => {
+      window.__atlasNavCalls = [];
+    });
     await page.goForward();
     const forwardQ = await waitForQ("ccpc");
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(300);
     const forwardState = await read();
     record(
       "contest search typing",
@@ -2061,11 +2101,15 @@ async function suiteContestSearchTyping(browser) {
         forwardQ &&
         backState.input === "lanqiao" &&
         backState.q === "lanqiao" &&
+        backState.navCount === 0 &&
+        backState.skeletons === 0 &&
         forwardState.input === "ccpc" &&
-        forwardState.q === "ccpc",
+        forwardState.q === "ccpc" &&
+        forwardState.navCount === 0 &&
+        forwardState.skeletons === 0,
       JSON.stringify({
-        back: [backState.input, backState.q],
-        forward: [forwardState.input, forwardState.q],
+        back: [backState.input, backState.q, backState.navCount, backState.skeletons],
+        forward: [forwardState.input, forwardState.q, forwardState.navCount, forwardState.skeletons],
       }),
     );
 
