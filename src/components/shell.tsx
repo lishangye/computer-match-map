@@ -147,7 +147,11 @@ export function Shell({ children }: { children: ReactNode }) {
         {open ? (
           <div className="space-y-3 border-t border-fg/10 px-4 py-3 md:hidden">
             <form onSubmit={onSearch}>
+              <label className="sr-only" htmlFor="atlas-search-mobile">
+                {t.search}
+              </label>
               <input
+                id="atlas-search-mobile"
                 value={q}
                 onChange={(event) => setQ(event.target.value)}
                 placeholder={t.searchPlaceholder}
