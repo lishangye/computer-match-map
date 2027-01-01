@@ -66,7 +66,9 @@ function ContestListPage() {
   useEffect(() => {
     const query = search.q ?? "";
     const ownWrite = lastWrittenQuery.current === query;
-    if (ownWrite) lastWrittenQuery.current = null;
+    // Clear after comparing so a preempted write can never match a later
+    // external navigation back to that same query.
+    lastWrittenQuery.current = null;
     // The URL is trimmed, but a trailing space typed before the debounce fires
     // is the separator for the next word. Keep it in the input when our own
     // navigation lands; only external q changes (history, links) replace draft.
@@ -240,6 +242,7 @@ function ContestListPage() {
             type="button"
             className="h-11 rounded-lg border border-fg/15 px-3 text-sm"
             onClick={() => {
+              lastWrittenQuery.current = null;
               setDraft("");
               void navigate({ to: "/contest", search: langSearch(lang), replace: true });
             }}

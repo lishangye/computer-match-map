@@ -76,7 +76,7 @@ npm run e2e         # 端到端（需要 Playwright + 系统 Chrome）
 
 ### 套件列表
 
-`tests/e2e/run.mjs` 中 `ROUTES` 为 12 条路由；`month calendar` 与 `mobile search label` 由同一入口的独立本地夹具运行。下面按顶层调用顺序列举主要套件（非穷举，不写绝对总数，避免并行 PR 增删套件时漂移）：
+`tests/e2e/run.mjs` 中 `ROUTES` 为 12 条路由；`month calendar` 使用独立本地 Vite 夹具，其余套件（包括 `mobile search label`）直接访问 `ATLAS_E2E_BASE` 下的应用。下面按顶层调用顺序列举主要套件（非穷举，不写绝对总数）：
 
 `routes render`（12 路由 × 2 视口）、`language default and toggle`、`seo head and Chinese/English SSR`（抓 SSR 原文，覆盖全部 sitemap loc 的 200/canonical/hreflang/JSON-LD/内链、专题可发现性、空专题与隐藏/过期详情、多轮/单场/已结束/时钟倒序 Event 语义、真实浏览器语言切换/客户端导航 head 去重/桌面与 390px 移动端）、`seo failure semantics`（在空闲端口启动使用不可达 DATABASE_URL 的隔离 node-server 子进程，验证分类/年度/集合/目录/年历/归档/来源/组队/详情返回 5xx + no-store + Retry-After + 本地化安全错误页且不泄漏内部信息，sitemap 返回 503，无效参数仍 404）、`ics feed`、`ended contests hidden publicly`、`mail status`、`agent api`、`rate limiting`、`community comments & teams`、`signed in`（含 `search`）、`contest search typing`（公开目录多词搜索停顿保留分隔空格）、`password reset`、`admin console`、`auth security`、`ui copy audit`、`contest submissions`、`announcement feeds`、`trust signals + corrections`、`information sources`、`reminders`、`package A`、`star invite`、`package B`、`package C`、`month calendar`（本地 Vite 夹具渲染真实月历组件，覆盖桌面/移动视口、中英文 aria 标签与点击展开当日议程）、`mobile search label`（移动端菜单搜索输入的可访问名称与键盘焦点回归）、`agent personal api` 等。
 
