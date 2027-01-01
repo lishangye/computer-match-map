@@ -1863,6 +1863,270 @@ async function suiteSignedIn(browser) {
   await context.close();
 }
 
+// ======================================= 7b. public contest search typing
+
+/**
+ * The directory search box debounces URL updates by 180ms. A trailing space
+ * typed before the pause is a separator for the next term, not a query change:
+ * the URL must stay trimmed while the input keeps the space so the next word
+ * does not get glued onto the first one. This runs without admin credentials so
+ * the public search regression is always exercised in CI.
+ */
+async function suiteContestSearchTyping(browser) {
+  group("contest search typing");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && !IGNORE_CONSOLE.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+  await page.addInitScript(() => {
+    window.__atlasNavCalls = [];
+    for (const method of ["pushState", "replaceState"]) {
+      const original = history[method].bind(history);
+      history[method] = (...args) => {
+        window.__atlasNavCalls.push({ method, url: String(args[2] ?? "") });
+        return original(...args);
+      };
+    }
+  });
+
+  const read = () =>
+    page.evaluate(() => {
+      const url = new URL(location.href);
+      const slugs = [...document.querySelectorAll('article[data-testid="contest-card"][data-slug]')]
+        .map((card) => card.getAttribute("data-slug"))
+        .filter(Boolean)
+        .sort();
+      return {
+        input: document.querySelector('main input[placeholder]')?.value ?? null,
+        q: url.searchParams.get("q"),
+        lang: url.searchParams.get("lang"),
+        category: url.searchParams.get("category"),
+        slugs,
+        count: slugs.length,
+        skeletons: document.querySelectorAll(".animate-pulse").length,
+        navCount: window.__atlasNavCalls.length,
+      };
+    });
+
+  const waitForQ = async (expected) => {
+    try {
+      await page.waitForFunction((q) => new URL(location.href).searchParams.get("q") === q, expected, {
+        timeout: 8000,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const readAt = async (q) => {
+    const url = new URL(`${BASE}/contest`);
+    url.searchParams.set("lang", "zh");
+    url.searchParams.set("category", "algorithm");
+    if (q !== undefined) url.searchParams.set("q", q);
+    await page.goto(url.href, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    return read();
+  };
+
+  try {
+    // Same-condition controls: the multi-word result set must be the exact
+    // intersection of the two single-term result sets, not a hardcoded count.
+    const programResults = await readAt("程序设计");
+    const studentResults = await readAt("大学生");
+    const expectedAndSlugs = programResults.slugs.filter((slug) => studentResults.slugs.includes(slug));
+
+    // 1. First word + space, pause past the debounce, then the second word.
+    await page.goto(`${BASE}/contest?lang=zh&category=algorithm`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    const box = page.locator('main input[placeholder]').first();
+    await box.click();
+    await box.pressSequentially("程序设计", { delay: 30 });
+    await page.keyboard.type(" ");
+    const firstQ = await waitForQ("程序设计");
+    await page.waitForTimeout(250);
+    let state = await read();
+    record(
+      "contest search typing",
+      "first word + space keeps the separator after debounce",
+      firstQ && state.input === "程序设计 " && state.q === "程序设计",
+      JSON.stringify({ input: state.input, q: state.q }),
+    );
+    record(
+      "contest search typing",
+      "typing the first word keeps lang and other filters",
+      state.lang === "zh" && state.category === "algorithm",
+      `lang=${state.lang} category=${state.category}`,
+    );
+
+    await box.pressSequentially("大学生", { delay: 30 });
+    const secondQ = await waitForQ("程序设计 大学生");
+    await page.waitForTimeout(350);
+    state = await read();
+    record(
+      "contest search typing",
+      "second word after the pause stays space-separated in input and URL",
+      secondQ && state.input === "程序设计 大学生" && state.q === "程序设计 大学生",
+      JSON.stringify({ input: state.input, q: state.q }),
+    );
+    record(
+      "contest search typing",
+      "multi-word query matches the same-condition AND result set",
+      expectedAndSlugs.length > 0 && JSON.stringify(state.slugs) === JSON.stringify(expectedAndSlugs),
+      JSON.stringify({
+        actual: state.slugs,
+        program: programResults.slugs,
+        student: studentResults.slugs,
+        expectedAnd: expectedAndSlugs,
+      }),
+    );
+    record(
+      "contest search typing",
+      "typing the second word keeps lang and other filters",
+      state.lang === "zh" && state.category === "algorithm",
+      `lang=${state.lang} category=${state.category}`,
+    );
+    record(
+      "contest search typing",
+      "query settles without a stuck skeleton",
+      state.skeletons === 0,
+      `skeletons=${state.skeletons}`,
+    );
+    await page.evaluate(() => {
+      window.__atlasNavCalls = [];
+    });
+    await page.waitForTimeout(600);
+    const stable = await read();
+    record(
+      "contest search typing",
+      "typing settles without repeated navigation",
+      stable.navCount === 0 && stable.q === "程序设计 大学生" && stable.input === "程序设计 大学生",
+      `navCalls=${stable.navCount}`,
+    );
+
+    // 2. Trailing space on an already-applied query.
+    await page.goto(`${BASE}/contest?q=${encodeURIComponent("程序设计 大学生")}&lang=zh`, {
+      waitUntil: "domcontentloaded",
+    });
+    await settle(page);
+    const appliedBefore = await read();
+    await page.evaluate(() => {
+      window.__atlasNavCalls = [];
+    });
+    const appliedBox = page.locator('main input[placeholder]').first();
+    await appliedBox.focus();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" ");
+    await page.waitForTimeout(600);
+    state = await read();
+    record(
+      "contest search typing",
+      "trailing space on an applied query stays in input while URL stays trimmed",
+      state.input === "程序设计 大学生 " && state.q === "程序设计 大学生",
+      JSON.stringify({ input: state.input, q: state.q }),
+    );
+    record(
+      "contest search typing",
+      "trailing space on an applied query adds no navigation or result churn",
+      state.navCount === 0 &&
+        appliedBefore.slugs.length > 0 &&
+        JSON.stringify(state.slugs) === JSON.stringify(appliedBefore.slugs) &&
+        state.skeletons === 0,
+      JSON.stringify({
+        navCount: state.navCount,
+        before: appliedBefore.slugs,
+        after: state.slugs,
+        skeletons: state.skeletons,
+      }),
+    );
+
+    // 3. Clearing the input removes q while keeping lang and filters.
+    await page.goto(`${BASE}/contest?q=${encodeURIComponent("程序设计 大学生")}&lang=zh&category=algorithm`, {
+      waitUntil: "domcontentloaded",
+    });
+    await settle(page);
+    const clearBox = page.locator('main input[placeholder]').first();
+    await clearBox.fill("");
+    const cleared = await waitForQ(null);
+    await page.waitForTimeout(350);
+    state = await read();
+    record(
+      "contest search typing",
+      "clearing the input drops q and keeps lang and filters",
+      cleared && state.input === "" && state.q === null && state.lang === "zh" && state.category === "algorithm",
+      JSON.stringify({ input: state.input, q: state.q, lang: state.lang, category: state.category }),
+    );
+    record(
+      "contest search typing",
+      "clearing the input restores the filtered list without a skeleton",
+      state.count > 0 && state.skeletons === 0,
+      `count=${state.count} skeletons=${state.skeletons}`,
+    );
+
+    // 4. External q change via the header search, then history back/forward.
+    await page.goto(`${BASE}/contest?q=lanqiao&lang=zh`, { waitUntil: "domcontentloaded" });
+    await settle(page);
+    const headerSearch = page.locator("#atlas-search");
+    await headerSearch.fill("ccpc");
+    await headerSearch.press("Enter");
+    const externalQ = await waitForQ("ccpc");
+    await page.waitForTimeout(250);
+    state = await read();
+    record(
+      "contest search typing",
+      "external q change from the header search re-syncs the input",
+      externalQ && state.q === "ccpc" && state.input === "ccpc",
+      JSON.stringify({ input: state.input, q: state.q }),
+    );
+    await page.evaluate(() => {
+      window.__atlasNavCalls = [];
+    });
+    await page.goBack();
+    const backQ = await waitForQ("lanqiao");
+    // Wait past the 180ms debounce so a stale draft navigation would surface.
+    await page.waitForTimeout(300);
+    const backState = await read();
+    await page.evaluate(() => {
+      window.__atlasNavCalls = [];
+    });
+    await page.goForward();
+    const forwardQ = await waitForQ("ccpc");
+    await page.waitForTimeout(300);
+    const forwardState = await read();
+    record(
+      "contest search typing",
+      "history back/forward re-syncs input and q",
+      backQ &&
+        forwardQ &&
+        backState.input === "lanqiao" &&
+        backState.q === "lanqiao" &&
+        backState.navCount === 0 &&
+        backState.skeletons === 0 &&
+        forwardState.input === "ccpc" &&
+        forwardState.q === "ccpc" &&
+        forwardState.navCount === 0 &&
+        forwardState.skeletons === 0,
+      JSON.stringify({
+        back: [backState.input, backState.q, backState.navCount, backState.skeletons],
+        forward: [forwardState.input, forwardState.q, forwardState.navCount, forwardState.skeletons],
+      }),
+    );
+
+    record(
+      "contest search typing",
+      "console clean across search typing checks",
+      errors.length === 0,
+      [...new Set(errors)].slice(0, 2).join(" | ").slice(0, 160),
+    );
+  } catch (err) {
+    record("contest search typing", "suite", false, err.message.slice(0, 160));
+  } finally {
+    await context.close();
+  }
+}
+
 // ================================================= 8. password reset chain
 
 /**
@@ -6592,6 +6856,7 @@ try {
   await suiteRateLimit();
   await suiteCommunity(browser);
   await suiteSignedIn(browser);
+  await suiteContestSearchTyping(browser);
   await suitePasswordReset(browser);
   await suiteAdmin(browser);
   await suiteAuthSecurity(browser);

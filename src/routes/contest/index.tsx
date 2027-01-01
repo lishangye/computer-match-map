@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ContestQuery, SortKey } from "@/data/types";
 import { ContestCard, ContestSkeleton } from "@/components/contest-card";
 import { QuickFilterPills } from "@/components/quick-filter-pills";
@@ -61,22 +61,34 @@ function ContestListPage() {
   const { ready, slugs, hiddenSlugs, catalog } = useAtlas();
   const [draft, setDraft] = useState(search.q ?? "");
   const [pending, setPending] = useState(false);
+  const lastWrittenQuery = useRef<string | null>(null);
 
   useEffect(() => {
-    setDraft(search.q ?? "");
+    const query = search.q ?? "";
+    const ownWrite = lastWrittenQuery.current === query;
+    // Clear after comparing so a preempted write can never match a later
+    // external navigation back to that same query.
+    lastWrittenQuery.current = null;
+    // The URL is trimmed, but a trailing space typed before the debounce fires
+    // is the separator for the next word. Keep it in the input when our own
+    // navigation lands; only external q changes (history, links) replace draft.
+    setDraft((current) => (ownWrite || current.trim() === query ? current : query));
   }, [search.q]);
 
   useEffect(() => {
-    if (draft === (search.q ?? "")) {
+    const query = search.q ?? "";
+    const nextQuery = draft.trim();
+    if (nextQuery === query) {
       setPending(false);
       return;
     }
     setPending(true);
     const timer = window.setTimeout(() => {
       setPending(false);
+      lastWrittenQuery.current = nextQuery;
       void navigate({
         to: "/contest",
-        search: { ...search, q: draft.trim() || undefined },
+        search: { ...search, q: nextQuery || undefined },
         replace: true,
       });
     }, 180);
@@ -230,6 +242,7 @@ function ContestListPage() {
             type="button"
             className="h-11 rounded-lg border border-fg/15 px-3 text-sm"
             onClick={() => {
+              lastWrittenQuery.current = null;
               setDraft("");
               void navigate({ to: "/contest", search: langSearch(lang), replace: true });
             }}
